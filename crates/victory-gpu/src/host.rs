@@ -11012,10 +11012,10 @@ impl Host {
             // Sent ahead ([`late_free_present`]) unless the frame is to be
             // read back at once (a saved or listed frame): then a list of
             // its own, one whose last flight has finished or a new one.
-            #[cfg(feature = "diagnostics")]
-            let read_now = crate::capture::wanted(frame) || crate::capture::listed(frame);
-            #[cfg(not(feature = "diagnostics"))]
-            let read_now = false;
+            // (Release builds too, with `VICTORY_CAPTURE`: F9's frames are
+            // saved as presented, the window's own picture.)
+            let read_now = crate::capture::folder().is_some()
+                && (crate::capture::wanted(frame) || crate::capture::listed(frame));
             let slot = if late_free_present() && !read_now {
                 let finished = FINISHED.load(Ordering::Acquire);
                 p.ahead.iter().position(|(_, flown)| *flown <= finished).or_else(|| {
@@ -11105,8 +11105,7 @@ impl Host {
                 list.ResourceBarrier(&pre);
                 list.CopyResource(&back, texture);
             }
-            #[cfg(feature = "diagnostics")]
-            let capture = crate::capture::wanted(frame)
+            let capture = read_now
                 .then(|| {
                     if composed {
                         list.ResourceBarrier(&[transition(
@@ -11193,7 +11192,6 @@ impl Host {
             }
             #[cfg(not(feature = "diagnostics"))]
             let _ = flown;
-            #[cfg(feature = "diagnostics")]
             if let Some((buffer, footprint)) = capture {
                 crate::capture::save_read_back(frame, &buffer, &footprint);
             }

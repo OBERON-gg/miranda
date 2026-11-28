@@ -961,7 +961,6 @@ fn system_timestamp() -> u64 {
 /// Frames presented so far.
 static FRAMES: AtomicU64 = AtomicU64::new(0);
 
-#[cfg(feature = "diagnostics")]
 pub(crate) fn presented() -> u64 {
     FRAMES.load(Ordering::Relaxed)
 }
@@ -1049,10 +1048,17 @@ extern "system" fn present(
             }
         }
     }
-    #[cfg(all(windows, feature = "diagnostics"))]
-    {
+    // With `VICTORY_CAPTURE`, release builds too: F9 saves the frame and the
+    // textures it rendered to (`VICTORY_DUMP_TARGETS=1`), so a fault that the
+    // slower diagnostics build hides can be caught where it shows.
+    #[cfg(windows)]
+    if crate::capture::folder().is_some() {
         crate::capture::frame_drew(frame, crate::draw::drawn());
-        if crate::capture::bakes_noted() | crate::capture::listed(frame) {
+        #[cfg(feature = "diagnostics")]
+        let bakes = crate::capture::bakes_noted();
+        #[cfg(not(feature = "diagnostics"))]
+        let bakes = false;
+        if bakes | crate::capture::listed(frame) {
             before_sync();
             crate::capture::dump_targets(frame);
         }

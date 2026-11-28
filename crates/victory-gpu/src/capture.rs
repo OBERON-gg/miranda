@@ -1,7 +1,9 @@
 //! Presented frames written to PNG files, to see what reaches the screen:
 //! with `VICTORY_CAPTURE=<folder>`, every frame whose number is a power of
 //! two (the frames the log reports) is saved as `frame-<n>.png`, at half
-//! size. Only in builds with diagnostics.
+//! size. Release builds have F9 and the target dumps (`VICTORY_DUMP_TARGETS`);
+//! the rest is in builds with diagnostics only.
+#![cfg_attr(not(feature = "diagnostics"), allow(dead_code))]
 
 use std::path::PathBuf;
 
@@ -48,7 +50,7 @@ pub(crate) fn listed(n: u64) -> bool {
     let first = WORLD.load(std::sync::atomic::Ordering::Relaxed);
     let after = n.wrapping_sub(first);
     named
-        || n == F9_FRAME.load(std::sync::atomic::Ordering::Relaxed)
+        || n.wrapping_sub(F9_FRAME.load(std::sync::atomic::Ordering::Relaxed)) < F9_FRAMES
         || first != u64::MAX && ([2, 6, 30, 80].contains(&after) || also.contains(&after))
         || bake_frame(n)
 }
@@ -156,7 +158,11 @@ fn note_frame_always() {
     }
 }
 
-/// The frame F9 asked for (with a capture folder): treated as listed.
+/// The first of the frames F9 asked for (with a capture folder): it and the
+/// [`F9_FRAMES`] - 1 after it are treated as listed, so a fault that is in
+/// some frames and not others is caught in one of them.
+const F9_FRAMES: u64 = 4;
+
 static F9_FRAME: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
 
 /// At the present of `frame`, with a capture folder: F9 pressed (our window in front) asks for

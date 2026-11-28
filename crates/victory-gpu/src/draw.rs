@@ -1757,7 +1757,6 @@ impl State {
                 continue;
             };
             self.targets.push(record.resource as usize);
-            #[cfg(feature = "diagnostics")]
             crate::capture::note_target(record.resource);
             views.push((Some(texture), record.desc()));
             keys.push((texture.as_raw() as usize, record.key()));
@@ -1771,7 +1770,6 @@ impl State {
             if crate::resource::depth_and_unordered(record.resource) {
                 crate::resource::DEPTH_UNORDERED[1].fetch_add(1, Ordering::Relaxed);
             }
-            #[cfg(feature = "diagnostics")]
             crate::capture::note_target(record.resource);
             Some((texture, record))
         });
@@ -6299,7 +6297,6 @@ fn readable(list: &HostList, kind: ResourceType, view: &View) {
             crate::list::ensure_state(list, *resource as This, state);
             // `VICTORY_DUMP_READS=1`: textures shaders read are dumped with the targets too
             // (a pass's input written in an earlier frame, which no pass of the frame writes).
-            #[cfg(feature = "diagnostics")]
             {
                 static READS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 // Only textures the card writes (targets, depth, unordered access), not materials.
@@ -6325,7 +6322,6 @@ fn readable(list: &HostList, kind: ResourceType, view: &View) {
             }
         }
         (View::Unordered(resource, _, _), ResourceType::Uav) => {
-            #[cfg(feature = "diagnostics")]
             crate::capture::note_target(*resource as This);
             // Some compute-written textures are also read by the title CPU.
             list.texture_written(*resource as This);

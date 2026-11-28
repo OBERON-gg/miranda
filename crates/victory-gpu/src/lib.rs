@@ -18,7 +18,8 @@
 #[cfg(windows)]
 mod ahead;
 mod ambient;
-#[cfg(all(windows, feature = "diagnostics"))]
+// In release builds too: F9 captures with VICTORY_CAPTURE (queue.rs).
+#[cfg(windows)]
 mod capture;
 #[cfg(windows)]
 mod compose;
