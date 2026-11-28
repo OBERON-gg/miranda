@@ -14,6 +14,22 @@
 >
 > Also say which GPU, Windows version (10 or 11) and release you used.
 
+## This PC
+
+This copy is built and played on:
+
+| | |
+| --- | --- |
+| CPU | Intel Core i9-13900K (24 cores, 32 threads) |
+| GPU | **NVIDIA GeForce RTX 5090 32 GB**, driver 621.24 |
+| RAM | 32 GB DDR5 (2 x 16 GB) at 6600 MT/s |
+| OS | Windows 11 Pro, build 26300 |
+
+On 2026-11-28, with the Series X profile at 2560x1440 and DLSS Quality, it rendered
+about 25-27 frames a second in play without frame generation. DLSS frame
+generation at 2x loaded and ran on top of that. The measurements under
+[Where it stands](#where-it-stands) are from another PC, which has an RTX 5070.
+
 ## Frame generation: what your card supports
 
 | Your card | Frame generation | Limits |
