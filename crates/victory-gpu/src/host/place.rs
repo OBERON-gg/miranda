@@ -236,6 +236,7 @@ impl HostList {
         let at = to.offset(dst as u64);
         // What the title's CPU wrote around and under it so far goes first.
         to.refresh(self, dst as u64, len as u64);
+        super::shadertime::mark(self, super::shadertime::OURS_PLACED_COPY, String::new);
         // SAFETY (both): an open list; live buffers (the list holds the
         // copies and its scratch memory), ranges inside them.
         unsafe { wait_for_all(host, &self.list) };
@@ -333,6 +334,7 @@ impl HostList {
         };
         let host = host()?;
         let between = self.between(host, len as u64)?;
+        super::shadertime::mark(self, super::shadertime::OURS_CONSTANTS, String::new);
         // SAFETY: an open list; live buffers (the list holds both), the
         // range inside the host copy, as its copy at its place wrote it.
         unsafe {

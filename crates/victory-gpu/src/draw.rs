@@ -3706,6 +3706,18 @@ impl State {
         });
     }
 
+    /// A stamp in front of the draw or dispatch about to be recorded, named by
+    /// its pipeline (`VICTORY_GPU_SHADERS`, [`crate::host::shadertime`]).
+    fn time_mark(&self, list: &HostList) {
+        if !crate::host::shadertime::on() {
+            return;
+        }
+        let pipeline = self.pipeline;
+        crate::host::shadertime::mark(list, pipeline as usize, || {
+            crate::pipeline::host_pipeline(pipeline as This).map_or_else(|| format!("{pipeline:#x}"), |p| p.name.clone())
+        });
+    }
+
     /// Runs a dispatch on the host.
     pub(crate) fn dispatch(&mut self, list: &HostList, x: u32, y: u32, z: u32, flags: u32) {
         // It may write the arguments a window holds clamped.
@@ -3776,6 +3788,7 @@ impl State {
                 unsafe { list.list.SetComputeRoot32BitConstant(param, threads[0], word) };
             }
         }
+        self.time_mark(list);
         // SAFETY: an open list with everything set.
         unsafe { list.list.Dispatch(x, y, z) };
         self.buffers_written();
@@ -4373,6 +4386,7 @@ impl State {
                     if x > 65_535 {
                         once!(x, "a mesh dispatch of more groups than the host takes: cut");
                     }
+                    self.time_mark(list);
                     // SAFETY: an open list with everything set.
                     unsafe { l6.DispatchMesh(x.min(65_535), 1, 1) };
                     self.drew(crate::pipeline::host_pipeline(self.pipeline as This));
@@ -4864,6 +4878,7 @@ impl State {
             if let Some(viewport) = frontend {
                 viewports(list, &[viewport]);
             }
+            self.time_mark(list);
             // SAFETY: an open list with everything set.
             unsafe {
                 list.list
@@ -5050,6 +5065,7 @@ impl State {
         if ran {
             #[cfg(feature = "diagnostics")]
             list.note_op(|| self.op_text(format!("indexed {indices}x{instances}"), false));
+            self.time_mark(list);
             // SAFETY: an open list with everything set.
             unsafe {
                 list.list
@@ -5397,6 +5413,7 @@ impl State {
                 if kind == MESH {
                     self.mesh_scissor(list, true);
                 }
+                self.time_mark(list);
                 // SAFETY: an open list with everything set; the scratch buffer and
                 // host copies are kept alive by the list, and the signature is cached.
                 unsafe {

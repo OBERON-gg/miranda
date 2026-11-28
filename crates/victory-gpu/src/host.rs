@@ -1398,6 +1398,9 @@ pub(crate) struct HostList {
     /// The run of indirect executions the list's last one belongs to
     /// ([`crate::indirect::merge`]), and its execution if it is held back.
     indirect_run: Mutex<Option<(crate::indirect::merge::Run, Option<crate::indirect::merge::Held>)>>,
+    /// The card's time per pipeline: this recording's stamps
+    /// ([`shadertime`], `VICTORY_GPU_SHADERS`).
+    pub(crate) shader_stamps: Mutex<shadertime::ListStamps>,
     /// Whether an execution is held back.
     holding: std::sync::atomic::AtomicBool,
     /// The upscaling (`crate::streamline`) recorded in the list, noted for
@@ -4250,6 +4253,7 @@ pub(crate) mod aside;
 pub(crate) mod awake;
 mod card_steps;
 mod gpusplit;
+pub(crate) mod shadertime;
 #[cfg(feature = "diagnostics")]
 pub(crate) mod indirects;
 mod font;
@@ -4684,6 +4688,7 @@ impl Host {
                 epoch: std::sync::atomic::AtomicU64::new(next_epoch()),
                 title_calls: std::sync::atomic::AtomicU64::new(0),
                 indirect_run: Mutex::default(),
+                shader_stamps: Mutex::default(),
                 holding: std::sync::atomic::AtomicBool::new(false),
                 upscale: std::sync::atomic::AtomicU64::new(0),
                 hudless: std::sync::atomic::AtomicU64::new(0),
@@ -6929,6 +6934,9 @@ impl HostList {
             }
         }
         // SAFETY: our list.
+        // The card's time per pipeline (`VICTORY_GPU_SHADERS`): the end stamp
+        // and the resolve, last.
+        shadertime::close(self);
         if let Err(e) = unsafe { self.list.Close() } {
             fail(format_args!(
                 "a host command list did not close ({e}): a command recorded into it was invalid"
@@ -7030,6 +7038,8 @@ impl HostList {
     /// Only after the list's last submission finished (every one is waited
     /// for).
     pub(crate) fn reset(&self) {
+        // Every submission of the recording has run: its stamps are read.
+        shadertime::harvest(self);
         // Before the epoch moves on below.
         let left_open = self.still_left_open();
         self.changed_something();
@@ -9876,6 +9886,7 @@ impl Meter {
         if gpusplit::on() {
             gpusplit::line(frames);
         }
+        shadertime::line(frames);
         two_queues::line(frames);
         #[cfg(feature = "diagnostics")]
         spans::line(frames);
