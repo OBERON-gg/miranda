@@ -9,6 +9,38 @@ questions and report problems there.
 
 ## Current status
 
+### 2026-11-28, 16:10 CST
+
+**Upstream merged: 262 commits of VIctory-NVIDIA.** Among them: bakes no longer
+sample textures before their uploads when lists are translated out of order
+(#620), small textures no longer blank their neighbours (#1264), and a DXIL
+optimizer for the translated shaders. Two upstream fixes that are not merged
+upstream yet came with it: known compute kernels that the stricter shader
+analysis refused on NVIDIA (water, vegetation, decals) translate again
+(#1450), and trees and bushes no longer vanish at a distance (#1571). Where
+upstream had fixed what Miranda had fixed too (the cell block's 12 ms wait,
+the speckled skin), upstream's version is kept.
+
+**Performance**, opening cutscene, Series X profile, 2560x1440, DLSS Quality,
+frame generation off, at 5,000-8,000 draws a frame:
+
+| | Before the merge | Merged (first run) |
+|---|---|---|
+| GPU time per frame in the game's lists | 26.3 ms | 22.5 ms |
+| Submissions held back (the old 12 ms wait) | 0.10 a frame | none in the whole run |
+| Frame rate | 27.1 fps | 27.1 fps |
+
+The picture is right in both test runs: skin, faces, wall paint. The frame
+rate is unchanged because the CPU thread that submits each frame (about 32 ms)
+sets the pace, not the GPU. A second run with #1571 measured more GPU time in
+the same range; whether that is the trees now drawn or just a different
+moment of the scene is being checked at one fixed spot.
+
+**Colour faults:** decals sometimes drawn black where white paint belongs
+(about 3 of 4 release runs before the merge); none in the two runs since.
+A new check (`VICTORY_STALE_CHECK`, on by default) logs textures whose GPU copy
+lags the game's memory.
+
 ### 2026-11-28, 15:05 CST
 
 **A quarter less GPU time in the heaviest scene: more of the game's memory now
@@ -39,33 +71,6 @@ same submission, and try a faster memory allocator and link-time optimisation.
 Measured so far, the game's colour grading output, its dither noise and the
 final 8-bit image are all correct where checked; next is a check at the exact
 spot where the bands show.
-
-### 2026-11-28, 13:20 CST
-
-**Where the GPU time goes in the slow part of the opening cutscene.** A new
-switch, `VICTORY_GPU_SPLIT=1`, has the GPU timestamp each part of every
-submission. In the cell block, per frame:
-
-| Part | GPU time per frame |
-|---|---|
-| The game's own command lists (its ~6,600 draws, plus copies the layer records inside them) | 40-45 ms |
-| The layer's separate work: its steps done on the GPU, texture uploads, memory compares | about 1 ms together |
-
-So the layer's own extra GPU work is small. The time is in the game's draws as
-the layer translates them: a Series X draws this scene in about 33 ms on a much
-weaker GPU, so they run far less efficiently than they should. (A PIX timing
-capture agreed: about 43 ms of GPU work a frame there.)
-
-**By shader** (`VICTORY_GPU_SHADERS=1`, a timestamp in front of every draw): the
-42 ms spread over about 1,140 pipelines. One mesh-shader pipeline takes 7.3 ms a
-frame on its own (137 draws, about 17% of the GPU). The 15 most expensive make
-about 18 ms, and the other 24 ms is a long tail of over 1,100 pipelines. The
-layer's own copies inside the game's lists are not among the 15. Next: why that
-one mesh pipeline is so slow, and whether a per-draw cost in the translated
-shaders explains the tail.
-
-Earlier today: the speckled, multicoloured skin on hands and forearms was fixed
-(clean in 5 of 5 runs, broken in 6 of 9 before; `VICTORY_KEEP_CARD_WRITES`).
 
 > **Reporting a problem?** Post it on the
 > [Miranda Discord](https://discord.gg/PAx54BuRSd) and attach **both** logs
