@@ -878,10 +878,16 @@ pub(crate) fn host() -> Option<&'static Host> {
 /// `VICTORY_PIX=1`: the newest PIX on Windows GPU capturer
 /// (`%ProgramFiles%\Microsoft PIX\<version>\WinPixGpuCapturer.dll`) is loaded
 /// before the device is made, as Microsoft's
-/// `PIXLoadLatestWinPixGpuCapturerLibrary` does, so that PIX (Attach) or
-/// `pixtool attach <pid> take-capture` can take GPU captures of what the layer
-/// sends: every draw, its textures and targets. Off by default: the capturer
-/// costs CPU on every D3D12 call. Timing captures need none of this.
+/// `PIXLoadLatestWinPixGpuCapturerLibrary` does, so that the PIX app (Attach)
+/// can take GPU captures of what the layer sends: every draw, its textures and
+/// targets. (`pixtool attach` cannot: "PIXTOOL17 - Process not launched for GPU
+/// Capture".) Off by default: the capturer costs CPU on every D3D12 call.
+/// Timing captures (`pixtool attach <pid> take-new-timing-capture`) need none
+/// of this.
+///
+/// A capture of a whole frame of the opening's cell block did not finish on a
+/// 32 GB PC (2026-11-28): the layer held 34 GB of private memory, and the
+/// capture stopped it with Windows' free commit falling under 4 GB.
 fn load_pix_capturer() {
     use std::os::windows::ffi::OsStrExt;
     if !crate::switch::on("VICTORY_PIX") {
@@ -915,7 +921,7 @@ fn load_pix_capturer() {
         tracing::info!(
             path = %path.display(),
             pid = std::process::id(),
-            "VICTORY_PIX=1: PIX GPU capturer loaded; capture with: pixtool attach <pid> take-capture save-capture <file.wpix>"
+            "VICTORY_PIX=1: PIX GPU capturer loaded; capture from the PIX app (Attach to this pid, then GPU Capture)"
         );
     }
 }
