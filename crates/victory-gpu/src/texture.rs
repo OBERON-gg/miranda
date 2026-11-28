@@ -633,6 +633,58 @@ pub(crate) fn placed_in_host_written(address: u64, desc: &[u32; 14]) {
     }
 }
 
+/// The list (its address and epoch, [`crate::host::HostList::epoch`]) that
+/// last recorded a copy or resolve into a texture ([`host_written_in`]); a
+/// texture written with no list named ([`host_written`]) has none here.
+static HOST_WRITER: Mutex<Option<std::collections::HashMap<usize, (usize, u64)>>> = Mutex::new(None);
+
+/// [`host_written`] by a copy or resolve that `list` records.
+pub(crate) fn host_written_in(resource: This, list: &HostList) {
+    host_written(resource);
+    HOST_WRITER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(Default::default)
+        .insert(resource as usize, list_key(list));
+}
+
+/// Which recording of a list this is: its address and epoch.
+fn list_key(list: &HostList) -> (usize, u64) {
+    (std::ptr::from_ref(list) as usize, list.epoch())
+}
+
+/// Whether a list's prelude upload into `resource`, recorded in the list
+/// recording `origin`, would land over what the card wrote into it in another
+/// list ([`PreludeUpload::finish_refresh`]; `VICTORY_KEEP_CARD_WRITES=0`: not
+/// asked, as before).
+///
+/// Lists are translated on threads of ours (`VICTORY_THIN=1`) in another
+/// order than they are submitted. One that samples a texture is translated
+/// before the list of the title's bake copies into it (so its upload is
+/// recorded: the card has not written it yet), and is submitted after it:
+/// its prelude then copied title memory, which the bake never reached (a
+/// pooled texture's last owner's bytes), over the baked decoration. The prison
+/// guard's forearms and hands were coloured blocks for the scene, a new pattern
+/// each run, in 6 of 9 runs with THIN and none of 2 without (2026-11-28;
+/// upstream issues #859, #866). At submission the order is the queue's: a
+/// list submitted after the bake's finds it written, and leaves it. The bake's
+/// own list keeps its upload, which its prelude runs before the copy.
+fn card_wrote_elsewhere(resource: usize, origin: (usize, u64)) -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("VICTORY_KEEP_CARD_WRITES").is_none_or(|v| v != "0")) {
+        return false;
+    }
+    if !host_wrote(resource) {
+        return false;
+    }
+    let writer = HOST_WRITER.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&resource).copied());
+    writer != Some(origin)
+}
+
+/// Prelude uploads left out because the card wrote the texture in another
+/// list ([`card_wrote_elsewhere`]), since the start.
+static KEPT_CARD_WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// Whether the host GPU wrote `resource` by a copy or resolve
 /// ([`host_written`]): its host copy cannot be made again from title
 /// memory.
@@ -653,6 +705,10 @@ pub(crate) fn forget(resource: usize) {
     let mut set = HOST_WRITTEN.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(set) = set.as_mut() {
         set.remove(&resource);
+    }
+    drop(set);
+    if let Some(writers) = HOST_WRITER.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        writers.remove(&resource);
     }
     // Its memory may be given to other textures now (run 177: most of the
     // "HERO LEAD" lines were views in memory a released texture had held).
@@ -869,7 +925,7 @@ pub(crate) fn upload_from(list: &HostList, resource: This, first: u32) {
             staging.expected.store(there, Relaxed);
         }
         let on_demand = if staging.on_demand { crate::resource::host_tiled(resource) } else { None };
-        list.defer_prelude_upload(PreludeUpload { staging, copy, on_demand });
+        list.defer_prelude_upload(PreludeUpload { staging, copy, on_demand, resource: resource as usize, origin: list_key(list) });
         return;
     }
     // The host texture has the staging buffer's contents: only the check
@@ -982,6 +1038,10 @@ pub(crate) struct PreludeUpload {
     staging: Arc<Staging>,
     pub(crate) copy: Arc<crate::resource::HostTexture>,
     on_demand: Option<crate::resource::OnDemand>,
+    /// The title texture, and the list recording that asked for the upload
+    /// ([`card_wrote_elsewhere`]).
+    resource: usize,
+    origin: (usize, u64),
 }
 
 impl PreludeUpload {
@@ -997,6 +1057,18 @@ impl PreludeUpload {
     /// levels on demand given memory, what the host copy holds).
     pub(crate) fn finish_refresh(&self) -> Option<bool> {
         use std::sync::atomic::Ordering::Relaxed;
+        // What the card wrote in a list submitted before this one stays.
+        if card_wrote_elsewhere(self.resource, self.origin) {
+            let n = KEPT_CARD_WRITES.fetch_add(1, Relaxed) + 1;
+            if n <= 20 || n.is_power_of_two() {
+                tracing::info!(
+                    resource = format_args!("{:#x}", self.resource),
+                    since_the_start = n,
+                    "a list's upload of title memory into a texture the card wrote in another list was left out (VICTORY_KEEP_CARD_WRITES)"
+                );
+            }
+            return None;
+        }
         let Some(first_upload) = claim_upload(&self.staging.uploaded, &self.staging.dirty) else {
             #[cfg(feature = "diagnostics")]
             crate::copystat::add(crate::copystat::C::TexSkipped, 1);
