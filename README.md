@@ -40,6 +40,12 @@ on this PC are under [Current status](#current-status).
 
 ## Current status
 
+### 2026-11-28, 11:55 CST
+
+The skin fix below is **confirmed**: clean in 3 runs of 3 (it was broken in 6 of
+9 before). Latest whole run: 33.5 ms a frame (30 frames a second). Next: removing
+the ~12 ms wait in the slow part of the cutscene (see *What we know about speed*).
+
 ### 2026-11-28, 11:48 CST
 
 **Performance** on this PC: Series X profile, 2560x1440, DLSS Quality, frame
@@ -62,8 +68,7 @@ game memory, which never receives the GPU's bake and still held the texture's
 previous owner, over the baked skin. Each run drew a new pattern, which stayed
 for the whole scene. Now an upload is skipped when the GPU wrote that texture
 in another list submitted before it (`VICTORY_KEEP_CARD_WRITES=0` restores the old
-behaviour). Before the fix: broken in 6 of 9 runs. With it: clean in 2 of 2 so
-far, with one more run to come.
+behaviour). Before the fix: broken in 6 of 9 runs. With it: clean in 3 of 3.
 
 **What we know about speed:**
 
