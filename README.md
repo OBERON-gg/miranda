@@ -1,8 +1,16 @@
-# VIctory on NVIDIA
+# Miranda
 
-> **Reporting a problem?** Please attach **both** logs from the run that went
-> wrong. Without them we can only guess. Paste `%LOCALAPPDATA%` into the address
-> bar of File Explorer to get there.
+Miranda is based on
+[VIctory on NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) by
+[trustno1-coder](https://github.com/trustno1-coder), with its history kept.
+
+**Discord: [discord.gg/PAx54BuRSd](https://discord.gg/PAx54BuRSd)**. Ask
+questions and report problems there.
+
+> **Reporting a problem?** Post it on the
+> [Miranda Discord](https://discord.gg/PAx54BuRSd) and attach **both** logs
+> from the run that went wrong. Without them we can only guess. Paste
+> `%LOCALAPPDATA%` into the address bar of File Explorer to get there.
 >
 > 1. **The play log**, in `%LOCALAPPDATA%\victory\logs\`: the newest
 >    `victory-nvidia-play-<date>-<time>-<number>.log` (from `victory.exe`) or
@@ -59,7 +67,7 @@ generation at 2x loaded and ran on top of that. The measurements under
 **The easy way: one file, nothing to build**
 
 1. Download `victory.exe` from the
-   [latest release](https://github.com/trustno1-coder/VIctory-NVIDIA/releases/latest).
+   [latest release](https://github.com/OBERON-gg/miranda/releases/latest).
 2. Put it into the folder of **your own dump** of the title's Xbox Series
    build v1.0.2.1, next to `game_scarlett_master.exe`.
 3. Double-click it. Windows may say the publisher is unknown (the file is not
@@ -128,8 +136,8 @@ Install [Rust](https://rustup.rs) and the
 with "Desktop development with C++", then in PowerShell:
 
 ```powershell
-git clone https://github.com/trustno1-coder/VIctory-NVIDIA
-cd VIctory-NVIDIA
+git clone https://github.com/OBERON-gg/miranda
+cd miranda
 .\Get-NVIDIA-DLSS.cmd
 powershell -ExecutionPolicy Bypass -File scripts\play-nvidia.ps1 -Exe 'D:\Games\MyDump\game_scarlett_master.exe'
 ```
@@ -140,7 +148,9 @@ first start builds the layer, which takes a few minutes.
 Options, requirements in full and the details are under
 [How to run it](#how-to-run-it).
 
-A fork of [VIctory](https://github.com/Marvisak/VIctory), a compatibility layer
+Miranda is a fork of
+[trustno1-coder's VIctory on NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA),
+which is a fork of [VIctory](https://github.com/Marvisak/VIctory), a compatibility layer
 that runs an Xbox Series title natively on Windows from files **you** supply,
 tuned for **NVIDIA RTX** cards.
 
@@ -326,8 +336,8 @@ title's Xbox Series build v1.0.2.1 (the folder with
 `game_scarlett_master.exe`).
 
 ```powershell
-git clone https://github.com/trustno1-coder/VIctory-NVIDIA
-cd VIctory-NVIDIA
+git clone https://github.com/OBERON-gg/miranda
+cd miranda
 copy victory.example.toml victory.toml      # then set game_dir to your dump's folder, outside this one
 .\Get-NVIDIA-DLSS.cmd                        # once: NVIDIA's DLSS and frame generation files, about 70 MB
 scripts\play-nvidia.ps1 -Exe 'D:\Games\MyDump\game_scarlett_master.exe'
@@ -384,6 +394,9 @@ to check memory on systems with 32 GB of RAM or GPUs with 8 GB of VRAM.
 
 A tree of other people's work with a little on top; the history is kept.
 
+- **[VIctory on NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA)** by
+  trustno1-coder: the project Miranda is based on. Everything below came to
+  Miranda through it.
 - **[foxhound](https://github.com/readmet3xt-lab/foxhound)** by
   readmet3xt-lab: the base of this fork since 2026-11-26, and through it:
 - **[VIctory](https://github.com/Marvisak/VIctory)** by Marvisak and its
