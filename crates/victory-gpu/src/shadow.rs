@@ -520,14 +520,18 @@ fn window_card_most() -> u64 {
 /// title's allocator off the bus: the release build's gameplay went from
 /// 3 to 21-25 fps (2026-11-26, log coolfox-20261126-140546).
 ///
-/// From 24 GiB on, 13% of it, at most 4096 MiB: the title's allocator held
-/// 3.7 GB of windows in the heaviest scene, so 1024 left 2.6 GB of them read
-/// over the bus. 4096 on an RTX 5090 (budget 31,419 MB), the same spot of
-/// the cell block: the card's time per frame in the title's lists 34.1 ->
-/// 25.5 ms, the picture unchanged (2026-11-28, logs 145535 and 145944).
+/// From 24 GiB on, 40% of it, at most 12288 MiB. A window's card side is
+/// given once, when it is made, first come first served: with 4096 MiB the
+/// room was full by the cell block and 832 windows (5.3 GB) were turned
+/// down, and in about half the runs the card took ~11 ms longer a frame at
+/// the same moment of a cutscene (33.9 against 22.7 ms), as if the busy
+/// windows were among them. With 12288 on an RTX 5090 (budget 31,419 MB)
+/// none was turned down, and the same moment took 20.4 and 19.7 ms in two
+/// runs (2026-11-28, logs 171346, 172555, 173040). Windows still stop at
+/// four fifths of the budget ([`window_room_for`]).
 fn default_window_card_mb(local_vram_budget: Option<u64>) -> u64 {
     match local_vram_budget.map(|b| b >> 20) {
-        Some(mb) if mb >= 24 * 1024 => (mb * 13 / 100).min(4096),
+        Some(mb) if mb >= 24 * 1024 => (mb * 40 / 100).min(12288),
         Some(mb) if mb >= 8 * 1024 => (mb * 9 / 100).min(1024),
         _ => 0,
     }
@@ -7123,10 +7127,10 @@ mod window_tests {
         assert_eq!(super::default_window_card_mb(Some(11229 << 20)), 1010);
         assert_eq!(super::default_window_card_mb(Some(15 * GIB)), 1024);
         assert_eq!(super::default_window_card_mb(Some(24 * GIB - 1)), 1024);
-        assert_eq!(super::default_window_card_mb(Some(24 * GIB)), 3194);
+        assert_eq!(super::default_window_card_mb(Some(24 * GIB)), 9830);
         // An RTX 5090.
-        assert_eq!(super::default_window_card_mb(Some(31419 << 20)), 4084);
-        assert_eq!(super::default_window_card_mb(Some(48 * GIB)), 4096);
+        assert_eq!(super::default_window_card_mb(Some(31419 << 20)), 12288);
+        assert_eq!(super::default_window_card_mb(Some(48 * GIB)), 12288);
     }
 
     /// An ask that may take any window takes the longest that holds all of
