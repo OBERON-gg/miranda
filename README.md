@@ -167,7 +167,8 @@ started as `scripts\play-nvidia.ps1`):
   through within 8 ms together (`VICTORY_TEXSPK_PASS_MS=8`), helper threads
   wake at the start of each submission (`VICTORY_PASSES_HOT=1`), and the
   layer's threads that a frame waits for run above normal priority
-  (`VICTORY_HELPER_PRIORITY=1`).
+  (`VICTORY_HELPER_PRIORITY=1`). With these, the worst second in cutscenes
+  went from 74.8 to 63.8 ms, from Miranda's and foxhound's work.
 - **Fills kept in order on the card.** A fill behind a title copy goes into
   its place in an ordered list on the card, and is not refused and waited for
   (`VICTORY_PLACED_ORDER=1`).
