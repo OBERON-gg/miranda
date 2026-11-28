@@ -9,6 +9,26 @@ questions and report problems there.
 
 ## Current status
 
+### 2026-11-28, 13:05 CST
+
+**Where the GPU time goes in the slow part of the opening cutscene.** A new
+switch, `VICTORY_GPU_SPLIT=1`, has the GPU timestamp each part of every
+submission. In the cell block, per frame:
+
+| Part | GPU time per frame |
+|---|---|
+| The game's own command lists (its ~6,600 draws, plus copies the layer records inside them) | 40-45 ms |
+| The layer's separate work: its steps done on the GPU, texture uploads, memory compares | about 1 ms together |
+
+So the layer's own extra GPU work is small. The time is in the game's draws as
+the layer translates them: a Series X draws this scene in about 33 ms on a much
+weaker GPU, so they run far less efficiently than they should. Next: GPU time
+per shader inside those lists, to find the passes that cost the most. (A PIX
+timing capture agreed: about 43 ms of GPU work a frame there.)
+
+Earlier today: the speckled, multicoloured skin on hands and forearms was fixed
+(clean in 5 of 5 runs, broken in 6 of 9 before; `VICTORY_KEEP_CARD_WRITES`).
+
 ### 2026-11-28, 12:06 CST
 
 **The ~12 ms wait in the slow part of the opening cutscene is gone.** The game
@@ -41,22 +61,6 @@ cost GPU time.
 the layer has an untried option that uses it (`VICTORY_WINDOWS_BAR_MB`). PIX on
 Windows can take GPU captures of the layer: start with `VICTORY_PIX=1`, then
 attach PIX to `victory.exe`.
-
-### 2026-11-28, 11:55 CST
-
-**Fixed and confirmed: speckled, multicoloured skin on hands and forearms**
-(issues #859 and #866 on
-[VIctory on NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA)). The game
-bakes each character's skin decorations into a texture of the character's own.
-With `VICTORY_THIN=1` (the default), the layer translates the game's command
-lists on its own threads, in a different order than it submits them. A list
-could queue an upload of that texture from game memory before the bake, and
-still reach the GPU after it. The upload then copied game memory, which never
-receives the GPU's bake and still held the texture's previous owner, over the
-baked skin. Each run drew a new pattern, which stayed for the whole scene. Now
-an upload is skipped when the GPU wrote that texture in another list submitted
-before it (`VICTORY_KEEP_CARD_WRITES=0` restores the old behaviour). Before the
-fix: broken in 6 of 9 runs. With it: clean in 5 of 5.
 
 > **Reporting a problem?** Post it on the
 > [Miranda Discord](https://discord.gg/PAx54BuRSd) and attach **both** logs
