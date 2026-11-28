@@ -72,6 +72,16 @@ opt-level = 2
 [profile.release]
 debug = "line-tables-only"
 
+# The release build with link-time optimisation, for builds given out
+# (`cargo build --profile dist -p victory`; `-Build dist` in the play
+# scripts). About 2 ms less of the submitting thread a frame in the cell
+# block (31.2 against 33.1 ms, 2026-11-28); a build takes ~2.5 minutes, so
+# day-to-day builds stay on `release`.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+
 # The development build: release code generation plus the `diagnostics`
 # feature (`cargo build --profile diag -p victory --features diagnostics`),
 # kept in its own folder so it does not evict the plain release build.
