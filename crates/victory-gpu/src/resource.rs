@@ -1471,6 +1471,13 @@ fn textures() -> std::sync::MutexGuard<'static, std::collections::BTreeSet<usize
     TEXTURES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Whether `this` is a title texture alive now (diagnostics: ids typed by
+/// hand are checked before they are used).
+#[cfg(all(windows, feature = "diagnostics"))]
+pub(crate) fn texture_alive(this: This) -> bool {
+    textures().contains(&(this as usize))
+}
+
 /// A title texture held alive by an owned reference ([`alias_of`]); the
 /// reference is let go when this is dropped. Fork PR #1336 (CwWwWwW,
 /// f8fab6fb), as carried in CuteBooty/victory-8gb.

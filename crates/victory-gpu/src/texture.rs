@@ -1132,6 +1132,19 @@ impl PreludeUpload {
     }
 }
 
+/// `VICTORY_TRACE_TEXTURE_AT=<hex title address>` (diagnostics): the
+/// uploads of the texture whose memory starts there are logged step by step.
+#[cfg(feature = "diagnostics")]
+fn traced_at(at: *const u8) -> bool {
+    static AT: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    AT.get_or_init(|| {
+        std::env::var("VICTORY_TRACE_TEXTURE_AT")
+            .ok()
+            .and_then(|v| usize::from_str_radix(v.trim().trim_start_matches("0x"), 16).ok())
+    })
+    .is_some_and(|a| a == at as usize)
+}
+
 fn record_upload(
     list: &HostList,
     resource: This,
@@ -1160,6 +1173,20 @@ fn record_upload(
         unsafe { list.list.ResourceBarrier(&[aliasing]) };
     }
     crate::list::ensure_state(list, resource, COPY_DEST);
+    #[cfg(feature = "diagnostics")]
+    if traced_at(staging.memory) {
+        // SAFETY: a live resource.
+        let d = unsafe { texture.GetDesc() };
+        tracing::info!(
+            ?resource,
+            host = ?(d.Width, d.Height, d.DepthOrArraySize, d.MipLevels, d.Format.0),
+            parts = staging.footprints.len(),
+            first = staging.first,
+            level0 = staging.level0,
+            footprints = ?staging.footprints.iter().take(3).map(|f| (f.Offset, f.Footprint.Width, f.Footprint.Height, f.Footprint.RowPitch, f.Footprint.Format.0)).collect::<Vec<_>>(),
+            "VICTORY_TRACE_TEXTURE_AT: upload recorded (staging to texture)"
+        );
+    }
     // The staging/plane upload buffer lives until the list is reset.
     for (i, footprint) in staging.footprints.iter().enumerate() {
         #[cfg(feature = "diagnostics")]
@@ -1823,6 +1850,14 @@ impl Staging {
                 // Not the title's: zeros, not what lies in that memory.
                 linear.fill(0);
                 continue;
+            }
+            #[cfg(feature = "diagnostics")]
+            if traced_at(self.memory) && i < 3 {
+                tracing::info!(
+                    i, mip, slice, pitch, rows, len, offset = footprint.Offset,
+                    layout = ?self.layout.desc,
+                    "VICTORY_TRACE_TEXTURE_AT: detiled into staging"
+                );
             }
             if let Err(e) =
                 self.layout

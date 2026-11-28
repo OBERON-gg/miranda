@@ -81,12 +81,32 @@ fn bake_frame(_: u64) -> bool {
 /// what it draws into and which later draws read that.
 #[cfg(feature = "diagnostics")]
 pub(crate) fn note_shader_frame(hashes: &mut dyn Iterator<Item = &str>) {
-    static TRACED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-    let Some(traced) = TRACED.get_or_init(|| std::env::var("VICTORY_TRACE_SHADER").ok().map(|v| v.trim().to_owned())) else {
+    // One hash, or several separated by commas.
+    static TRACED: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let traced = TRACED.get_or_init(|| {
+        std::env::var("VICTORY_TRACE_SHADER")
+            .map(|v| v.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect())
+            .unwrap_or_default()
+    });
+    if traced.is_empty() {
         return;
-    };
+    }
     for h in hashes {
-        if h == traced {
+        if traced.iter().any(|t| t == h) {
+            // `VICTORY_TRACE_SHADER_ON_GO=1`: only when a file `go` appears in
+            // the capture folder (taken away again), at the moment one picks:
+            // a frame where the picture shows the fault, and one where it
+            // does not.
+            static ON_GO: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            if *ON_GO.get_or_init(|| crate::switch::on("VICTORY_TRACE_SHADER_ON_GO")) {
+                let Some(go) = folder().map(|f| f.join("go")) else { return };
+                if std::fs::remove_file(&go).is_ok() {
+                    tracing::info!(frame = crate::queue::presented() + 2, "VICTORY_TRACE_SHADER: traced on go (this frame)");
+                    note_frame_always();
+                    note_dump_list();
+                }
+                return;
+            }
             note_frame(trace_bakes().max(6));
             return;
         }
@@ -114,6 +134,23 @@ fn note_frame(most: usize) {
     }
     all.push(frame);
     all.push(frame + 1);
+}
+
+/// The frame after the one being built is listed, whatever was listed before
+/// (a trace on a `go` file, [`note_shader_frame`]): the draw that noticed the
+/// file had its own line written already, so the next frame's same draw is
+/// the one listed whole.
+#[cfg(feature = "diagnostics")]
+fn note_frame_always() {
+    // Four frames on: lists are recorded on helper threads, ahead of or
+    // behind the frame counter, so one frame's file held only some of them.
+    let next = crate::queue::presented() + 2;
+    let mut all = BAKE_FRAMES.lock().unwrap_or_else(|e| e.into_inner());
+    for frame in next..next + 4 {
+        if !all.contains(&frame) {
+            all.push(frame);
+        }
+    }
 }
 
 /// With a capture folder, for the frames [`listed`]: `what` is added to
@@ -412,6 +449,68 @@ pub(crate) fn save_read_back(
     }
 }
 
+/// With a trace on `go` ([`note_shader_frame`]): the resources whose ids
+/// (hex, as the ops files print them) a file `dump.txt` in the capture folder
+/// lists are saved at this frame's present, as [`note_target`] saves targets,
+/// with their raw bytes (`.bin`, 3D textures too: every slice).
+#[cfg(feature = "diagnostics")]
+fn note_dump_list() {
+    let Some(list) = folder().and_then(|f| std::fs::read_to_string(f.join("dump.txt")).ok()) else {
+        return;
+    };
+    // Lines `mem <hex address> <hex or decimal length>`: those bytes of
+    // title memory as they are now (if all committed), to
+    // `frame-<n>-mem-<address>-<length>.bin`.
+    let mut words = String::new();
+    for line in list.lines() {
+        let mut it = line.split_whitespace();
+        if it.next() != Some("mem") {
+            words.push_str(line);
+            words.push(' ');
+            continue;
+        }
+        let num = |w: Option<&str>| {
+            w.and_then(|w| match w.strip_prefix("0x") {
+                Some(h) => u64::from_str_radix(h, 16).ok(),
+                None => w.parse().ok(),
+            })
+        };
+        let (Some(at), Some(len)) = (num(it.next()), num(it.next())) else { continue };
+        if len == 0 || len > 64 << 20 || !crate::texture::committed(at as *const u8, len as usize) {
+            tracing::info!(at = format!("{at:#x}"), len, "dump.txt: memory not committed (or too long)");
+            continue;
+        }
+        // SAFETY: committed title memory, read once (the title may write it meanwhile).
+        let bytes = unsafe { std::slice::from_raw_parts(at as *const u8, len as usize) }.to_vec();
+        if let Some(dir) = folder() {
+            let frame = crate::queue::presented() + 1;
+            let _ = std::fs::write(dir.join(format!("frame-{frame}-mem-{at:x}-{len}.bin")), bytes);
+            tracing::info!(at = format!("{at:#x}"), len, frame, "dump.txt: title memory saved");
+        }
+    }
+    let mut all = TARGETS.lock().unwrap_or_else(|e| e.into_inner());
+    for word in words.split(|c: char| c.is_whitespace() || c == ',') {
+        let Ok(resource) = usize::from_str_radix(word.trim().trim_start_matches("0x"), 16) else {
+            continue;
+        };
+        // Only textures alive now: an id typed by hand is not a pointer to
+        // follow (a stale or wrong one crashed run BD7).
+        if !crate::resource::texture_alive(resource as crate::object::This) {
+            tracing::info!(resource = format!("{resource:#x}"), "dump.txt: not a title texture alive now");
+            continue;
+        }
+        if !all.iter().any(|&(r, _)| r == resource)
+            && let Some(copy) = crate::resource::host_copy(resource as crate::object::This)
+        {
+            all.push((resource, copy));
+        } else {
+            tracing::info!(resource = format!("{resource:#x}"), "dump.txt: no host copy");
+        }
+    }
+    tracing::info!(listed = all.len(), "dump.txt: textures to save at this present");
+    BAKES_NOTED.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// With `VICTORY_DUMP_TARGETS` set: title textures the frames listed in
 /// `VICTORY_CAPTURE_FRAMES` render to or write, in first-use order, saved
 /// at that frame's present as `frame-<n>-<i>-<resource>-<w>x<h>-f<format>.png`
@@ -488,13 +587,72 @@ pub(crate) fn dump_targets(frame: u64) {
         let texture = &copy.texture;
         // SAFETY: a live resource.
         let d = unsafe { texture.GetDesc() };
-        if d.SampleDesc.Count > 1 || d.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D {
+        if d.SampleDesc.Count > 1
+            || !matches!(d.Dimension, D3D12_RESOURCE_DIMENSION_TEXTURE2D | D3D12_RESOURCE_DIMENSION_TEXTURE3D)
+        {
             continue;
         }
         // Every submission has run; the dump's list moves it there and back.
         let state = copy.state.load(Relaxed);
+        if d.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D && d.DepthOrArraySize > 1 {
+            dump_slices(host, texture, state, frame, i, *resource as crate::object::This, &d);
+            continue;
+        }
         dump_one(host, texture, state, frame, i, *resource as crate::object::This, &d);
     }
+}
+
+/// The raw bytes of level 0 of every slice of a texture array, one file
+/// each: `frame-<n>-<i>-<id>-<w>x<h>-f<fmt>-s<slice>-p<pitch>.bin`.
+fn dump_slices(
+    host: &crate::host::Host,
+    texture: &ID3D12Resource,
+    state: u32,
+    frame: u64,
+    i: usize,
+    resource: crate::object::This,
+    d: &D3D12_RESOURCE_DESC,
+) {
+    let Some(dir) = folder() else { return };
+    let Ok(list) = host.new_list() else { return };
+    let state = D3D12_RESOURCE_STATES(crate::host::legal_state(texture, state) as i32);
+    let copy = D3D12_RESOURCE_STATE_COPY_SOURCE;
+    let slices = u32::from(d.DepthOrArraySize);
+    // SAFETY: an open list of ours and a live texture.
+    let reads: Vec<_> = unsafe {
+        if state != copy {
+            list.list.ResourceBarrier(&[crate::host::transition(texture, state, copy)]);
+        }
+        let reads = (0..slices)
+            .map(|s| read_back_of(&host.device, &list.list, texture, s * u32::from(d.MipLevels)))
+            .collect();
+        if state != copy {
+            list.list.ResourceBarrier(&[crate::host::transition(texture, copy, state)]);
+        }
+        reads
+    };
+    list.close();
+    host.execute(&[&list]);
+    for (s, read) in reads.into_iter().enumerate() {
+        let Some((buffer, footprint)) = read else { continue };
+        let f = footprint.Footprint;
+        let mut data = std::ptr::null_mut();
+        // SAFETY: the copy finished; the mapping spans the footprint's rows.
+        unsafe {
+            if buffer.Map(0, None, Some(&mut data)).is_err() {
+                continue;
+            }
+            let pitch = f.RowPitch as usize;
+            let rows = std::slice::from_raw_parts(data.cast::<u8>(), pitch * f.Height as usize);
+            let name = format!(
+                "frame-{frame}-{i:02}-{resource:?}-{}x{}x1-f{}-s{s:02}-p{pitch}.bin",
+                f.Width, f.Height, d.Format.0
+            );
+            let _ = std::fs::write(dir.join(name), rows);
+            buffer.Unmap(0, None);
+        }
+    }
+    tracing::info!(?resource, slices, "texture array dumped, every slice");
 }
 
 fn dump_one(
@@ -547,6 +705,19 @@ fn dump_one(
         }
         let pitch = f.RowPitch as usize;
         let rows = std::slice::from_raw_parts(data.cast::<u8>(), pitch * f.Height as usize);
+        // Raw bytes, every slice: `<name>-p<row pitch>-d<depth>.bin`.
+        if let Some(dir) = folder() {
+            let all = std::slice::from_raw_parts(data.cast::<u8>(), pitch * f.Height as usize * f.Depth.max(1) as usize);
+            let name = format!(
+                "frame-{frame}-{i:02}-{resource:?}-{}x{}x{}-f{}-p{pitch}.bin",
+                f.Width, f.Height, f.Depth, d.Format.0
+            );
+            let _ = std::fs::write(dir.join(name), all);
+        }
+        if d.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D {
+            buffer.Unmap(0, None);
+            return;
+        }
         // A 24-bit depth plane comes back as 32-bit words: which depth values
         // (low 24 bits) and which top bytes it holds, the most common first.
         if matches!(d.Format.0, 44..=47) {
