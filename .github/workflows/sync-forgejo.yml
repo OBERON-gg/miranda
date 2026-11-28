@@ -1,0 +1,17 @@
+name: Sync Forgejo mirror
+on:
+  push:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger the mirror sync
+        env:
+          FORGEJO_SYNC_TOKEN: ${{ secrets.FORGEJO_SYNC_TOKEN }}
+        run: |
+          curl --fail-with-body -sS -X POST \
+            -H "Authorization: token $FORGEJO_SYNC_TOKEN" \
+            https://git.halogen.gg/api/v1/repos/halogen/miranda/mirror-sync
