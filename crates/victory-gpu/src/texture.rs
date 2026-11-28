@@ -98,6 +98,132 @@ pub(crate) struct Staging {
     exact: std::sync::atomic::AtomicBool,
 }
 
+/// Once a second, on a thread of its own (`VICTORY_STALE_CHECK=0`: off):
+/// up to [`STALE_PER_CHECK`] textures used in the last two seconds, whose
+/// staging buffer was uploaded and has no upload pending, are read from
+/// title memory and hashed; one whose memory differs from what its staging
+/// buffer was last detiled from at two checks running is a host copy behind
+/// its title memory ("stale"). Textures the card writes (targets, resolves)
+/// differ from title memory by design and are left out. Written for the
+/// decals drawn black where white paint belongs (2026-11-28): whether their
+/// colour textures are left stale.
+pub(crate) fn stale_check_soon() {
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if !*ON.get_or_init(|| std::env::var_os("VICTORY_STALE_CHECK").is_none_or(|v| v != "0")) {
+        return;
+    }
+    if BUSY.swap(true, Relaxed) {
+        return;
+    }
+    let spawned = std::thread::Builder::new().name("victory stale check".into()).spawn(|| {
+        stale_check();
+        BUSY.store(false, Relaxed);
+    });
+    if spawned.is_err() {
+        BUSY.store(false, Relaxed);
+    }
+}
+
+/// Textures [`stale_check_soon`] reads a check, and the largest it reads.
+const STALE_PER_CHECK: usize = 64;
+const STALE_MOST_BYTES: usize = 4 << 20;
+
+fn stale_check() {
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
+    // Per texture whose memory differed last time: how many checks running.
+    static SEEN: Mutex<Option<HashMap<usize, u32>>> = Mutex::new(None);
+    static CURSOR: AtomicUsize = AtomicUsize::new(0);
+    // Since the start: textures checked, found stale (at a check), distinct.
+    static COUNTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+    static EVER: Mutex<Option<std::collections::HashSet<usize>>> = Mutex::new(None);
+    let card_written: std::collections::HashSet<usize> =
+        HOST_WRITTEN.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
+    let mut candidates: Vec<(usize, Arc<Staging>)> = {
+        let map = STAGING.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(map) = map.as_ref() else { return };
+        map.iter()
+            .filter(|(r, s)| {
+                s.uploaded.load(Relaxed)
+                    && !s.on_demand
+                    && !s.movie_plane()
+                    && s.read > 0
+                    && s.read <= STALE_MOST_BYTES
+                    && !crate::host::long_ago(s.used.load(Relaxed), 2000, 2)
+                    && !card_written.contains(r)
+            })
+            .map(|(r, s)| (*r, s.clone()))
+            .collect()
+    };
+    if candidates.is_empty() {
+        return;
+    }
+    candidates.sort_unstable_by_key(|c| c.0);
+    let start = CURSOR.fetch_add(STALE_PER_CHECK, Relaxed) % candidates.len();
+    let mut buf = Vec::new();
+    let mut stale = Vec::new();
+    let mut checked = 0u64;
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let seen = seen.get_or_insert_with(HashMap::new);
+    for (resource, s) in candidates.iter().cycle().skip(start).take(STALE_PER_CHECK.min(candidates.len())) {
+        // An upload is on its way: what the card holds is about to change.
+        if s.dirty.load(Relaxed) {
+            seen.remove(resource);
+            continue;
+        }
+        let Some(hash) = s.last.try_lock().ok().and_then(|l| l.hash) else { continue };
+        buf.resize(s.read, 0);
+        if !crate::host::read_into(s.memory, &mut buf) {
+            continue;
+        }
+        checked += 1;
+        if digest(&buf) == hash {
+            seen.remove(resource);
+            continue;
+        }
+        let n = seen.entry(*resource).or_insert(0);
+        *n += 1;
+        if *n >= 2 {
+            stale.push((*resource, s.clone(), *n));
+        }
+    }
+    COUNTS[0].fetch_add(checked, Relaxed);
+    if stale.is_empty() {
+        return;
+    }
+    COUNTS[1].fetch_add(stale.len() as u64, Relaxed);
+    let distinct = {
+        let mut ever = EVER.lock().unwrap_or_else(|e| e.into_inner());
+        let ever = ever.get_or_insert_with(Default::default);
+        for (r, ..) in &stale {
+            ever.insert(*r);
+        }
+        ever.len()
+    };
+    let examples: Vec<String> = stale
+        .iter()
+        .take(4)
+        .map(|(r, s, n)| {
+            let d = &s.layout.desc;
+            format!(
+                "{r:#x} at {:#x} {}x{}x{} mips {} {}B/el swizzle {} {} bytes, {n} checks",
+                s.memory as usize, d.width, d.height, d.depth, d.mips, d.element_bytes, d.swizzle.0, s.read
+            )
+        })
+        .collect();
+    tracing::info!(
+        stale = stale.len(),
+        checked,
+        candidates = candidates.len(),
+        since_the_start_stale = COUNTS[1].load(Relaxed),
+        since_the_start_checked = COUNTS[0].load(Relaxed),
+        distinct_stale_textures = distinct,
+        ?examples,
+        "stale textures: title memory changed since the upload, no upload pending, two checks running (VICTORY_STALE_CHECK)"
+    );
+}
+
 /// What a texture's staging buffer holds: the hash of the memory detiled
 /// (memory not watched), or the write-watch asking it was detiled after.
 #[derive(Default)]
