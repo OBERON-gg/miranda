@@ -9,6 +9,37 @@ questions and report problems there.
 
 ## Current status
 
+### 2026-11-28, 15:05 CST
+
+**A quarter less GPU time in the heaviest scene: more of the game's memory now
+lives in VRAM.** The game keeps vertices, indices and shader constants in one
+big memory pool (about 3.7 GB in the cell block). The layer copied only the
+first 1 GB of it into VRAM, so the GPU read the other 2.6 GB from PC memory over
+PCIe on every draw. On cards with 24 GB or more, the layer now copies up to
+4 GB (13% of the card's memory budget; smaller cards keep the old rule).
+`VICTORY_CARD_WINDOWS_MB` still sets it by hand.
+
+**Performance**, same spot in the cell block (about 10,000 draws a frame),
+Series X profile, 2560x1440, DLSS Quality, frame generation off, one minute
+each:
+
+| Cell block | Before (1 GB) | Now (4 GB) |
+|---|---|---|
+| GPU time per frame in the game's lists | 34.1 ms | 25.5 ms |
+| Frame rate | 23.9 fps | 24.2 fps |
+
+The picture is unchanged. The frame rate barely moved because the GPU is no
+longer the limit there: the CPU thread that prepares and submits each frame
+now sets the pace (about 32 ms a frame). Most of its time goes to checking
+about 10,000 memory ranges a frame for changes, and 9 in 10 of those checks
+find nothing. Next: skip checks of ranges already brought up to date in the
+same submission, and try a faster memory allocator and link-time optimisation.
+
+**Colour banding** (posterised shirts, faces and light glows): still open.
+Measured so far, the game's colour grading output, its dither noise and the
+final 8-bit image are all correct where checked; next is a check at the exact
+spot where the bands show.
+
 ### 2026-11-28, 13:20 CST
 
 **Where the GPU time goes in the slow part of the opening cutscene.** A new
@@ -35,40 +66,6 @@ shaders explains the tail.
 
 Earlier today: the speckled, multicoloured skin on hands and forearms was fixed
 (clean in 5 of 5 runs, broken in 6 of 9 before; `VICTORY_KEEP_CARD_WRITES`).
-
-### 2026-11-28, 12:06 CST
-
-**The ~12 ms wait in the slow part of the opening cutscene is gone.** The game
-copies a few hundred bytes into its ring of shader constants inside a command
-list, and a draw later in the same list reads them. The layer filled those
-constants from game memory when it submitted the list, which is too early, so
-it held back the whole submission until all GPU work in flight was done. Now
-those constants are copied on the GPU at the draw's own place in the list, as
-the console reads them (`VICTORY_FILLS_IN_PLACE=0` restores the old behaviour).
-The picture is unchanged: faces, skin and colour grading checked.
-
-**Performance** on this PC: Series X profile, 2560x1440, DLSS Quality, frame
-generation off, the opening cutscene. Frame times are the layer's own count;
-medians of its once-a-second lines.
-
-| Opening cutscene | Before | Now |
-|---|---|---|
-| Most of it: frame time | 31-34 ms | 33.5 ms (close to the game's own 30 fps limit) |
-| Its last ~50 seconds (cell block): frame time | 36-46 ms, varies from run to run | 42.7 ms |
-| Cell block: CPU time of the thread that submits to the GPU | 37-43 ms a frame, 12-15 ms of it waiting for the GPU | 30 ms, no waiting |
-| Cell block: submissions held back | 0.4-0.6 a frame | none |
-| Cell block: GPU busy | 88-89% of the frame | 97% of the frame |
-
-So the CPU has room to spare in the cell block now, but the frame time there
-has not dropped yet: the GPU has become the limit. Next: measure where the
-GPU's time goes with a PIX timing capture, including whether the new copies
-cost GPU time.
-
-**Also known:** Resizable BAR is on (the whole 32 GB is visible to the CPU). The
-layer's option that uses it (`VICTORY_WINDOWS_BAR_MB`) made no measurable
-difference in the cell block (tried at 12:52). PIX timing captures work
-(`pixtool attach <pid> take-new-timing-capture`); a full GPU capture of this game
-did not fit in 32 GB of memory and hung.
 
 > **Reporting a problem?** Post it on the
 > [Miranda Discord](https://discord.gg/PAx54BuRSd) and attach **both** logs
