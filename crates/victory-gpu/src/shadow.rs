@@ -618,13 +618,37 @@ fn window_room_for(size: u64) -> Option<ID3D12Resource> {
     if !host.card_ready() {
         return None;
     }
-    if let Some([budget, used, ..]) = host.video_memory()
-        && used + size > budget / 10 * 8
-    {
+    // Said when a window is turned down, with what decided it: the first 32,
+    // then every 64th. (A run whose card time per frame was ~11 ms longer at
+    // the same moment of a cutscene, in about half the runs, looked like one
+    // whose windows stayed in the PC's memory: 2026-11-28.)
+    let refused = |why: &str, used: u64, budget: u64| {
+        static N: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+        let n = N[0].fetch_add(1, Ordering::Relaxed) + 1;
+        let bytes = N[1].fetch_add(size, Ordering::Relaxed) + size;
+        if n <= 32 || n.is_multiple_of(64) {
+            tracing::info!(
+                "no card side for a window of {} KiB ({why}): windows on the card {} MB of at most {} MB; the card {} MB in use of {} MB; {} windows turned down so far ({} MB), frame {}",
+                size >> 10,
+                WINDOW_CARD_BYTES.load(Ordering::Relaxed) >> 20,
+                most >> 20,
+                used >> 20,
+                budget >> 20,
+                n,
+                bytes >> 20,
+                crate::frame::current()
+            );
+        }
+    };
+    let memory = host.video_memory();
+    let [budget, used] = memory.map_or([0, 0], |[budget, used, ..]| [budget, used]);
+    if memory.is_some() && used + size > budget / 10 * 8 {
+        refused("the card's budget", used, budget);
         return None;
     }
     if WINDOW_CARD_BYTES.fetch_add(size, Ordering::Relaxed) + size > most {
         WINDOW_CARD_BYTES.fetch_sub(size, Ordering::Relaxed);
+        refused("the windows' room is full", used, budget);
         return None;
     }
     let buffer = host.uav_buffer(size);
