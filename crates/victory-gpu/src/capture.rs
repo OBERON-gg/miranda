@@ -47,7 +47,48 @@ pub(crate) fn listed(n: u64) -> bool {
     });
     let first = WORLD.load(std::sync::atomic::Ordering::Relaxed);
     let after = n.wrapping_sub(first);
-    named || first != u64::MAX && ([2, 6, 30, 80].contains(&after) || also.contains(&after))
+    named || first != u64::MAX && ([2, 6, 30, 80].contains(&after) || also.contains(&after)) || bake_frame(n)
+}
+
+/// `VICTORY_TRACE_BAKES=<n>` (diagnostics, with `VICTORY_CAPTURE`): the frames
+/// of the first `n` frames with a decoration bake draw, and the frame after
+/// each, are listed too ([`listed`]): their `frame-<n>-ops.txt` says what the
+/// title does with the bake's targets (a few 2048x2048 canvases every bake
+/// shares) after the bake.
+#[cfg(feature = "diagnostics")]
+static BAKE_FRAMES: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg(feature = "diagnostics")]
+fn trace_bakes() -> usize {
+    static N: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *N.get_or_init(|| std::env::var("VICTORY_TRACE_BAKES").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0))
+}
+
+#[cfg(feature = "diagnostics")]
+fn bake_frame(n: u64) -> bool {
+    trace_bakes() > 0 && BAKE_FRAMES.lock().unwrap_or_else(|e| e.into_inner()).contains(&n)
+}
+
+#[cfg(not(feature = "diagnostics"))]
+fn bake_frame(_: u64) -> bool {
+    false
+}
+
+/// A decoration bake draw is being recorded in the frame being built
+/// ([`trace_bakes`]).
+#[cfg(feature = "diagnostics")]
+pub(crate) fn note_bake_frame() {
+    let most = trace_bakes();
+    if most == 0 || folder().is_none() {
+        return;
+    }
+    let frame = crate::queue::presented() + 1;
+    let mut all = BAKE_FRAMES.lock().unwrap_or_else(|e| e.into_inner());
+    if all.contains(&frame) || all.len() >= 2 * most {
+        return;
+    }
+    all.push(frame);
+    all.push(frame + 1);
 }
 
 /// With a capture folder, for the frames [`listed`]: `what` is added to
@@ -372,6 +413,45 @@ pub(crate) fn note_target(resource: crate::object::This) {
     {
         targets.push((resource as usize, copy));
     }
+}
+
+/// `VICTORY_DUMP_BAKES=<n>` (with `VICTORY_CAPTURE=<folder>`): the targets of
+/// the first `n` decoration bake draws (`crate::draw` `is_bake_draw`) are
+/// saved at their frame's present, as [`note_target`] saves those of listed
+/// frames. What a bake writes stays for the scene: this shows whether coloured
+/// specks on skin (upstream issues #859, #866) are in the baked texture
+/// already, or come later.
+#[cfg(feature = "diagnostics")]
+pub(crate) fn note_bake_targets(targets: &[usize]) {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    static LEFT: std::sync::OnceLock<AtomicU64> = std::sync::OnceLock::new();
+    let left = LEFT.get_or_init(|| {
+        let n = std::env::var("VICTORY_DUMP_BAKES").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+        AtomicU64::new(if folder().is_some() { n } else { 0 })
+    });
+    if targets.is_empty() || left.fetch_update(Relaxed, Relaxed, |n| n.checked_sub(1)).is_err() {
+        return;
+    }
+    let mut all = TARGETS.lock().unwrap_or_else(|e| e.into_inner());
+    for &resource in targets {
+        if resource != 0
+            && !all.iter().any(|&(r, _)| r == resource)
+            && let Some(copy) = crate::resource::host_copy(resource as crate::object::This)
+        {
+            all.push((resource, copy));
+        }
+    }
+    BAKES_NOTED.store(true, Relaxed);
+}
+
+/// Bake targets wait for the present ([`note_bake_targets`]).
+#[cfg(feature = "diagnostics")]
+static BAKES_NOTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether bake targets wait for this present; taken.
+#[cfg(feature = "diagnostics")]
+pub(crate) fn bakes_noted() -> bool {
+    BAKES_NOTED.swap(false, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// At the present of frame `frame`: saves the noted targets.

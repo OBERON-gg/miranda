@@ -2813,6 +2813,15 @@ impl State {
             return;
         }
         let is_bake = bake_ms > 0 && self.is_bake_draw(p);
+        #[cfg(feature = "diagnostics")]
+        if is_bake {
+            crate::capture::note_bake_frame();
+            crate::capture::note_bake_targets(&self.targets);
+            let targets = self.targets.clone();
+            crate::capture::op(std::ptr::from_ref(list) as usize, move || {
+                format!("BAKE DRAW into targets {:x?}", targets)
+            });
+        }
         static FRAME: AtomicU64 = AtomicU64::new(u64::MAX);
         // The milliseconds this frame's bake draws have taken so far: a
         // frame has several, and together they get `bake_ms`.
