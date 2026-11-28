@@ -28,8 +28,6 @@ const CHUNKS: u32 = 4096;
 pub(crate) const END: usize = 0;
 /// A copy of ours at its place in a title list ([`super::place`]).
 pub(crate) const OURS_PLACED_COPY: usize = 1;
-/// Constants copied at their place for a draw ([`super::place`]).
-pub(crate) const OURS_CONSTANTS: usize = 2;
 
 pub(crate) fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -217,7 +215,6 @@ pub(crate) fn line(frames: f64) {
     let name = |key: usize| -> String {
         match key {
             OURS_PLACED_COPY => "OURS: copies at their place".into(),
-            OURS_CONSTANTS => "OURS: constants copied at their place".into(),
             k => names.as_ref().and_then(|n| n.get(&k)).cloned().unwrap_or_else(|| format!("{k:#x}")),
         }
     };

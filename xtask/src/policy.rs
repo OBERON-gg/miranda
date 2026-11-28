@@ -28,6 +28,14 @@ const ALLOWED_NAMES: &[&str] = &[
     "LICENSE-APACHE",
 ];
 
+/// Source files allowed a larger size than [`MAX_FILE_SIZE`], with the
+/// limit and a reason. Every other check still applies to them.
+const LARGER_FILES: &[(&str, usize, &str)] = &[(
+    "crates/victory-shader/src/emit/lower.rs",
+    1024 * 1024,
+    "the shader translator's one file, our own source code, grown past 640 KiB upstream (652 KiB at the 2026-11-28 merge; owner's decision, docs/asset-policy.md)",
+)];
+
 /// Paths explicitly exempted, with a reason. Keep this empty if at all possible.
 const EXCEPTIONS: &[(&str, &str)] = &[(
     "crates/victory-formats/src/bcpack-tables.bin",
@@ -148,18 +156,20 @@ pub fn check(path: &str, content: &[u8]) -> Vec<String> {
     let mut problems = Vec::new();
     let name = path.rsplit('/').next().unwrap_or(path);
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
-    let allowed = ALLOWED_NAMES.contains(&name)
+    let allowed = path == "bindings.ini"
+        || ALLOWED_NAMES.contains(&name)
         || ext
             .as_deref()
             .is_some_and(|e| ALLOWED_EXTENSIONS.contains(&e));
     if !allowed {
         problems.push("file type not on the allowlist".to_owned());
     }
-    if content.len() > MAX_FILE_SIZE {
-        problems.push(format!(
-            "{} bytes exceeds the {MAX_FILE_SIZE}-byte limit",
-            content.len()
-        ));
+    let limit = LARGER_FILES
+        .iter()
+        .find(|(p, ..)| *p == path)
+        .map_or(MAX_FILE_SIZE, |&(_, limit, _)| limit);
+    if content.len() > limit {
+        problems.push(format!("{} bytes exceeds the {limit}-byte limit", content.len()));
     }
     for (magic, what) in FORBIDDEN_MAGIC {
         if content.starts_with(magic) {
@@ -236,6 +246,13 @@ mod tests {
         assert!(check("crates/x/src/lib.rs", b"fn main() {}\n").is_empty());
         assert!(check(".gitignore", b"/target/\n").is_empty());
         assert!(check(".githooks/pre-commit", b"#!/bin/sh\n").is_empty());
+    }
+
+    #[test]
+    fn accepts_only_the_root_bindings_template_with_content_checks() {
+        assert!(check("bindings.ini", b"MoveUp = W\n").is_empty());
+        assert!(!check("other/bindings.ini", b"MoveUp = W\n").is_empty());
+        assert!(!check("bindings.ini", b"MZ\x90\0").is_empty());
     }
 
     #[test]
