@@ -29,6 +29,51 @@ On 2026-11-28, with the Series X profile at 2560x1440 and DLSS Quality, it rende
 about 25-27 frames a second in play without frame generation. DLSS frame
 generation at 2x loaded and ran on top of that. The measurements under
 [Where it stands](#where-it-stands) are from another PC, which has an RTX 5070.
+The latest numbers and findings on this PC are under [Current status](#current-status).
+
+## Current status
+
+### 2026-11-28, 11:48 CST
+
+**Performance** on this PC: Series X profile, 2560x1440, DLSS Quality, frame
+generation off, the opening cutscene. Frame times are the layer's own count;
+medians of its once-a-second lines.
+
+| Part of the opening cutscene | Frame time | Frames a second |
+|---|---|---|
+| Most of it | 31-34 ms | 29-32 (close to the game's own 30 fps limit) |
+| Its last ~50 seconds (cell block) | 36-46 ms, varies a lot from run to run | 22-28 |
+| Whole run, latest | 34.2 ms | 29 |
+
+**Fixed: speckled, multicoloured skin on hands and forearms** (upstream issues
+#859 and #866). Characters' skin decorations are baked by the game into a texture
+of each character's own. With `VICTORY_THIN=1` (the default), the layer translates
+the game's command lists on its own threads, in a different order than it
+submits them. A list could queue an upload of that texture from game memory
+before the bake, and still reach the GPU after it. The upload then copied
+game memory, which never receives the GPU's bake and still held the texture's
+previous owner, over the baked skin. Each run drew a new pattern, which stayed
+for the whole scene. Now an upload is skipped when the GPU wrote that texture
+in another list submitted before it (`VICTORY_KEEP_CARD_WRITES=0` restores the old
+behaviour). Before the fix: broken in 6 of 9 runs. With it: clean in 2 of 2 so
+far, with one more run to come.
+
+**What we know about speed:**
+
+- One thread, the one that submits work to the GPU, is busy for the whole
+  frame. In the slow part of the cutscene about 12 ms of it is a wait for the
+  GPU. That wait comes from about one submission in two frames that has to wait
+  for everything in flight to finish. The other ~24 ms is bookkeeping for each
+  submission.
+- A new counter shows that every one of those waits has the same cause. The
+  game makes a small copy into its ring of shader constants inside a command list,
+  and a fill later in the same list reads those bytes. The existing switches for
+  this (`VICTORY_PLACED_ORDER`, `VICTORY_PLACED_READS`) cannot remove it. A code
+  fix is next.
+- Resizable BAR is on (the whole 32 GB is visible to the CPU). The layer has an
+  untried option that uses it (`VICTORY_WINDOWS_BAR_MB`).
+- PIX on Windows can now take GPU captures of the layer: start with `VICTORY_PIX=1`,
+  then attach PIX to `victory.exe`.
 
 ## Frame generation: what your card supports
 
