@@ -7,37 +7,6 @@ Miranda is based on
 **Discord: [discord.gg/PAx54BuRSd](https://discord.gg/PAx54BuRSd)**. Ask
 questions and report problems there.
 
-> **Reporting a problem?** Post it on the
-> [Miranda Discord](https://discord.gg/PAx54BuRSd) and attach **both** logs
-> from the run that went wrong. Without them we can only guess. Paste
-> `%LOCALAPPDATA%` into the address bar of File Explorer to get there.
->
-> 1. **The play log**, in `%LOCALAPPDATA%\victory\logs\`: the newest
->    `victory-nvidia-play-<date>-<time>-<number>.log` (from `victory.exe`) or
->    `victory-nvidia-<date>-<time>.log` (from the script launcher). The window
->    shows its path at the start, on the line `Log: ...`.
-> 2. **The crash log**: `%LOCALAPPDATA%\VIctory\data\7952987A\crashes.log`, and,
->    if there is one from that run, the newest `victory-<date>-<time>-<number>.crash.log`
->    in `%LOCALAPPDATA%\VIctory\data\7952987A\temp\`.
->
-> Also say which GPU, Windows version (10 or 11) and release you used.
-
-## This PC
-
-This copy is built and played on:
-
-| | |
-| --- | --- |
-| CPU | Intel Core i9-13900K (24 cores, 32 threads) |
-| GPU | **NVIDIA GeForce RTX 5090 32 GB**, driver 621.24 |
-| RAM | 32 GB DDR5 (2 x 16 GB) at 6600 MT/s |
-| OS | Windows 11 Pro, build 26300 |
-
-On 2026-11-28, with the Series X profile at 2560x1440 and DLSS Quality, it rendered
-about 25-27 frames a second in play without frame generation. DLSS frame
-generation at 2x loaded and ran on top of that. The latest numbers and findings
-on this PC are under [Current status](#current-status).
-
 ## Current status
 
 ### 2026-11-28, 11:55 CST
@@ -86,6 +55,37 @@ behaviour). Before the fix: broken in 6 of 9 runs. With it: clean in 3 of 3.
   untried option that uses it (`VICTORY_WINDOWS_BAR_MB`).
 - PIX on Windows can now take GPU captures of the layer: start with `VICTORY_PIX=1`,
   then attach PIX to `victory.exe`.
+
+> **Reporting a problem?** Post it on the
+> [Miranda Discord](https://discord.gg/PAx54BuRSd) and attach **both** logs
+> from the run that went wrong. Without them we can only guess. Paste
+> `%LOCALAPPDATA%` into the address bar of File Explorer to get there.
+>
+> 1. **The play log**, in `%LOCALAPPDATA%\victory\logs\`: the newest
+>    `victory-nvidia-play-<date>-<time>-<number>.log` (from `victory.exe`) or
+>    `victory-nvidia-<date>-<time>.log` (from the script launcher). The window
+>    shows its path at the start, on the line `Log: ...`.
+> 2. **The crash log**: `%LOCALAPPDATA%\VIctory\data\7952987A\crashes.log`, and,
+>    if there is one from that run, the newest `victory-<date>-<time>-<number>.crash.log`
+>    in `%LOCALAPPDATA%\VIctory\data\7952987A\temp\`.
+>
+> Also say which GPU, Windows version (10 or 11) and release you used.
+
+## This PC
+
+This copy is built and played on:
+
+| | |
+| --- | --- |
+| CPU | Intel Core i9-13900K (24 cores, 32 threads) |
+| GPU | **NVIDIA GeForce RTX 5090 32 GB**, driver 621.24 |
+| RAM | 32 GB DDR5 (2 x 16 GB) at 6600 MT/s |
+| OS | Windows 11 Pro, build 26300 |
+
+On 2026-11-28, with the Series X profile at 2560x1440 and DLSS Quality, it rendered
+about 25-27 frames a second in play without frame generation. DLSS frame
+generation at 2x loaded and ran on top of that. The latest numbers and findings
+on this PC are under [Current status](#current-status), at the top.
 
 ## Frame generation: what your card supports
 
