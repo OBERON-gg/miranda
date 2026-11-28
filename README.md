@@ -9,52 +9,54 @@ questions and report problems there.
 
 ## Current status
 
-### 2026-11-28, 11:55 CST
+### 2026-11-28, 12:06 CST
 
-The skin fix below is **confirmed**: clean in 3 runs of 3 (it was broken in 6 of
-9 before). Latest whole run: 33.5 ms a frame (30 frames a second). Next: removing
-the ~12 ms wait in the slow part of the cutscene (see *What we know about speed*).
-
-### 2026-11-28, 11:48 CST
+**The ~12 ms wait in the slow part of the opening cutscene is gone.** The game
+copies a few hundred bytes into its ring of shader constants inside a command
+list, and a draw later in the same list reads them. The layer filled those
+constants from game memory when it submitted the list, which is too early, so
+it held back the whole submission until all GPU work in flight was done. Now
+those constants are copied on the GPU at the draw's own place in the list, as
+the console reads them (`VICTORY_FILLS_IN_PLACE=0` restores the old behaviour).
+The picture is unchanged: faces, skin and colour grading checked.
 
 **Performance** on this PC: Series X profile, 2560x1440, DLSS Quality, frame
 generation off, the opening cutscene. Frame times are the layer's own count;
 medians of its once-a-second lines.
 
-| Part of the opening cutscene | Frame time | Frames a second |
+| Opening cutscene | Before | Now |
 |---|---|---|
-| Most of it | 31-34 ms | 29-32 (close to the game's own 30 fps limit) |
-| Its last ~50 seconds (cell block) | 36-46 ms, varies a lot from run to run | 22-28 |
-| Whole run, latest | 34.2 ms | 29 |
+| Most of it: frame time | 31-34 ms | 33.5 ms (close to the game's own 30 fps limit) |
+| Its last ~50 seconds (cell block): frame time | 36-46 ms, varies from run to run | 42.7 ms |
+| Cell block: CPU time of the thread that submits to the GPU | 37-43 ms a frame, 12-15 ms of it waiting for the GPU | 30 ms, no waiting |
+| Cell block: submissions held back | 0.4-0.6 a frame | none |
+| Cell block: GPU busy | 88-89% of the frame | 97% of the frame |
 
-**Fixed: speckled, multicoloured skin on hands and forearms** (issues #859 and
-#866 on [VIctory on NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA)). Characters' skin decorations are baked by the game into a texture
-of each character's own. With `VICTORY_THIN=1` (the default), the layer translates
-the game's command lists on its own threads, in a different order than it
-submits them. A list could queue an upload of that texture from game memory
-before the bake, and still reach the GPU after it. The upload then copied
-game memory, which never receives the GPU's bake and still held the texture's
-previous owner, over the baked skin. Each run drew a new pattern, which stayed
-for the whole scene. Now an upload is skipped when the GPU wrote that texture
-in another list submitted before it (`VICTORY_KEEP_CARD_WRITES=0` restores the old
-behaviour). Before the fix: broken in 6 of 9 runs. With it: clean in 3 of 3.
+So the CPU has room to spare in the cell block now, but the frame time there
+has not dropped yet: the GPU has become the limit. Next: measure where the
+GPU's time goes with a PIX timing capture, including whether the new copies
+cost GPU time.
 
-**What we know about speed:**
+**Also known:** Resizable BAR is on (the whole 32 GB is visible to the CPU), and
+the layer has an untried option that uses it (`VICTORY_WINDOWS_BAR_MB`). PIX on
+Windows can take GPU captures of the layer: start with `VICTORY_PIX=1`, then
+attach PIX to `victory.exe`.
 
-- One thread, the one that submits work to the GPU, is busy for the whole
-  frame. In the slow part of the cutscene about 12 ms of it is a wait for the
-  GPU. That wait comes from about one submission in two frames that has to wait
-  for everything in flight to finish. The other ~24 ms is bookkeeping for each
-  submission.
-- A new counter shows that every one of those waits has the same cause. The
-  game makes a small copy into its ring of shader constants inside a command list,
-  and a fill later in the same list reads those bytes. The existing switches for
-  this (`VICTORY_PLACED_ORDER`, `VICTORY_PLACED_READS`) cannot remove it. A code
-  fix is next.
-- Resizable BAR is on (the whole 32 GB is visible to the CPU). The layer has an
-  untried option that uses it (`VICTORY_WINDOWS_BAR_MB`).
-- PIX on Windows can now take GPU captures of the layer: start with `VICTORY_PIX=1`,
-  then attach PIX to `victory.exe`.
+### 2026-11-28, 11:55 CST
+
+**Fixed and confirmed: speckled, multicoloured skin on hands and forearms**
+(issues #859 and #866 on
+[VIctory on NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA)). The game
+bakes each character's skin decorations into a texture of the character's own.
+With `VICTORY_THIN=1` (the default), the layer translates the game's command
+lists on its own threads, in a different order than it submits them. A list
+could queue an upload of that texture from game memory before the bake, and
+still reach the GPU after it. The upload then copied game memory, which never
+receives the GPU's bake and still held the texture's previous owner, over the
+baked skin. Each run drew a new pattern, which stayed for the whole scene. Now
+an upload is skipped when the GPU wrote that texture in another list submitted
+before it (`VICTORY_KEEP_CARD_WRITES=0` restores the old behaviour). Before the
+fix: broken in 6 of 9 runs. With it: clean in 5 of 5.
 
 > **Reporting a problem?** Post it on the
 > [Miranda Discord](https://discord.gg/PAx54BuRSd) and attach **both** logs
