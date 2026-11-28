@@ -4249,6 +4249,7 @@ fn late_line(frames: f64) {
 pub(crate) mod aside;
 pub(crate) mod awake;
 mod card_steps;
+mod gpusplit;
 #[cfg(feature = "diagnostics")]
 pub(crate) mod indirects;
 mod font;
@@ -6235,13 +6236,27 @@ impl Host {
             batch.refresh_ahead(runs, |list, i| own.as_ref().is_some_and(|own| own.takes(list, i)));
         }
         stage.next("submit: the lists' steps");
-        for list in runs {
+        // The card's own times between the kinds of lists (`VICTORY_GPU_SPLIT`):
+        // only for a submission that goes out as one, with one signal.
+        if late && gpusplit::on() {
+            // SAFETY: a plain query of this host's fence.
+            gpusplit::collect(unsafe { self.fence.GetCompletedValue() });
+        }
+        let mut stamper = if late { gpusplit::Stamper::new() } else { None };
+        for (r, list) in runs.iter().enumerate() {
             list.run_deferred(&mut batch, &air, |i| own.as_ref().is_some_and(|own| own.takes(list, i)));
             firsts.push(lists.len());
             // (None unless `VICTORY_PRELUDE_UPLOADS=1`.)
             let uploads = list.prelude_uploads(&mut batch);
             if let Some(prelude) = list.prelude(&uploads) {
+                if let Some(stamp) = stamper.as_mut().and_then(|s| s.stamp(self, gpusplit::Kind::Prelude)) {
+                    lists.push(Some(stamp));
+                }
                 lists.push(Some(prelude));
+            }
+            let kind = if r == 0 && own.is_some() { gpusplit::Kind::Steps } else { gpusplit::Kind::Title };
+            if let Some(stamp) = stamper.as_mut().and_then(|s| s.stamp(self, kind)) {
+                lists.push(Some(stamp));
             }
             lists.push(list.list.cast().ok());
         }
@@ -6290,7 +6305,13 @@ impl Host {
             shadow.placed_copy(at, &bytes);
         }
         if let Some(check) = card.as_ref().and_then(|c| c.check.clone()) {
+            if let Some(stamp) = stamper.as_mut().and_then(|s| s.stamp(self, gpusplit::Kind::Compare)) {
+                lists.push(Some(stamp));
+            }
             lists.push(Some(check));
+        }
+        if let Some(stamp) = stamper.as_mut().and_then(|s| s.stamp(self, gpusplit::Kind::End)) {
+            lists.push(Some(stamp));
         }
         split.part(4);
         stage.next("submit: waiting for the heaps' records");
@@ -6318,6 +6339,9 @@ impl Host {
         let sending = crate::timeline::ticks();
         if late {
             *submitted += 1;
+            if let Some(stamper) = stamper.take() {
+                stamper.sent(*submitted);
+            }
             #[cfg(feature = "diagnostics")]
             if let Some([front, behind]) = self.span_lists(*submitted) {
                 lists.insert(0, Some(front));
@@ -9849,6 +9873,9 @@ impl Meter {
         crate::queue::behind_line(frames);
         crate::streamline::line(frames);
         card_clock_line(frames, ms);
+        if gpusplit::on() {
+            gpusplit::line(frames);
+        }
         two_queues::line(frames);
         #[cfg(feature = "diagnostics")]
         spans::line(frames);
