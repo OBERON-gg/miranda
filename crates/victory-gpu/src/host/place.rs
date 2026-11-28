@@ -47,8 +47,27 @@ pub(super) fn on() -> bool {
 const MOST: usize = 8 << 20;
 
 /// Since the last frame-rate line: copies at their place, their bytes, those
-/// out of a host copy, and texture copies out of one.
-pub(super) static STATS: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
+/// out of a host copy, texture copies out of one, and constants a draw reads
+/// that were copied at their place too ([`HostList::constants_at_place`]).
+pub(super) static STATS: [std::sync::atomic::AtomicU64; 5] = [const { std::sync::atomic::AtomicU64::new(0) }; 5];
+
+/// Whether the constants a draw reads, all of them written by a copy at its
+/// place earlier in the same list, are copied on the card at the draw's place
+/// out of that copy's host copy (`VICTORY_FILLS_IN_PLACE`, on by default; `0`:
+/// filled out of title memory at submission, as before).
+///
+/// Filled at submission, they were a step done in front of all the lists: on
+/// the card ([`super::card_steps`]) it would read the bytes before the copy,
+/// so the whole submission was refused and waited for every flight. That was
+/// every refusal in the opening's cell block (runs E2b and C1a, 2026-11-28:
+/// "a fill the card can be given (a constants slot) that reads only its
+/// bytes, behind it in its list"), 0.4 to 0.6 a frame, 12 to 16 ms of the
+/// submitting thread each frame. At the draw's place the card reads what the
+/// copy put there, as the console's draw does.
+fn fills_in_place() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_FILLS_IN_PLACE").is_none_or(|v| v != "0"))
+}
 
 /// What the CPU does at submission for a copy at its place in a list.
 pub(super) struct Placed {
@@ -281,6 +300,55 @@ impl HostList {
             wait_for_all(host, &self.list);
         }
         Some(between)
+    }
+
+    /// For constants `[src, src + len)` that a draw recorded now reads: if the
+    /// last step of this list that writes any of them is a copy at its place
+    /// that writes all of them ([`HostList::place_copy`]), they are copied on
+    /// the card here out of that copy's host copy into a buffer of this
+    /// recording, readable as constants: the buffer and its address, for the
+    /// draw's constant view ([`fills_in_place`]). `None`: filled at submission.
+    pub(crate) fn constants_at_place(&self, src: usize, len: usize) -> Option<(ID3D12Resource, u64)> {
+        if !on() || !fills_in_place() || len == 0 {
+            return None;
+        }
+        let meets = |from: usize, n: usize| from < src + len && src < from + n;
+        let shadow = {
+            let deferred = self.deferred();
+            let mut found = None;
+            for step in deferred.copies.iter().rev() {
+                match step {
+                    Step::Placed(p) if p.dst <= src && src + len <= p.dst + p.len => {
+                        found = Some(p.shadow.clone());
+                        break;
+                    }
+                    // Another write of some of them comes later: as before.
+                    Step::Placed(p) if meets(p.dst, p.len) => return None,
+                    &Step::Copy(dst, _, n) if meets(dst, n) => return None,
+                    Step::Run(_) => return None,
+                    _ => {}
+                }
+            }
+            found?
+        };
+        let host = host()?;
+        let between = self.between(host, len as u64)?;
+        // SAFETY: an open list; live buffers (the list holds both), the
+        // range inside the host copy, as its copy at its place wrote it.
+        unsafe {
+            wait_for_all(host, &self.list);
+            self.list.CopyBufferRegion(&between, 0, &shadow.buffer, shadow.offset(src as u64), len as u64);
+            self.list.ResourceBarrier(&[transition(
+                &between,
+                D3D12_RESOURCE_STATE_COPY_DEST,
+                D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER,
+            )]);
+            wait_for_all(host, &self.list);
+        }
+        STATS[4].fetch_add(1, Ordering::Relaxed);
+        // SAFETY: a live buffer.
+        let gpu = unsafe { between.GetGPUVirtualAddress() };
+        Some((between, gpu))
     }
 
     /// A buffer on the card for this recording alone.
