@@ -81,7 +81,12 @@ const SETTINGS: &[(&str, &str)] = &[
     // The title's page-mapping copies kept without Windows views
     ("VICTORY_SOFT_VIEWS", "copies"),
     // Textures
-    ("VICTORY_TEXTURE_POOL", "1"),
+    // Every texture in memory of its own, not cut from a shared block: a
+    // texture sampled before its first upload landed showed the block's last
+    // owner's bytes (speckled walls, a green-tinted, posterised opening
+    // title for 2-3 s in about half the runs; clean in 3 of 3 runs without
+    // the pool, no measurable cost on a 32 GB card; 2026-11-28).
+    ("VICTORY_TEXTURE_POOL", "0"),
     ("VICTORY_RIPE_BLOCKS", "0"),
     ("VICTORY_TEXTURE_NO_WAIT", "1"),
     ("VICTORY_TEXTURE_CATCHUP", "1"),
@@ -90,12 +95,6 @@ const SETTINGS: &[(&str, &str)] = &[
     ("VICTORY_PRELUDE_UPLOADS", "1"),
     ("VICTORY_SHOW_NEW_LATER", "1"),
     ("VICTORY_POOL_SMALL", "0"),
-    // Every texture in memory of its own, not cut from a shared block: a
-    // texture sampled before its first upload landed showed the block's last
-    // owner's bytes (speckled walls, a green-tinted, posterised opening
-    // title for 2-3 s in about half the runs; clean in 3 of 3 runs without
-    // the pool, no measurable cost on a 32 GB card; 2026-11-28).
-    ("VICTORY_TEXTURE_POOL", "0"),
     ("VICTORY_TABLED_REREAD", "1"),
     ("VICTORY_QUEUE_HOST_TEXTURES", "0"),
     // Descriptor heaps' records
