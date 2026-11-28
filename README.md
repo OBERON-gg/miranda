@@ -57,10 +57,11 @@ has not dropped yet: the GPU has become the limit. Next: measure where the
 GPU's time goes with a PIX timing capture, including whether the new copies
 cost GPU time.
 
-**Also known:** Resizable BAR is on (the whole 32 GB is visible to the CPU), and
-the layer has an untried option that uses it (`VICTORY_WINDOWS_BAR_MB`). PIX on
-Windows can take GPU captures of the layer: start with `VICTORY_PIX=1`, then
-attach PIX to `victory.exe`.
+**Also known:** Resizable BAR is on (the whole 32 GB is visible to the CPU). The
+layer's option that uses it (`VICTORY_WINDOWS_BAR_MB`) made no measurable
+difference in the cell block (tried at 12:52). PIX timing captures work
+(`pixtool attach <pid> take-new-timing-capture`); a full GPU capture of this game
+did not fit in 32 GB of memory and hung.
 
 > **Reporting a problem?** Post it on the
 > [Miranda Discord](https://discord.gg/PAx54BuRSd) and attach **both** logs
