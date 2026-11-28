@@ -17,7 +17,7 @@ sample textures before their uploads when lists are translated out of order
 optimizer for the translated shaders. Two upstream fixes that are not merged
 upstream yet came with it: known compute kernels that the stricter shader
 analysis refused on NVIDIA (water, vegetation, decals) translate again
-(#1450), and trees and bushes no longer vanish at a distance (#1571). Where
+(#1450). Where
 upstream had fixed what Miranda had fixed too (the cell block's 12 ms wait,
 the speckled skin), upstream's version is kept.
 
@@ -32,9 +32,9 @@ frame generation off, at 5,000-8,000 draws a frame:
 
 The picture is right in both test runs: skin, faces, wall paint. The frame
 rate is unchanged because the CPU thread that submits each frame (about 32 ms)
-sets the pace, not the GPU. A second run with #1571 measured more GPU time in
-the same range; whether that is the trees now drawn or just a different
-moment of the scene is being checked at one fixed spot.
+sets the pace, not the GPU. Upstream's #1571 (trees missing at a distance) was
+tried and taken back: at one spot of the cell block, same draws, it cost about
+12 ms of GPU a frame (35.6 against 23.4 ms; 24.7 against 28.7 fps).
 
 **Colour faults:** decals sometimes drawn black where white paint belongs
 (about 3 of 4 release runs before the merge); none in the two runs since.
