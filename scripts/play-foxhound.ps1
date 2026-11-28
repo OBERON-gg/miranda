@@ -101,6 +101,20 @@ $settings = @{
     VICTORY_SLOT_EVICT = '1'
     VICTORY_ALLOCATOR_TRIM = '1'
     VICTORY_BUDGET_PACK = '1'
+    # As `victory.exe play` sets them (apps/victory/src/play.rs): a frame's texture passes within 8 ms together,
+    # helpers woken at each submission's start, the layer's threads a frame waits for above normal priority
+    # (foxhound: cutscene worst second 74.8 -> 63.8 ms)
+    VICTORY_TEXSPK_PASS_MS = '8'; VICTORY_PASSES_HOT = '1'; VICTORY_HELPER_PRIORITY = '1'
+    # As play-gta6-framegen.ps1 sets it (Vice-Tay): fills behind a title copy at its place in a list kept in
+    # order on the card, not refused and waited for (host/card_steps.rs, placed_order)
+    VICTORY_PLACED_ORDER = '1'
+}
+# Worker pools for 16/24+ logical CPUs, as play-gta6-framegen.ps1 sets them (AnyXboxX, RTX 4070 SUPER: heavy
+# scenes +22-29 %); the defaults are sized for 8 threads.
+$cpus = [Environment]::ProcessorCount
+if ($cpus -ge 16) {
+    $settings.VICTORY_THIN_THREADS = '12'; $settings.VICTORY_UNDER_THREADS = '8'
+    $settings.VICTORY_LAND_THREADS = if ($cpus -ge 24) { '8' } else { '6' }
 }
 if (-not $SeriesS) {
     if ($Res -eq '1440') { $settings.VICTORY_NATIVE_1440P = '1' }
