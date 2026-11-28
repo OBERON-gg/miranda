@@ -875,7 +875,53 @@ pub(crate) fn host() -> Option<&'static Host> {
     .as_ref()
 }
 
+/// `VICTORY_PIX=1`: the newest PIX on Windows GPU capturer
+/// (`%ProgramFiles%\Microsoft PIX\<version>\WinPixGpuCapturer.dll`) is loaded
+/// before the device is made, as Microsoft's
+/// `PIXLoadLatestWinPixGpuCapturerLibrary` does, so that PIX (Attach) or
+/// `pixtool attach <pid> take-capture` can take GPU captures of what the layer
+/// sends: every draw, its textures and targets. Off by default: the capturer
+/// costs CPU on every D3D12 call. Timing captures need none of this.
+fn load_pix_capturer() {
+    use std::os::windows::ffi::OsStrExt;
+    if !crate::switch::on("VICTORY_PIX") {
+        return;
+    }
+    let root = std::env::var_os("ProgramFiles")
+        .map_or_else(|| std::path::PathBuf::from(r"C:\Program Files"), std::path::PathBuf::from)
+        .join("Microsoft PIX");
+    // Versions are folders such as 2611.19: the highest, part by part.
+    let version = |name: &std::ffi::OsStr| -> Vec<u32> {
+        name.to_string_lossy().split('.').map(|p| p.parse().unwrap_or(0)).collect()
+    };
+    let newest = std::fs::read_dir(&root)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.join("WinPixGpuCapturer.dll").is_file())
+        .max_by_key(|p| p.file_name().map(version).unwrap_or_default());
+    let Some(dir) = newest else {
+        tracing::warn!(root = %root.display(), "VICTORY_PIX=1: no PIX GPU capturer found (install PIX on Windows)");
+        return;
+    };
+    let path = dir.join("WinPixGpuCapturer.dll");
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: a NUL-terminated path; the module stays loaded for the process.
+    let module = unsafe { windows_sys::Win32::System::LibraryLoader::LoadLibraryW(wide.as_ptr()) };
+    if module.is_null() {
+        tracing::warn!(path = %path.display(), error = %std::io::Error::last_os_error(), "VICTORY_PIX=1: the PIX GPU capturer did not load");
+    } else {
+        tracing::info!(
+            path = %path.display(),
+            pid = std::process::id(),
+            "VICTORY_PIX=1: PIX GPU capturer loaded; capture with: pixtool attach <pid> take-capture save-capture <file.wpix>"
+        );
+    }
+}
+
 fn create() -> anyhow::Result<Host> {
+    load_pix_capturer();
     // SAFETY: plain D3D12 object creation with valid descriptions.
     unsafe {
         // The debug layer only in builds with diagnostics.
