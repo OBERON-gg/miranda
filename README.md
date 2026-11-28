@@ -9,7 +9,7 @@ questions and report problems there.
 
 ## Current status
 
-### 2026-11-28, 13:05 CST
+### 2026-11-28, 13:20 CST
 
 **Where the GPU time goes in the slow part of the opening cutscene.** A new
 switch, `VICTORY_GPU_SPLIT=1`, has the GPU timestamp each part of every
@@ -22,9 +22,16 @@ submission. In the cell block, per frame:
 
 So the layer's own extra GPU work is small. The time is in the game's draws as
 the layer translates them: a Series X draws this scene in about 33 ms on a much
-weaker GPU, so they run far less efficiently than they should. Next: GPU time
-per shader inside those lists, to find the passes that cost the most. (A PIX
-timing capture agreed: about 43 ms of GPU work a frame there.)
+weaker GPU, so they run far less efficiently than they should. (A PIX timing
+capture agreed: about 43 ms of GPU work a frame there.)
+
+**By shader** (`VICTORY_GPU_SHADERS=1`, a timestamp in front of every draw): the
+42 ms spread over about 1,140 pipelines. One mesh-shader pipeline takes 7.3 ms a
+frame on its own (137 draws, about 17% of the GPU). The 15 most expensive make
+about 18 ms, and the other 24 ms is a long tail of over 1,100 pipelines. The
+layer's own copies inside the game's lists are not among the 15. Next: why that
+one mesh pipeline is so slow, and whether a per-draw cost in the translated
+shaders explains the tail.
 
 Earlier today: the speckled, multicoloured skin on hands and forearms was fixed
 (clean in 5 of 5 runs, broken in 6 of 9 before; `VICTORY_KEEP_CARD_WRITES`).
