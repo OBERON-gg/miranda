@@ -66,7 +66,7 @@ fn trace_bakes() -> usize {
 
 #[cfg(feature = "diagnostics")]
 fn bake_frame(n: u64) -> bool {
-    trace_bakes() > 0 && BAKE_FRAMES.lock().unwrap_or_else(|e| e.into_inner()).contains(&n)
+    BAKE_FRAMES.lock().unwrap_or_else(|e| e.into_inner()).contains(&n)
 }
 
 #[cfg(not(feature = "diagnostics"))]
@@ -74,11 +74,36 @@ fn bake_frame(_: u64) -> bool {
     false
 }
 
+/// `VICTORY_TRACE_SHADER=<16-digit hash>` (diagnostics, with `VICTORY_CAPTURE`):
+/// the frames where a draw or dispatch of a pipeline with that shader is
+/// recorded are listed like bake frames ([`note_bake_frame`], up to
+/// `VICTORY_TRACE_BAKES` of them, 6 if that is unset), so their ops files show
+/// what it draws into and which later draws read that.
+#[cfg(feature = "diagnostics")]
+pub(crate) fn note_shader_frame(hashes: &mut dyn Iterator<Item = &str>) {
+    static TRACED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let Some(traced) = TRACED.get_or_init(|| std::env::var("VICTORY_TRACE_SHADER").ok().map(|v| v.trim().to_owned())) else {
+        return;
+    };
+    for h in hashes {
+        if h == traced {
+            note_frame(trace_bakes().max(6));
+            return;
+        }
+    }
+}
+
 /// A decoration bake draw is being recorded in the frame being built
 /// ([`trace_bakes`]).
 #[cfg(feature = "diagnostics")]
 pub(crate) fn note_bake_frame() {
-    let most = trace_bakes();
+    note_frame(trace_bakes());
+}
+
+/// The frame being built, and the one after it, are listed (at most `most`
+/// such frames).
+#[cfg(feature = "diagnostics")]
+fn note_frame(most: usize) {
     if most == 0 || folder().is_none() {
         return;
     }

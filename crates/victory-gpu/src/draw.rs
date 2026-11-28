@@ -3709,6 +3709,12 @@ impl State {
     /// A stamp in front of the draw or dispatch about to be recorded, named by
     /// its pipeline (`VICTORY_GPU_SHADERS`, [`crate::host::shadertime`]).
     fn time_mark(&self, list: &HostList) {
+        // Diagnostics: frames where a traced shader draws are listed
+        // (`VICTORY_TRACE_SHADER`).
+        #[cfg(feature = "diagnostics")]
+        if let Some(p) = crate::pipeline::host_pipeline(self.pipeline as This) {
+            crate::capture::note_shader_frame(&mut p.stages.iter().map(|s| s.shader.hash.as_str()));
+        }
         if !crate::host::shadertime::on() {
             return;
         }
