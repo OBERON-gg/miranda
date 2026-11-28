@@ -190,22 +190,81 @@ const PLACED_READER: &str = "a step other than a fill done on the card reads wha
 /// had the submission refused, and it waited; with them out of the way nothing did.
 /// Seen as one character's skin drawn as coloured noise for some seconds in the opening (runs
 /// d1 and rel2b of 2026-11-27, not in v5q and v6q with the same switches).
-fn placed_read_on_cpu(does: &[Does], written: &[(usize, usize)]) -> bool {
-    does.iter().enumerate().any(|(p, d)| {
+/// Returns the first such copy and the step that reads it (their places in `does`).
+fn placed_read_on_cpu(does: &[Does], written: &[(usize, usize)]) -> Option<(usize, usize)> {
+    does.iter().enumerate().find_map(|(p, d)| {
         let Does::Placed { dst, src, len } = *d else {
-            return false;
+            return None;
         };
         if !touches(written, src, src + len) && !touches(written, dst, dst + len) {
-            return false;
+            return None;
         }
         let to = (dst, dst + len);
-        does.iter().enumerate().any(|(i, r)| match *r {
+        let reader = does.iter().enumerate().position(|(i, r)| match *r {
             Does::Read { from, to: end, .. } => meet((from, end), to),
             Does::Copy { src, len: n, .. } | Does::Fill { src, len: n, .. } => meet((src, src + n), to),
             Does::Placed { src, len: n, .. } => i != p && meet((src, src + n), to),
             _ => false,
-        })
+        });
+        reader.map(|i| (p, i))
     })
+}
+
+/// Since the last frame-rate line: for submissions refused for a copy at its place
+/// ([`BEHIND_PLACED`], [`PLACED_READER`]), the first step in its way, by what it is, what it does
+/// to the copy's bytes and where it stands; and how often.
+static IN_THE_WAY: Mutex<Vec<((&'static str, &'static str, &'static str), u32)>> = Mutex::new(Vec::new());
+
+/// Counts the step `i` of `does` that is in the way of the copy at its place `p` (`steps`: which
+/// step of `runs` each is). Only on a refusal, under a frame's few.
+fn note_in_the_way(runs: &[&HostList], steps: &[(usize, usize)], does: &[Does], (p, i): (usize, usize)) {
+    let (Some(&(list_p, _)), Some(&(list_i, at))) = (steps.get(p), steps.get(i)) else {
+        return;
+    };
+    let Does::Placed { dst, src, len } = does[p] else {
+        return;
+    };
+    let kind = runs
+        .iter()
+        .find(|l| std::ptr::from_ref::<HostList>(l) as usize == list_i)
+        .and_then(|l| {
+            l.deferred().copies.get(at).map(|s| match s {
+                Step::Texture(_) => "a texture",
+                Step::Plane(..) => "a movie plane",
+                Step::Host(..) => "a step of ours that reads title memory",
+                Step::Copy(..) => "a buffer copy",
+                Step::Fill(.., Some(_)) => "a fill the card can be given",
+                Step::Fill(..) => "a fill the card cannot be given",
+                Step::Placed(_) => "another copy at its place",
+                _ => "another step",
+            })
+        })
+        .unwrap_or("a step not found");
+    let (to, from) = ((dst, dst + len), (src, src + len));
+    let inside = |a: usize, b: usize| a >= to.0 && b <= to.1;
+    let what = match does[i] {
+        Does::Copy { dst: d, len: n, .. } if meet((d, d + n), to) => "writes its bytes",
+        Does::Copy { dst: d, len: n, .. } if meet((d, d + n), from) => "writes its source",
+        Does::Copy { src: s, len: n, .. } | Does::Fill { src: s, len: n, .. } | Does::Placed { src: s, len: n, .. }
+            if inside(s, s + n) =>
+        {
+            "reads only its bytes"
+        }
+        Does::Read { from: a, to: b, .. } if inside(a, b) => "reads only its bytes",
+        _ => "reads its bytes and more",
+    };
+    let place = match (list_i == list_p, i > p) {
+        (true, true) => "behind it in its list",
+        (true, false) => "ahead of it in its list",
+        (false, true) => "in a later list",
+        (false, false) => "in an earlier list",
+    };
+    let key = (kind, what, place);
+    let mut all = IN_THE_WAY.lock().unwrap_or_else(|e| e.into_inner());
+    match all.iter_mut().find(|(k, _)| *k == key) {
+        Some((_, n)) => *n += 1,
+        None => all.push((key, 1)),
+    }
 }
 
 /// Why [`plan`] refuses for [`place`].
@@ -797,10 +856,20 @@ impl Host {
         let mut spent = crate::timeline::span("steps on the card: chosen");
         let (mut does, steps) = does_of(written, runs);
         let by_source = placed_reads() && read_behind_placed(&mut does, written) > 0;
-        if by_source && placed_read_on_cpu(&does, written) {
+        if by_source && let Some(pair) = placed_read_on_cpu(&does, written) {
+            note_in_the_way(runs, &steps, &does, pair);
             return Err(PLACED_READER);
         }
-        let chosen = plan(&does, stage(), placed_order() || by_source, &mut None)?;
+        let mut behind = None;
+        let chosen = match plan(&does, stage(), placed_order() || by_source, &mut behind) {
+            Err(why) if why == BEHIND_PLACED => {
+                if let Some(pair) = behind {
+                    note_in_the_way(runs, &steps, &does, pair);
+                }
+                return Err(why);
+            }
+            chosen => chosen?,
+        };
         if chosen.is_empty() {
             return Ok(None);
         }
@@ -1029,6 +1098,14 @@ pub(super) fn log(frames: f64) {
     if !refusals.is_empty() {
         let all: Vec<String> = refusals.iter().map(|(why, n)| format!("{:.2} {why}", f64::from(*n) / frames)).collect();
         tracing::info!("submissions refused for the card's steps, per frame: {}", all.join("; "));
+    }
+    let in_the_way = std::mem::take(&mut *IN_THE_WAY.lock().unwrap_or_else(|e| e.into_inner()));
+    if !in_the_way.is_empty() {
+        let all: Vec<String> = in_the_way
+            .iter()
+            .map(|((kind, what, place), n)| format!("{:.2} {kind} that {what}, {place}", f64::from(*n) / frames))
+            .collect();
+        tracing::info!("the step in the way of a copy at its place, in those refused for it, per frame: {}", all.join("; "));
     }
     let d: Vec<f64> = DONE.iter().map(|d| d.swap(0, Ordering::Relaxed) as f64 / frames).collect();
     tracing::info!(
