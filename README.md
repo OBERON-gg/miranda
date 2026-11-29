@@ -22,6 +22,12 @@ claimed here: none was measured.**
   play. Upstream's PR #1972 changes none of them, so it is not taken.
   `VICTORY_FP16_ROUND_MODES=1` changes 1,374, among them 326 of the 2,739
   that seven runs used. Which of the two pictures is better is not known.
+  **Correction, 02:10 CST:** the tool for this didn't tell the translator the
+  shaders' names, so the 25 face shaders were not the game's versions (with
+  a shared memory limit the game leaves out for them), and versions for
+  draws under a sample mask were not counted. Both sides had the same
+  versions, and none of the 25 was counted as changed, but that doesn't show
+  that the game's versions don't change.
 - **Memory for a submission's data in steps of 64 MiB**
   (`VICTORY_SEND_FINE=1`, off by default, on a local branch): in a test
   program, making and first writing these buffers was faster at each size
@@ -32,16 +38,25 @@ claimed here: none was measured.**
 - **The title's audio memory:** at least 170 of its 401 MB were in RAM in one
   reading, so committing it only when it is used could save at most about
   231 MB. Not worth its risk.
-- **Recording a frame (diagnostics build only, on a local branch):** the one
-  session so far gave no frame. The capture was not tried, as only about 3 GB
+- **Recording a frame (diagnostics build only, on a local branch):** the
+  first session gave no frame. The capture was not tried, as only about 3 GB
   could still be committed. The recorder now keeps only the 1 MiB blocks that
   hold something where a frame reads them, reads slow memory back through one
   256 MiB buffer, and checks its own estimate before it copies anything.
   The estimate can't count all that copies read, so a capture can still stop
   part way. Tests: 661 of the GPU layer's passed; the changes it finds are the
   same as before in 200 rounds of made-up changes; a small frame was recorded
-  and replayed, also when forced to take two reads. **The memory it saves in
-  the game is not measured.**
+  and replayed, also when forced to take two reads.
+- **A frame of the game was captured with it (added 02:10 CST):** 11.7 GB in
+  8.2 s. Of 8,492 MiB of the buffers it follows, it kept 490 MiB. By its
+  code, the old recorder would have needed all of it, with 3.4 GB left to
+  commit; it was not run to compare. **The capture lacks the work of DLSS**
+  (its commands don't reach the recorder), so its final picture can't be
+  used. The replay's shaders are now the same as the captured ones, byte for
+  byte (1,266 of 1,266; at first 16 of 1,256 weren't, because of two faults
+  in the replay tool). The first replay was ended after 6.7 s by our memory
+  limit, with no picture: **it hasn't been shown that the frame can be
+  replayed on this PC, and FP16 is not judged.**
 - **A test that sometimes fails on main:**
   `views_off_their_elements_get_a_copy_of_their_bytes` failed in 3 of 40 runs
   (it got a buffer of 6 MiB instead of 64 KiB). Cause unknown, and so is
