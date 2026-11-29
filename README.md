@@ -29,7 +29,9 @@ setting changed, and the rules were set before the runs:
 
 (GB here are the readings in MB divided by 1,000.)
 
-- All four runs used cached shaders only. The picture looked right to the
+- None of the four used a shader that no earlier run of the same build had
+  used (checked again at 23:49 CST, as the log's own count can miss
+  shaders that come late in a run). The picture looked right to the
   player in both runs with it on (walls, clothes, skin, glass, nothing
   flickering or out of place), and no run crashed. **It is off by default,**
   and off again in this PC's own settings since 23:40 CST (see the wall fault
@@ -48,12 +50,18 @@ setting changed, and the rules were set before the runs:
   peak would have to fall by another 4.5-7.0 GB, and some more to spare.
 - Buffers that send a submission's data up are rounded up to a power of two.
   In the one run where this was read while loading, three of them took 3.6 GB
-  for 2.7 GB of data. Not fixed yet.
+  for 2.7 GB of data. A change that rounds to the next 64 MiB above 64 MiB
+  (`VICTORY_SEND_FINE=1`, off by default) is on a local branch. Its sizes
+  came out as designed, but its test is not complete: one of the two runs
+  with it off used a new shader and does not count, so its effect on speed
+  is not judged, and it is not kept for now.
 - **Wall paint missing or wrong in one later run with the setting on (S2,
   added 23:40 CST), cause not known.** A full-colour screenshot shows
   darker blocks with patches of paint where our captures of six runs with
-  normal walls show plain cream paint. Two more runs of the same build,
-  with the same setting on, were reported clean. The setting is off until
+  normal walls show plain cream paint. Four more runs of the same build,
+  with the same setting on, were reported clean. S2 also used a shader that
+  no earlier run had, and its pipeline was ready 1.3 s late; by its name it
+  is unlikely to be the paint, so this is a lead only. The setting is off until
   this is looked into, as agreed for picture faults; nothing shows that it
   causes it. An earlier run with it off had a fault on the same painted
   walls (the trees and blocks); whether they are one fault isn't known.
