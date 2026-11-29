@@ -12,21 +12,22 @@ questions and report problems there.
 ### 2026-11-28, 19:20 CST
 
 **Upstream merged again: 121 commits of VIctory-NVIDIA**, among them about
-ten shader translation fixes and a cap on pipeline waits. Three upstream
-changes broke the picture here and are switched back:
+ten shader translation fixes and a cap on pipeline waits. Two upstream
+changes broke the picture here:
 
-- **The LDS last resort** (upstream turned it off): 15 compute programs of
-  the prologue were dropped, and the picture was washed out in white haze,
-  banded and tinted. On again (`VICTORY_LDS_LAST_RESORT=0` turns it off).
-- **Stricter loop guards (#888)**: four more compute programs were refused.
-  A refused program is now translated once more with the guards as before
-  (`VICTORY_GUARD_RETRY=0`: not); #888's water fix stays.
+- **Stricter loop guards (#888)**: 15 compute programs of the prologue were
+  refused and their work dropped: white haze, bands and a pink tint. A
+  refused program is now translated once more with the guards as before
+  (`VICTORY_GUARD_RETRY=0`: not); #888's water fix stays. (Turning on the
+  LDS last resort also brought most of them back, but as approximations; it
+  is off, as upstream has it.)
 - **FP16 rounding modes (1a81b72)**: the whole picture was posterised (hard
   bands in the light on walls, blotchy shadows, flat faces). Off
   (`VICTORY_FP16_ROUND_MODES=1` turns it on).
 
-Found by bisecting over five runs. The tree-culling programs that were
-dropped before now translate; one meshlet culling program is still refused.
+Found by bisecting. The same three culling programs as before the merge
+(two for trees, one for meshlets) are still refused. Still open: blue,
+purple and white square tiles on what is seen through window glass.
 Upstream's trees change (#1571), which cost about 12 ms of GPU a frame here,
 is left out again.
 
