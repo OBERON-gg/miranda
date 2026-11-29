@@ -113,6 +113,13 @@ claimed here: none was measured.**
   slot's texture from the game's record, not from what the card's slot
   shows. If a slot stays on an older texture, the check doesn't see it:
   "the same" means that the copy is right, not that it is what is shown.
+  **Closed in the code (04:20 CST; local branch, not run in the game
+  yet):** the check now also compares, for each texture slot, the game's
+  record with what our books say the slot shows and holds, in two looks,
+  and tells of those that stay wrong. It changes nothing there. 12 of 12
+  deliberate bugs were caught, the old gap among them. A wrong book, or a
+  wrong descriptor with right books, is still not seen, and a slot that
+  stays wrong wouldn't by itself be the cause of the green walls.
 - **A fault in how title memory is read (the one of upstream's open PR
   #2062) is in our code too, shown by a test on Windows memory:** where
   views of physical pages cover only part of a range, ordinary committed
