@@ -438,6 +438,45 @@ pub extern "system" fn SetThreadPriority(thread: *mut c_void, priority: i32) -> 
     unsafe { windows_sys::Win32::System::Threading::SetThreadPriority(thread, priority) }
 }
 
+/// `GROUP_AFFINITY`.
+#[repr(C)]
+pub struct GroupAffinity {
+    mask: usize,
+    group: u16,
+    reserved: [u16; 3],
+}
+
+/// The title pins its threads as on the console: told to the GPU side
+/// (`victory_gpu::title_affinity`), which can keep our own threads off those
+/// processors (`VICTORY_PLACE_APART`, `VICTORY_PLACE_LANE`); the call itself
+/// is the host's. Biskwit/VIctory-reloaded's (commit d923220,
+/// GPL-3.0-or-later, as this).
+pub extern "system" fn SetThreadGroupAffinity(
+    thread: *mut c_void,
+    affinity: *const GroupAffinity,
+    previous: *mut GroupAffinity,
+) -> i32 {
+    mod host {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            pub fn SetThreadGroupAffinity(
+                thread: *mut std::ffi::c_void,
+                affinity: *const super::GroupAffinity,
+                previous: *mut super::GroupAffinity,
+            ) -> i32;
+        }
+    }
+    // SAFETY: the title passes its thread's handle, its asked affinity and
+    // room for the one before (or null), as for the real call.
+    unsafe {
+        #[cfg(windows)]
+        if let Some(asked) = affinity.as_ref() {
+            victory_gpu::title_affinity(asked.mask, asked.group);
+        }
+        host::SetThreadGroupAffinity(thread, affinity, previous)
+    }
+}
+
 pub(crate) fn module() -> HleModule {
     HleModule {
         name: "kernel",
@@ -446,6 +485,7 @@ pub(crate) fn module() -> HleModule {
             "kernelbase.dll",
             "api-ms-win-core-libraryloader-*",
             "api-ms-win-core-processthreads-*",
+            "api-ms-win-core-processtopology-*",
             "api-ms-win-core-debug-*",
             "api-ms-win-core-errorhandling-*",
             "api-ms-win-crt-runtime-*",
@@ -473,6 +513,7 @@ pub(crate) fn module() -> HleModule {
             hle_export!(TerminateProcess),
             hle_export!(SetUnhandledExceptionFilter),
             hle_export!(SetThreadPriority),
+            hle_export!(SetThreadGroupAffinity),
         ],
     }
 }

@@ -352,32 +352,204 @@ fn helper_priority() -> Option<i32> {
 }
 
 fn ask(what: &str, from: u32) {
-    use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, SetThreadSelectedCpuSets};
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentThread, GetCurrentThreadId, OpenThread, SetThreadPriority, THREAD_QUERY_LIMITED_INFORMATION,
+        THREAD_SET_LIMITED_INFORMATION,
+    };
     if let Some(priority) = helper_priority() {
         // SAFETY: this thread's own priority.
         let set = unsafe { SetThreadPriority(GetCurrentThread(), priority) } != 0;
         tracing::debug!(what, priority, set, "the thread's priority (VICTORY_HELPER_PRIORITY)");
     }
-    if stage() < from {
+    // SAFETY: this thread of our own process; the handle is kept for good,
+    // so it can be placed again when the title pins its own ([`place_again`]).
+    let handle = unsafe { OpenThread(THREAD_SET_LIMITED_INFORMATION | THREAD_QUERY_LIMITED_INFORMATION, 0, GetCurrentThreadId()) };
+    if handle.is_null() {
         return;
     }
-    static FAST: std::sync::OnceLock<(Vec<u32>, usize)> = std::sync::OnceLock::new();
-    let (fast, of) = FAST.get_or_init(|| {
+    let mut ours = OURS.lock().unwrap_or_else(|e| e.into_inner());
+    ours.push((handle as usize, from, what.to_string()));
+    // (Under the lock: a placing again does not come between.)
+    if let Some((sets, kind)) = chosen(what, from) {
+        select(handle as usize, what, &sets, kind, true);
+    }
+}
+
+/// The sets, and the fast ones among them.
+fn sets() -> &'static (Vec<(u32, u8, u8, u8)>, Vec<u32>) {
+    static SETS: std::sync::OnceLock<(Vec<(u32, u8, u8, u8)>, Vec<u32>)> = std::sync::OnceLock::new();
+    SETS.get_or_init(|| {
         let sets = cpu_sets();
         let classes: Vec<(u32, u8)> = sets.iter().map(|s| (s.0, s.1)).collect();
-        (fast_of(&classes), sets.len())
-    });
-    // All alike (or nothing known): nothing to ask for.
-    if fast.is_empty() {
+        let fast = fast_of(&classes);
+        (sets, fast)
+    })
+}
+
+/// Of the sets of the logical processors the title asked none of its threads
+/// to run on (`asked`, a bit each): the fast ones (`Some(true)`), the slow
+/// ones (`Some(false)`) or all. Empty if the title asked for nothing yet.
+/// Biskwit/VIctory-reloaded's (commit d923220, GPL-3.0-or-later, as this).
+fn left_of(sets: &[(u32, u8, u8, u8)], asked: u64, fast: Option<bool>) -> Vec<u32> {
+    if asked == 0 {
+        return Vec::new();
+    }
+    let best = sets.iter().map(|c| c.1).max().unwrap_or(0);
+    sets.iter()
+        .filter(|c| (c.2 >= 64 || asked >> c.2 & 1 == 0) && fast.is_none_or(|f| (c.1 == best) == f))
+        .map(|c| c.0)
+        .collect()
+}
+
+/// The logical processors of group 0 the title's threads were asked to run
+/// on, all of its asks together ([`title_affinity`]).
+static TITLE_ASKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The title asked the system to run one of its threads on the logical
+/// processors `mask` of group `group` (`victory-hle`'s
+/// `SetThreadGroupAffinity`). It does so as on the console: its busiest
+/// workers on the first eight, most of the rest on the six after them.
+pub fn title_affinity(mask: usize, group: u16) {
+    use std::sync::atomic::Ordering::Relaxed;
+    if group != 0 {
         return;
     }
-    // SAFETY: our own thread and a list of the system's own set ids.
-    let ok = unsafe { SetThreadSelectedCpuSets(GetCurrentThread(), fast.as_ptr(), fast.len() as u32) };
-    if ok == 0 {
-        tracing::warn!(what, error = %std::io::Error::last_os_error(), "the thread could not be kept on the fast cores");
-    } else {
-        tracing::info!(what, fast = fast.len(), of, "the thread is kept on the fast cores (VICTORY_FAST_CORES=0: not)");
+    // Each mask once in the log.
+    static SEEN: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
+    {
+        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        if !seen.contains(&(mask as u64)) {
+            seen.push(mask as u64);
+            tracing::info!(mask = format_args!("{mask:#x}"), "the title pins a thread to these processors, the first time");
+        }
     }
+    // A mask of every processor pins nothing.
+    let all = sets().0.iter().filter(|c| c.2 < 64).fold(0u64, |all, c| all | 1 << c.2);
+    if mask as u64 & all == all {
+        return;
+    }
+    let was = TITLE_ASKED.fetch_or(mask as u64, Relaxed);
+    // Our threads that are kept off them move with what it asks.
+    if was | mask as u64 != was && (apart() || lane_apart()) {
+        place_again();
+    }
+}
+
+/// Whether switch `name` is on: on unless `0`, or as `VICTORY_AB` has it
+/// (diagnostics).
+fn placing_switch(name: &str, at: &'static std::sync::OnceLock<bool>) -> bool {
+    #[cfg(feature = "diagnostics")]
+    if let Some(on) = crate::ab::pick(name) {
+        return on;
+    }
+    *at.get_or_init(|| std::env::var_os(name).is_none_or(|v| v != "0"))
+}
+
+/// Whether the threads that translate lists (`victory-list`) run on the slow
+/// cores the title leaves (on; `VICTORY_PLACE_APART=0`: wherever the system
+/// likes, as before).
+///
+/// The title's threads run where it asks, as on the console: on an
+/// i9-12900K (Biskwit's measurements, d923220) its eight busy workers on
+/// logical processors 0-7, its main thread and ten others on 8-12; the slow
+/// cores ran nothing of the title's. The threads that translate lists are the
+/// most work of ours, and nothing waits for one of them alone: there, about
+/// 17% more processor time for the same work, and frames 1.5 ms shorter.
+fn apart() -> bool {
+    static AT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    placing_switch("VICTORY_PLACE_APART", &AT)
+}
+
+/// Whether the submitting thread (`victory-submit`) runs on the fast cores
+/// the title leaves (on; `VICTORY_PLACE_LANE=0`: on all fast ones): the
+/// last fast core on a processor of eight fast and sixteen slow cores.
+///
+/// Measured with both on, i9-13900K + RTX 5090, Series X profile, the
+/// opening cutscene at 6,400-7,200 draws (runs PL1, PL2, 2026-11-28): the
+/// title pins its threads to logical processors 0-13 (0xff, 0x1f00, 0x3f00,
+/// 0x2000, 0x3fff); the submitting thread 27.3-28.6 ms a frame and 31.2-33.3
+/// fps, against 28.7-29.6 ms and 30.9-31.7 fps in three runs before.
+/// Not on a dual-CCD V-Cache processor whose submitting thread has a core of
+/// its own ([`keep_submit_core`]).
+fn lane_apart() -> bool {
+    static AT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    placing_switch("VICTORY_PLACE_LANE", &AT)
+}
+
+/// Where a thread that asked as `what` at stage `from` is to run, and what
+/// that is called; `None`: wherever the system likes.
+fn chosen(what: &str, from: u32) -> Option<(Vec<u32>, &'static str)> {
+    use std::sync::atomic::Ordering::{Acquire, Relaxed};
+    let (sets, fast) = sets();
+    let asked = TITLE_ASKED.load(Relaxed);
+    // (The whole process placed on a part of the processor: as before.)
+    let placed = PLACED.load(Acquire);
+    let kept = match what {
+        "victory-list" if apart() && !placed => Some((false, "the slow cores the title leaves (VICTORY_PLACE_APART)")),
+        "victory-submit" if lane_apart() && !placed && SUBMIT_SET.load(Acquire) == 0 => {
+            Some((true, "the fast cores the title leaves (VICTORY_PLACE_LANE)"))
+        }
+        _ => None,
+    };
+    if let Some((fast_ones, kind)) = kept
+        && asked != 0
+    {
+        let left = left_of(sets, asked, Some(fast_ones));
+        if !left.is_empty() {
+            return Some((left, kind));
+        }
+        // The title leaves none of that kind: where it would have been.
+        static SAID: [std::sync::Once; 2] = [const { std::sync::Once::new() }; 2];
+        SAID[usize::from(fast_ones)].call_once(|| {
+            let cores = if fast_ones { "fast" } else { "slow" };
+            tracing::info!(what, title = format_args!("{asked:#x}"), "the title leaves no {cores} cores: the thread stays where it was ({kind})");
+        });
+    }
+    (stage() >= from && !fast.is_empty()).then(|| (fast.clone(), "the fast cores (VICTORY_FAST_CORES=0: not)"))
+}
+
+/// Our threads that asked: a handle each, the stage and the name they asked
+/// with.
+static OURS: std::sync::Mutex<Vec<(usize, u32, String)>> = std::sync::Mutex::new(Vec::new());
+
+/// Asks for `sets` (none: the system's choice) for the thread `handle`.
+fn select(handle: usize, what: &str, sets: &[u32], kind: &str, say: bool) {
+    use windows_sys::Win32::System::Threading::SetThreadSelectedCpuSets;
+    let (ids, count) = if sets.is_empty() { (std::ptr::null(), 0) } else { (sets.as_ptr(), sets.len() as u32) };
+    // SAFETY: a thread of ours, opened for this; a list of the system's own
+    // set ids, or none.
+    let ok = unsafe { SetThreadSelectedCpuSets(handle as *mut std::ffi::c_void, ids, count) };
+    if ok == 0 && say {
+        tracing::warn!(what, error = %std::io::Error::last_os_error(), "the thread could not be kept on {kind}");
+    } else if ok != 0 && say {
+        let title = TITLE_ASKED.load(std::sync::atomic::Ordering::Relaxed);
+        tracing::info!(what, sets = sets.len(), of = self::sets().0.len(), title = format_args!("{title:#x}"), "the thread is kept on {kind}");
+    }
+}
+
+/// Every thread of ours that asked is placed again, as [`chosen`] says now
+/// (the one with a core of its own stays there).
+fn place_again() {
+    use std::sync::atomic::Ordering::{Acquire, Relaxed};
+    let ours = OURS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut moved = 0usize;
+    for (handle, from, what) in ours.iter() {
+        if what == "victory-submit" && SUBMIT_SET.load(Acquire) != 0 {
+            continue;
+        }
+        match chosen(what, *from) {
+            Some((sets, kind)) => select(*handle, what, &sets, kind, false),
+            None => select(*handle, what, &[], "the processors the system chooses", false),
+        }
+        moved += 1;
+    }
+    tracing::info!(
+        threads = moved,
+        apart = apart(),
+        lane = lane_apart(),
+        title = format_args!("{:#x}", TITLE_ASKED.load(Relaxed)),
+        "our threads are placed again (VICTORY_PLACE_APART, VICTORY_PLACE_LANE)"
+    );
 }
 
 /// Whether the threads the submitting thread waits for run at its priority
@@ -431,6 +603,19 @@ impl Priority {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The title on the first two fast processors of three: of the rest,
+    /// the fast one, the slow one, or both.
+    #[test]
+    fn what_the_title_leaves_is_found_by_kind() {
+        let four = [(256, 1, 0, 0), (257, 1, 1, 0), (258, 1, 2, 1), (259, 0, 3, 2)];
+        assert_eq!(left_of(&four, 0b0011, Some(true)), [258]);
+        assert_eq!(left_of(&four, 0b0011, Some(false)), [259]);
+        assert_eq!(left_of(&four, 0b0011, None), [258, 259]);
+        assert!(left_of(&four, 0, None).is_empty(), "the title asked for nothing yet");
+        assert!(left_of(&four, 0b1111, None).is_empty(), "it left nothing");
+        assert!(left_of(&four, 0b0111, Some(true)).is_empty(), "no fast one left");
+    }
 
     #[test]
     fn the_fast_cores_are_those_of_the_best_class_if_there_is_a_worse_one() {
