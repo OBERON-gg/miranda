@@ -182,20 +182,33 @@ pub(super) fn with_last_resort<T>(f: impl FnOnce() -> T) -> T {
     out
 }
 
-/// A wave64 program the analysis refuses on a 32-lane host is tried again with the write-only
-/// shortcut ([`with_last_resort`]), the rule before #43: two writes in one lane-branch region are
-/// taken not to hit the same dword from both halves of the console wave
-/// (`VICTORY_LDS_LAST_RESORT=0`: they are dropped). Refusals the shortcut does not cover (a
-/// barrier or an unhandled LDS instruction in such a region) drop it either way.
+/// `VICTORY_LDS_LAST_RESORT=1`: a wave64 program the analysis refuses on a 32-lane host is tried
+/// again with the write-only shortcut ([`with_last_resort`]), the rule before #43: two writes in
+/// one lane-branch region are taken not to hit the same dword from both halves of the console
+/// wave. Refusals the shortcut does not cover (a barrier or an unhandled LDS instruction in such
+/// a region) drop it either way. Off, as upstream has it (9f628a0: the programs it brings back
+/// cost 150 ms of the card a frame there and darkened the picture in blocks).
 ///
-/// Upstream turned it off (9f628a0: in their play those programs cost 150 ms of the card a frame
-/// and darkened the picture in blocks). Here it stays on: dropped, 15 more compute programs of
-/// the prologue (exposure and post-processing among them) left the whole picture banded, washed
-/// out in white haze and tinted (a door pink), with no frame rate lost with them (RTX 5090, runs
-/// MU1, BS1 and LR1, 2026-11-28).
+/// Not before the exact tries: [`super::emit`] first tries a refused program with the guards
+/// kept as before #888 and no last resort ([`without_last_resort`]). Those alone translate all
+/// 15 programs of the prologue that upstream's #888 refused (haze, bands and a pink tint when
+/// dropped), which the shortcut had been taking first (check of 2026-11-28, log 193653).
 pub(super) fn last_resort_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_LDS_LAST_RESORT").is_none_or(|v| v != "0"))
+    !EXACT_ONLY.get() && *ON.get_or_init(|| std::env::var_os("VICTORY_LDS_LAST_RESORT").is_some_and(|v| v == "1"))
+}
+
+thread_local! {
+    /// [`without_last_resort`].
+    static EXACT_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` (a translation) without the last resort ([`last_resort_on`]).
+pub(super) fn without_last_resort<T>(f: impl FnOnce() -> T) -> T {
+    let before = EXACT_ONLY.replace(true);
+    let out = f();
+    EXACT_ONLY.set(before);
+    out
 }
 
 /// Opt-in 32-lane host compatibility switch (`VICTORY_LDS_WRITE_ONLY_OK=1`) that restores the

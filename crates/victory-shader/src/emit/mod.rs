@@ -612,14 +612,24 @@ pub fn emit(
     io: &io::Io,
     res: &resource::Resources,
 ) -> Result<HostShader, ShaderError> {
-    let first = emit_guarded(c, native, p, st, io, res);
-    if matches!(first, Err(ShaderError::Unsupported { .. })) && guard_retry() {
-        if let Ok(shader) = ir::with_loose_guards(|| emit_guarded(c, native, p, st, io, res)) {
-            if std::env::var_os("VICTORY_WAVE_WHY").is_some() {
-                eprintln!("GUARDS loose: the program translates with the empty-EXEC guards before #888");
-            }
-            return Ok(shader);
+    // The exact tries first, without the LDS last resort's shortcut.
+    let first = lds::without_last_resort(|| emit_guarded(c, native, p, st, io, res));
+    if !matches!(first, Err(ShaderError::Unsupported { .. })) {
+        return first;
+    }
+    if guard_retry()
+        && let Ok(shader) =
+            ir::with_loose_guards(|| lds::without_last_resort(|| emit_guarded(c, native, p, st, io, res)))
+    {
+        if std::env::var_os("VICTORY_WAVE_WHY").is_some() {
+            eprintln!("GUARDS loose: the program translates with the empty-EXEC guards before #888");
         }
+        return Ok(shader);
+    }
+    if lds::last_resort_on()
+        && let Ok(shader) = emit_guarded(c, native, p, st, io, res)
+    {
+        return Ok(shader);
     }
     first
 }
