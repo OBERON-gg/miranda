@@ -121,12 +121,15 @@ claimed here: none was measured.**
   control calls worked). That makes the fault less likely to matter here;
   it doesn't exclude it.
 - **The check can be built for play (added 03:48 CST; local branch, not
-  installed, not run in the game).** It is in the build of the played code
+  installed).** It is in the build of the played code
   without the recorder or the other diagnostics, and off unless a variable
   is set. Its tests pass, and the shader cache key is the same. Set and
   waiting, it looks for three files every 30 frames: 28 us each time (the
-  median of each of 3 runs, outside the game). Its effect on the game's
-  speed is not measured.
+  median of each of 3 runs, outside the game). **One launch (03:57 CST):**
+  the check ran in 5 s, with nothing wrong in the picture and no crash, but
+  its effect on the game's speed is **not known**: the run had 32.8 ms a
+  frame where 13 earlier runs had 28.7-31.9, but with other settings, and
+  probably other builds, so no cause is shown. It was taken out again.
 - Square tiles on what is seen through window glass, and white blocks on a
   hoodie: none in the first run with `VICTORY_ALIAS_TARGETS=0` and with
   `VICTORY_PARTIAL_WRITTEN=1` (the launchers' defaults now). One run each.
