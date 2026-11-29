@@ -25,10 +25,12 @@ normal. What they make is not confirmed; lighting tables would fit.
 (One more run with them dropped was dark too, but does not count: other
 work was dropped in it because its pipeline was late.)
 
-- **Not shown:** that this happens in normal play. In the five runs with
-  normal waiting that could log it, no draw was dropped because its
-  pipeline was late, and the dark picture has not been reported outside
-  these tests. Which of the six matter is not known.
+- **Not shown:** that this happens in normal play. Eight runs had normal
+  waiting and this log (three of them with the six dropped on purpose).
+  Seven dropped nothing because its pipeline was late; in the other, one
+  piece of work was dropped five times and ran later. The dark picture has
+  not been reported outside these tests. Which of the six matter is not
+  known.
 - **Not explained by it:** the hard bands. One run with the six dropped had
   them in the "nine months ago" scene, but the other counted one did not.
   The trees on the cell walls, seen once, did not come in any of these runs.
