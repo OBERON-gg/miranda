@@ -188,9 +188,20 @@ impl Book {
 }
 
 static BOOK: Mutex<Option<Book>> = Mutex::new(None);
-/// Lines said and left out: of works not run since, and of single drops.
-static LINES: [[std::sync::atomic::AtomicU64; 2]; 2] =
-    [const { [const { std::sync::atomic::AtomicU64::new(0) }; 2] }; 2];
+/// What a single drop of a character bake is said as ([`dropped`]).
+pub(crate) const BAKE: &str = "a character bake";
+
+/// Lines said and left out: of works not run since, of single dispatches and
+/// of single character bakes. The last two each have their own limit: in run
+/// L1 (2026-11-28) the dispatches had used up a common one, so it could not
+/// say whether a bake was dropped.
+static LINES: [[std::sync::atomic::AtomicU64; 2]; 3] =
+    [const { [const { std::sync::atomic::AtomicU64::new(0) }; 2] }; 3];
+
+/// Which of [`LINES`] a single drop said as `what` is of.
+fn single_kind(what: &str) -> usize {
+    if what == BAKE { 2 } else { 1 }
+}
 
 /// Whether another line of `kind` may be said (counted either way).
 fn line(kind: usize) -> bool {
@@ -210,7 +221,7 @@ fn now_ms() -> u64 {
 pub(crate) fn dropped(work: Work, waited: &Arc<AtomicU32>, shaders: impl Fn() -> String, single: Option<&str>) {
     let frame = crate::frame::current();
     if let Some(what) = single
-        && line(1)
+        && line(single_kind(what))
     {
         tracing::info!(frame, what, shaders = shaders(), work = work.text(), "dropped, its pipeline not made yet (VICTORY_LOST_WORK)");
     }
@@ -262,15 +273,17 @@ pub(crate) fn report() {
         return;
     }
     SAID_MS.store(ms, Relaxed);
+    let [works, dispatches, bakes] = [0, 1, 2].map(|kind| [0, 1].map(|n: usize| LINES[kind][n].load(Relaxed)));
     tracing::info!(
         drops = book.drops,
+        dispatch_drops = dispatches[0] + dispatches[1],
+        bake_drops = bakes[0] + bakes[1],
         works = book.works.len(),
         waiting = book.waiting(),
         ran_later = book.ran,
         not_run_since = book.lost,
         of_them_ran_after_all = book.ran_after_all,
-        single_drops_said = LINES[1][0].load(Relaxed),
-        lines_left_out = LINES[0][1].load(Relaxed) + LINES[1][1].load(Relaxed),
+        lines_left_out = works[1] + dispatches[1] + bakes[1],
         drops_not_kept = book.over,
         "work dropped because its pipeline was not made yet, since the start (VICTORY_LOST_WORK=1)"
     );
@@ -279,6 +292,17 @@ pub(crate) fn report() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// However many dispatches are dropped, the bakes keep their lines.
+    #[test]
+    fn dispatches_do_not_use_up_the_lines_of_bakes() {
+        assert_ne!(single_kind("a dispatch"), single_kind(BAKE));
+        let bakes = single_kind(BAKE);
+        while line(single_kind("a dispatch")) {}
+        assert!(LINES[single_kind("a dispatch")][1].load(Relaxed) >= 1);
+        assert!(line(bakes));
+        assert_eq!(LINES[bakes][1].load(Relaxed), 0);
+    }
 
     fn work(waited: &Arc<AtomicU32>, target: usize) -> Work {
         Work::new(waited, "draw", vec![(target, 512, 512, 28)], 0, [0, 0, 512, 512])

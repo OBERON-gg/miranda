@@ -2987,7 +2987,7 @@ impl State {
         let single = if compute {
             Some("a dispatch")
         } else if p.any_shader(bake_shader) || self.bake_shaped() {
-            Some("a character bake")
+            Some(crate::lost::BAKE)
         } else {
             None
         };
