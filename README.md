@@ -131,7 +131,18 @@ claimed here: none was measured.**
   (9-29 in the normal runs), and the two ways of reading agreed. **Its new
   part gives no lead yet:** it had no normal run to compare with, and it
   counted the game's own empty views as placeholders (all 100 it named),
-  which is to be fixed.
+  which is now fixed (local branch, not run in the game).
+- **Five of the black walls' textures are wrong on the card (05:03 CST).**
+  In the recorded frame, three near-black wall points are drawn with the
+  same shader code, root signature and pipeline state as the normal walls
+  of an older recording. Four large textures are identical, block for
+  block, which is strong evidence of the same material. **Of the eleven
+  textures, four are all zeros in every level (which decodes to black), and
+  one has other contents and empty small levels.** One more, a texture
+  array, has other bytes and wasn't judged. **Not known:** why they are
+  wrong. **Not proven:** that this makes the walls black, or that the green
+  walls have the same cause. The texture check named none of the five;
+  that doesn't show that they were right.
 - **A fault in how title memory is read (the one of upstream's open PR
   #2062) is in our code too, shown by a test on Windows memory:** where
   views of physical pages cover only part of a range, ordinary committed
