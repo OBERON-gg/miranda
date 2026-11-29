@@ -109,6 +109,10 @@ claimed here: none was measured.**
   were out of date (at most 172 KB), although nothing was reported wrong
   with the walls. 159-397 could not be read whole, and about 1,400 more
   could not be checked.
+  **Correction (03:59 CST): the check can't see everything.** It takes a
+  slot's texture from the game's record, not from what the card's slot
+  shows. If a slot stays on an older texture, the check doesn't see it:
+  "the same" means that the copy is right, not that it is what is shown.
 - **A fault in how title memory is read (the one of upstream's open PR
   #2062) is in our code too, shown by a test on Windows memory:** where
   views of physical pages cover only part of a range, ordinary committed
