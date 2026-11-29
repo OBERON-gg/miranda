@@ -91,6 +91,15 @@ claimed here: none was measured.**
 - Hard bands on walls, skin and clothes: **no longer shown to be in the
   game** (see the correction under 23:05).
 - Trees and blocks on the cell's painted walls: one run of a test branch.
+- **Green blocks over most of the cell's painted walls, and a purple pipe and
+  box (added 02:46 CST): one run so far, the first of main's 1fc61231.** The
+  one copy of each window was off. In a full-colour F9 capture it is already
+  in the scene's base colour, before the lighting. Nothing was lost by work
+  without a pipeline (as far as that log follows it), no shader was new, and
+  the log's warnings are like those of runs with normal walls. The played
+  code differs from the build before only in the three lines of #1993,
+  which makes that an unlikely cause, not an excluded one. Textures seen in
+  the window also popped in, says the player. Cause unknown.
 - Square tiles on what is seen through window glass, and white blocks on a
   hoodie: none in the first run with `VICTORY_ALIAS_TARGETS=0` and with
   `VICTORY_PARTIAL_WRITTEN=1` (the launchers' defaults now). One run each.
