@@ -191,8 +191,8 @@ pub(super) fn with_last_resort<T>(f: impl FnOnce() -> T) -> T {
 ///
 /// Not before the exact tries: [`super::emit`] first tries a refused program with the guards
 /// kept as before #888 and no last resort ([`without_last_resort`]). Those alone translate all
-/// 15 programs of the prologue that upstream's #888 refused (haze, bands and a pink tint when
-/// dropped), which the shortcut had been taking first (check of 2026-11-28, log 193653).
+/// 15 programs of the prologue that upstream's #888 refused (white haze in both runs with
+/// them dropped), which the shortcut had been taking first (check of 2026-11-28, log 193653).
 pub(super) fn last_resort_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     !EXACT_ONLY.get() && *ON.get_or_init(|| std::env::var_os("VICTORY_LDS_LAST_RESORT").is_some_and(|v| v == "1"))

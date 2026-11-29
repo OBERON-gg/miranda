@@ -12,29 +12,43 @@ questions and report problems there.
 ### 2026-11-28, 19:20 CST
 
 **Upstream merged again: 121 commits of VIctory-NVIDIA**, among them about
-ten shader translation fixes and a cap on pipeline waits. Two upstream
-changes broke the picture here:
+ten shader translation fixes and a cap on pipeline waits. (Corrected at
+20:30 CST: the FP16 part below was written as proven, and it is not.)
 
-- **Stricter loop guards (#888)**: 15 compute programs of the prologue were
-  refused and their work dropped: white haze, bands and a pink tint. A
-  refused program is now translated once more with the guards as before
+- **Stricter loop guards (#888)**: the logs show 15 compute programs refused
+  and their work dropped after the merge, and all 15 translating again with
+  the guards from before #888. White haze showed in the two runs with them
+  dropped (a pink door in one of those), and has not been reported since.
+  A refused program is now translated once more with those guards
   (`VICTORY_GUARD_RETRY=0`: not); #888's water fix stays. (Turning on the
   LDS last resort also brought most of them back, but as approximations; it
   is off, as upstream has it.)
-- **FP16 rounding modes (1a81b72)**: the whole picture was posterised (hard
-  bands in the light on walls, blotchy shadows, flat faces). Off
-  (`VICTORY_FP16_ROUND_MODES=1` turns it on).
+- **FP16 rounding modes (1a81b72)**: off for now, **not shown to be a cause**
+  (`VICTORY_FP16_ROUND_MODES=1` turns it on). It was blamed for the hard
+  bands on walls and faces after one banded run with it and two clean runs
+  without. The bands then came back in a run with it off.
 
-Found by bisecting. The same three culling programs as before the merge
-(two for trees, one for meshlets) are still refused. Still open: blue,
-purple and white square tiles on what is seen through window glass.
+**Open faults, causes not proven:**
+
+- Hard bands on walls, skin and clothes, in some runs and not in others.
+- Painted walls in the cell that show other textures (trees, blocks), in one
+  run of a test branch with three more upstream changes (not on main).
+- Square tiles on what is seen through window glass: none reported in the
+  first run with render target aliasing off (`VICTORY_ALIAS_TARGETS=0`, now
+  the launchers' default), and white blocks on a hoodie: gone in the one run
+  with `VICTORY_PARTIAL_WRITTEN=1` (now their default too). One run each.
+
+The same three culling programs as before the merge (two for trees, one for
+meshlets) are still refused.
 Upstream's trees change (#1571), which cost about 12 ms of GPU a frame here,
 is left out again.
 
 ### 2026-11-28, 18:25 CST
 
-**About 1.5 fps more in the opening cutscene: our threads now stay off the
-cores the game pins its own to.** The game pins its threads as on the
+**Our threads now stay off the cores the game pins its own to: perhaps about
+1 fps more in the opening cutscene.** (Corrected at 20:30 CST: the gain is
+not proven. The table compares separate runs, not alternated, whose ranges
+overlap, and runs differ from each other by about as much.) The game pins its threads as on the
 console: on an i9-13900K, to logical processors 0-13. Miranda's busiest
 threads ran beside them. The threads that translate the game's command
 lists now run on the slow cores the game leaves free, and the thread that

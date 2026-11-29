@@ -2112,9 +2112,10 @@ fn has_memory_or_export_side_effect(inst: &Inst) -> bool {
 
 /// Whether a program's changes of the FP16 rounding mode are followed into its f32-to-f16
 /// conversions (upstream 1a81b72, from Marvisak/VIctory#2886; `VICTORY_FP16_ROUND_MODES=1`).
-/// Off: they round as before, to nearest even (`VICTORY_F16_NEAREST`) or the legacy way. On, the
-/// whole prologue was posterised: hard bands in the walls' light, blotchy shadows, flat faces
-/// (runs GR1 and BS3, RTX 5090, 2026-11-28).
+/// Off: they round as before, to nearest even (`VICTORY_F16_NEAREST`) or the legacy way. Off
+/// while hard bands on walls and faces are looked into; not shown to be their cause: one run
+/// with it on was banded (GR1) and two without were not (BS2, BS3), but the bands then came back
+/// in a run with it off (BT1; RTX 5090, 2026-11-28).
 fn fp16_round_modes() -> bool {
     if cfg!(test) {
         return true;

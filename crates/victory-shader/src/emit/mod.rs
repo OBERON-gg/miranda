@@ -637,8 +637,9 @@ pub fn emit(
 /// Whether [`emit`] tries a refused program once more with the empty-EXEC guards kept as before
 /// upstream #888 ([`ir::with_loose_guards`]; `VICTORY_GUARD_RETRY=0`: not). Without it, four
 /// wave64 compute programs of the prologue that translated before #888 were dropped
-/// (1f1fbd86759b3da2, a1bf269d5b19f025, b8f3f7979d6bbc50, eae3498e6553afa8), and the picture
-/// was banded on walls and faces (run LR1, 2026-11-28). Programs that translate with the
+/// (1f1fbd86759b3da2, a1bf269d5b19f025, b8f3f7979d6bbc50, eae3498e6553afa8; run LR1's log,
+/// 2026-11-28). Not the cause of the hard bands on walls and faces: those were there with all
+/// four translated too (run GR1). Programs that translate with the
 /// stricter guards keep them (#888's water fix stays).
 fn guard_retry() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

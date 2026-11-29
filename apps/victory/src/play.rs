@@ -83,11 +83,13 @@ const SETTINGS: &[(&str, &str)] = &[
     // The title's page-mapping copies kept without Windows views
     ("VICTORY_SOFT_VIEWS", "copies"),
     // Textures
-    // Textures cut from shared blocks again: a slot is no longer shown with a
+    // Textures cut from shared blocks again, since with the pool off textures
+    // loaded slowly (upload-ahead needs it). A slot is no longer shown with a
     // texture whose first upload has not run (`VICTORY_SHOW_UPLOADED`), which
-    // showed the block's last texture's bytes (speckled walls, a green-tinted
-    // opening title, 2026-11-28); with the pool off, textures loaded slowly
-    // (upload-ahead needs it).
+    // is thought to have shown the block's last texture's bytes (speckled
+    // walls, a green-tinted opening title). Not proven: three runs with it
+    // (FX1 to FX3) were clean, a later one (PL1) had a short green tint again
+    // (2026-11-28).
     ("VICTORY_TEXTURE_POOL", "1"),
     // Temporary render targets in memory of their own, not on shared pages
     // (upstream 6ba7fa8): with them shared, blue, purple and white square
