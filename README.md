@@ -38,7 +38,8 @@ claimed here: none was measured.**
 - **The title's audio memory:** at least 170 of its 401 MB were in RAM in one
   reading, so committing it only when it is used could save at most about
   231 MB. Not worth its risk.
-- **Recording a frame (diagnostics build only, on a local branch):** the
+- **Recording a frame (diagnostics build only; in main since 02:38 CST,
+  1fc61231):** the
   first session gave no frame. The capture was not tried, as only about 3 GB
   could still be committed. The recorder now keeps only the 1 MiB blocks that
   hold something where a frame reads them, reads slow memory back through one
@@ -74,8 +75,16 @@ claimed here: none was measured.**
   (it got a buffer of 6 MiB instead of 64 KiB). Cause unknown, and so is
   whether the game is affected. The recorder branch failed none of its 40, but
   once before them.
-- **Built, not run in the game:** a switch for the write watch's gap
-  (`VICTORY_AHEAD_GAP_KB`, local branch).
+- **A smaller gap in the write watch: not tested (02:38 CST).** A switch for
+  it (`VICTORY_AHEAD_GAP_KB`) is on a local branch. Before any run, the
+  planned test was tried on old logs, where the gap never changed: with a
+  made-up gain of 0.5 ms it would find it in both runs only about 14% of the
+  time (a rough figure; 50% was wanted), so it was dropped. Whether a smaller
+  gap helps is not known.
+- **All tests passed before the recorder went to main:** 666 of the GPU
+  layer's with diagnostics and 604 without (44 are skipped in each), the
+  test that records and replays a frame, and the program's own. The test
+  that sometimes fails (above) didn't fail this time.
 
 **Open faults, causes not proven:**
 
