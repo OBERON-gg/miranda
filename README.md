@@ -9,6 +9,56 @@ questions and report problems there.
 
 ## Current status
 
+### 2026-11-29, 01:13 CST
+
+**Small fixes and offline checks. No frame rate or memory gain in the game is
+claimed here: none was measured.**
+
+- **In main (478e624):** when showing the picture fails in three places, the
+  presenter's lock is now let go first, as in upstream's PR #1993. Otherwise
+  the thread could wait on itself. The messages of these failures are in none
+  of the 135 logs kept here. 604 tests of the GPU layer passed.
+- **Two shader changes, compared offline** on 19,104 shaders from this PC's
+  play. Upstream's PR #1972 changes none of them, so it is not taken.
+  `VICTORY_FP16_ROUND_MODES=1` changes 1,374, among them 326 of the 2,739
+  that seven runs used. Which of the two pictures is better is not known.
+- **Memory for a submission's data in steps of 64 MiB**
+  (`VICTORY_SEND_FINE=1`, off by default, on a local branch): in a test
+  program, making and first writing these buffers was faster at each size
+  where the two ways differ, in two sets of three runs: in the second set
+  about 24 ms less for 620 MB and 36-37 ms for 1,448 MB. None over 512 MiB
+  is kept now. Its effect in the game is not known, and it doesn't solve the
+  low memory while loading.
+- **The title's audio memory:** at least 170 of its 401 MB were in RAM in one
+  reading, so committing it only when it is used could save at most about
+  231 MB. Not worth its risk.
+- **Recording a frame (diagnostics build only, on a local branch):** the one
+  session so far gave no frame. The capture was not tried, as only about 3 GB
+  could still be committed. The recorder now keeps only the 1 MiB blocks that
+  hold something where a frame reads them, reads slow memory back through one
+  256 MiB buffer, and checks its own estimate before it copies anything.
+  The estimate can't count all that copies read, so a capture can still stop
+  part way. Tests: 661 of the GPU layer's passed; the changes it finds are the
+  same as before in 200 rounds of made-up changes; a small frame was recorded
+  and replayed, also when forced to take two reads. **The memory it saves in
+  the game is not measured.**
+- **A test that sometimes fails on main:**
+  `views_off_their_elements_get_a_copy_of_their_bytes` failed in 3 of 40 runs
+  (it got a buffer of 6 MiB instead of 64 KiB). Cause unknown, and so is
+  whether the game is affected. The recorder branch failed none of its 40, but
+  once before them.
+- **Built, not run in the game:** a switch for the write watch's gap
+  (`VICTORY_AHEAD_GAP_KB`, local branch).
+
+**Open faults, causes not proven:**
+
+- Hard bands on walls, skin and clothes: **no longer shown to be in the
+  game** (see the correction under 23:05).
+- Trees and blocks on the cell's painted walls: one run of a test branch.
+- Square tiles on what is seen through window glass, and white blocks on a
+  hoodie: none in the first run with `VICTORY_ALIAS_TARGETS=0` and with
+  `VICTORY_PARTIAL_WRITTEN=1` (the launchers' defaults now). One run each.
+
 ### 2026-11-28, 23:05 CST
 
 **Lower memory use with one copy of each window, tested in one scene.** For
@@ -91,47 +141,6 @@ setting changed, and the rules were set before the runs:
   memory kept for textures. Only releasing them gives it back.
 - Coloured dots on one person's skin in the diner scene: once, with the
   setting off; they went away by themselves. Cause unknown.
-
-### 2026-11-28, 22:21 CST
-
-**Where the frame time goes, measured on main (b389b9e)**, on one PC, in the
-opening's busy scene:
-
-| | Time a frame |
-|---|---|
-| GPU work timed by `VICTORY_GPU_SPLIT=1` (one run, 6,900-8,000 draws) | 18.6-19.5 ms, about 0.8 ms of it separate lists of ours |
-| Work of the thread that submits, same run | 29.3-30.8 ms |
-| Frame rate, same run | 30.2-30.9 fps |
-
-- That thread takes longer than the timed GPU work, so the CPU limits the
-  frame rate there. Our work inside the title's lists can't be told apart
-  from the title's own.
-- **Two PIX timing captures of that thread.** The second barely slowed the
-  game (its work: 29.9 ms before, 30.3 ms during, 29.7 ms after). Its shares,
-  which overlap: NVIDIA's user-mode driver 17%, card steps 16%, refreshes
-  16%, write watch 15%, Windows heap calls from our code 13% (13% in the
-  first capture too), memory copies 11%. No one part is most of it.
-- **Memory on the card counts as committed memory too.** In a small test
-  program (three runs; 2, 3 and 4 GB of buffers in the card's memory), the
-  committed memory grew by the same amount each time. (Textures are the
-  same, see 23:05. The game itself was not tested that way.)
-- **The game commits 35-41 GB in these scenes** on a PC with 32 GB. While the
-  world loads, it has come within 5-105 MB of the limit (two warm-up runs,
-  read once a second), while Windows was still making the page file bigger.
-  Not shown: that this makes an allocation fail, or causes a crash or a fault.
-- **mimalloc for our Rust code is ready to test, not tested**, and only on a
-  local branch. No gain or cost is known yet. `MIMALLOC_PURGE_DELAY` also
-  changes the copies of mimalloc inside NVIDIA's driver (seen in the game's
-  log), so the test sets the delay in our code instead.
-
-**Open faults, causes not proven:**
-
-- Hard bands on walls, skin and clothes: **no longer shown to be in the
-  game** (see the correction under 23:05).
-- Trees and blocks on the cell's painted walls: one run of a test branch.
-- Square tiles on what is seen through window glass, and white blocks on a
-  hoodie: none in the first run with `VICTORY_ALIAS_TARGETS=0` and with
-  `VICTORY_PARTIAL_WRITTEN=1` (the launchers' defaults now). One run each.
 
 ## This PC
 
