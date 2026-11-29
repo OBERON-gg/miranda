@@ -48,6 +48,15 @@ setting changed, and the rules were set before the runs:
 - Buffers that send a submission's data up are rounded up to a power of two.
   In the one run where this was read while loading, three of them took 3.6 GB
   for 2.7 GB of data. Not fixed yet.
+- **What the windows hold, with the setting on (added 23:12 CST, one run
+  with a log of them):** all were single copies. Just after the jump they
+  took 4.2 GB, about what the PC-side buffers had lost. At the mark, 943 of
+  them took 5.7 GB; 26% of that (1.5 GB) was never copied from the title's
+  memory (2.3 GB of 6.4 at the highest reading). So smaller windows alone
+  can't save the 4.5-7.0 GB needed.
+- **Textures count towards committed memory too, and evicting them doesn't
+  give it back** (a small test program, two runs). So do empty blocks of
+  memory kept for textures. Only releasing them gives it back.
 - Coloured dots on one person's skin in the diner scene: once, with the
   setting off; they went away by themselves. Cause unknown.
 
@@ -72,8 +81,8 @@ opening's busy scene:
   first capture too), memory copies 11%. No one part is most of it.
 - **Memory on the card counts as committed memory too.** In a small test
   program (three runs; 2, 3 and 4 GB of buffers in the card's memory), the
-  committed memory grew by the same amount each time. The title's textures
-  and the game itself were not tested.
+  committed memory grew by the same amount each time. (Textures are the
+  same, see 23:05. The game itself was not tested that way.)
 - **The game commits 35-41 GB in these scenes** on a PC with 32 GB. While the
   world loads, it has come within 5-105 MB of the limit (two warm-up runs,
   read once a second), while Windows was still making the page file bigger.
