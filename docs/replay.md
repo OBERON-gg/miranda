@@ -35,8 +35,13 @@ Measured on a made-up frame of a title's size (12,000 resources, 1.5 million
 views, 30 submissions, 40,000 calls): a frame takes 3-10 ms more with the
 recorder on, the capture stands still for 5.4 s and is 9 GB (8 GB of the card's
 memory at 2.3 GB/s, 1 GB the CPU wrote). The recorder holds a copy of the
-memory both sides see that the frame reads, and 1 GB or more of read-back
-buffers, until it is done.
+memory both sides see that the frame reads (in blocks of 1 MiB, none for
+blocks that hold only zeros where the frame reads them), and up to 1.25 GiB of
+read-back buffers, until it is done. Before it copies anything it logs how
+much memory it may take (`frame recorder: memory the capture may take`) and
+fails if the system cannot commit that much and 1 GiB more. Parts of buffers
+that only copies read cannot be counted before: if they take too much, the
+capture fails part way (`failed.txt` says so) and the title goes on.
 
 ## Running it
 

@@ -30,6 +30,11 @@ const PIECE: u64 = 32 << 20;
 const PAGE: usize = 4096;
 /// What one thread compares at a time.
 const CHUNK: usize = 1 << 20;
+/// Memory that is slow to read is read back this much at a time.
+const SLOW: usize = STAGING as usize;
+/// What the recorder leaves of the memory the system can still commit: an
+/// allocation that fails in the title or the layer ends the process.
+const LEAVE: u64 = 1 << 30;
 /// Frames waited, at the most, for one whose lists are all recorded.
 const PATIENCE: u64 = 100;
 
@@ -281,20 +286,165 @@ struct CpuBuffer {
     id: u32,
     /// Held by the recorder, not by this.
     res: std::mem::ManuallyDrop<ID3D12Resource>,
-    /// Where it is read: its mapping, or the read-back copy of it.
+    /// Its mapping; null for one that is slow to read, which is read back in
+    /// rounds ([`rounds`]).
     live: *const u8,
-    /// The read-back buffer and the offset in it, for one that is slow to
-    /// read.
-    through: Option<(usize, u64)>,
     size: usize,
     /// What it held at the submission before (zeros before the first).
-    kept: Vec<u8>,
+    kept: Kept,
 }
 
 // SAFETY: the mapping is of a buffer the struct holds.
 unsafe impl Send for CpuBuffer {}
 // SAFETY: as above; the mapping is only read.
 unsafe impl Sync for CpuBuffer {}
+
+/// What a buffer held when its parts were last looked at, in blocks of
+/// [`CHUNK`] bytes. A block is made when a part of it is first found to hold
+/// something other than zeros, which is what all of it holds before: a
+/// buffer costs what is looked at of it, not its size.
+struct Kept {
+    blocks: Box<[std::sync::OnceLock<Block>]>,
+    size: usize,
+}
+
+struct Block(Box<[std::cell::UnsafeCell<u8>]>);
+
+// SAFETY: a part of a block is used by one thread at a time ([`Kept::changed`]).
+unsafe impl Sync for Block {}
+
+impl Block {
+    /// Zeros. An error, not the end of the process, when there is no memory.
+    fn new(len: usize) -> std::io::Result<Block> {
+        let mut bytes = Vec::new();
+        bytes
+            .try_reserve_exact(len)
+            .map_err(std::io::Error::other)?;
+        bytes.resize_with(len, || std::cell::UnsafeCell::new(0u8));
+        Ok(Block(bytes.into_boxed_slice()))
+    }
+
+    fn start(&self) -> *mut u8 {
+        // (The cells make it right to write through a shared reference.)
+        self.0.as_ptr().cast::<u8>().cast_mut()
+    }
+}
+
+impl Kept {
+    fn new(size: usize) -> Kept {
+        Kept {
+            blocks: (0..size.div_ceil(CHUNK))
+                .map(|_| std::sync::OnceLock::new())
+                .collect(),
+            size,
+        }
+    }
+
+    /// Bytes of the blocks made.
+    fn bytes(&self) -> u64 {
+        self.blocks
+            .iter()
+            .filter_map(|b| b.get())
+            .map(|b| b.0.len() as u64)
+            .sum()
+    }
+
+    /// [`changed_runs`] of the `len` bytes at `live`, which are the buffer's
+    /// from `at` on and lie in one block, and where what is now kept of them
+    /// begins. `more` is asked before a block is made.
+    ///
+    /// # Safety
+    /// `live` is `len` bytes to read; no other thread uses these bytes of
+    /// what is kept until the caller is done with the answer.
+    unsafe fn changed(
+        &self,
+        live: *const u8,
+        at: usize,
+        len: usize,
+        more: impl FnOnce() -> std::io::Result<()>,
+    ) -> std::io::Result<(Vec<(usize, usize)>, *const u8)> {
+        let place = &self.blocks[at / CHUNK];
+        let block = match place.get() {
+            Some(block) => block,
+            // SAFETY: the caller's.
+            None if unsafe { zero(std::slice::from_raw_parts(live, len)) } => {
+                return Ok((Vec::new(), std::ptr::null()));
+            }
+            None => {
+                more()?;
+                let made = Block::new(CHUNK.min(self.size - at / CHUNK * CHUNK))?;
+                // Another thread, at another part of it, may have been first:
+                // then its block is the one used.
+                let _ = place.set(made);
+                place
+                    .get()
+                    .expect("set just now, here or by another thread")
+            }
+        };
+        // SAFETY: inside the block; the caller's for the rest.
+        unsafe {
+            let kept = block.start().add(at % CHUNK);
+            Ok((changed_runs(live, kept, len), kept))
+        }
+    }
+}
+
+/// `[from, to)` as offset and length, cut where blocks begin.
+fn by_block(from: usize, to: usize) -> impl Iterator<Item = (usize, usize)> {
+    let mut at = from;
+    std::iter::from_fn(move || {
+        if at >= to {
+            return None;
+        }
+        let end = ((at / CHUNK + 1) * CHUNK).min(to);
+        let part = (at, end - at);
+        at = end;
+        Some(part)
+    })
+}
+
+/// Parts (buffer, offset, length; none longer than `room`) with the place
+/// each gets in a read-back buffer of `room` bytes, in as many rounds as
+/// that takes.
+fn rounds(parts: &[(usize, usize, usize)], room: usize) -> Vec<Vec<(usize, usize, usize, usize)>> {
+    let mut out: Vec<Vec<_>> = Vec::new();
+    let mut used = 0usize;
+    for &(buffer, at, len) in parts {
+        let mut place = used.next_multiple_of(256);
+        if out.is_empty() || place + len > room {
+            out.push(Vec::new());
+            place = 0;
+        }
+        out.last_mut()
+            .expect("one was just made")
+            .push((buffer, at, len, place));
+        used = place + len;
+    }
+    out
+}
+
+/// A part to compare: its buffer (the place in [`Capture::buffers`]), its
+/// offset and length in it (in one block), and the address it is read at.
+#[derive(Clone, Copy)]
+struct Look {
+    buffer: usize,
+    at: usize,
+    len: usize,
+    live: usize,
+}
+
+/// Why no more memory is taken, when the system has little left to commit.
+fn enough_left(after: u64) -> Result<(), String> {
+    match crate::residency::commit_left() {
+        Some(left) if left < after + LEAVE => Err(format!(
+            "the system can commit {} MiB more; this needs {} MiB, and {} MiB are left alone",
+            left >> 20,
+            after >> 20,
+            LEAVE >> 20
+        )),
+        _ => Ok(()),
+    }
+}
 
 struct Capture {
     worker: Worker,
@@ -309,9 +459,11 @@ struct Capture {
     known: HashSet<u32>,
     /// Resources descriptors name, or named during the frame.
     viewed: HashSet<u32>,
-    /// Read-back buffers for the slow ones: the buffer, its mapping, size,
-    /// and how much of it is taken.
-    blocks: Vec<(ID3D12Resource, usize, u64, u64)>,
+    /// The read-back buffer for the slow ones, of [`SLOW`] bytes, and its
+    /// mapping: made when one is first read.
+    slow: Option<(ID3D12Resource, usize)>,
+    /// Blocks asked for so far, over all buffers ([`Kept`]).
+    asked: AtomicUsize,
     deltas: File,
     delta_at: AtomicU64,
     lists: Vec<Arc<Vec<u8>>>,
@@ -349,7 +501,8 @@ impl Capture {
             buffers: Vec::new(),
             known: HashSet::new(),
             viewed: HashSet::new(),
-            blocks: Vec::new(),
+            slow: None,
+            asked: AtomicUsize::new(0),
             deltas: File::create(r.folder.join("deltas.bin"))?,
             delta_at: AtomicU64::new(0),
             lists: Vec::new(),
@@ -411,9 +564,66 @@ impl Capture {
             }
         }
         all.sort_by_key(|res| res.id);
+        self.room(r, &all)?;
         self.states = lock(&r.states).clone();
         self.idle = self.find_idle(&all);
         self.timed("contents of the card's memory", |c| c.snapshot(r, &all))?;
+        Ok(())
+    }
+
+    /// Says how much memory the capture may take, and refuses it, before
+    /// anything is copied, when the system has not that much left. Counted
+    /// are the read-back buffers and, whole, the buffers the CPU sees that
+    /// descriptors name (those are looked at whole). Not counted, as it is
+    /// not known yet: the parts of other buffers that copies read. The
+    /// capture fails later when they take too much ([`Capture::compare`]).
+    fn room(&self, r: &Recorder, all: &[Arc<Res>]) -> Result<(), Fault> {
+        let heaps: Vec<Arc<Heap>> = read(&r.descriptors).visible().cloned().collect();
+        let mut named = HashSet::new();
+        for heap in heaps {
+            let mut last = None;
+            for s in heap.all() {
+                if s.kind == slot::EMPTY || last == Some(s) {
+                    continue;
+                }
+                last = Some(s);
+                // (`resolved` notes problems, once for each call.)
+                if s.kind == slot::CBV && s.described != 0 {
+                    if let Va::At { res, .. } = r.va(s.address()) {
+                        named.insert(res);
+                    }
+                } else {
+                    named.extend([s.res, s.counter]);
+                }
+            }
+        }
+        let seen = || {
+            all.iter()
+                .filter(|res| res.is_buffer() && matches!(res.seen, Seen::Cached | Seen::Combined))
+        };
+        let whole: u64 = seen().map(|res| res.desc.width).sum();
+        let looked: u64 = seen()
+            .filter(|res| named.contains(&res.id))
+            .map(|res| res.desc.width)
+            .sum();
+        let slow = if seen().any(|res| res.seen == Seen::Combined) {
+            SLOW as u64
+        } else {
+            0
+        };
+        let back = STAGINGS as u64 * STAGING + slow;
+        let need = back + looked;
+        tracing::info!(
+            need_mib = need >> 20,
+            read_back_mib = back >> 20,
+            named_buffers_mib = looked >> 20,
+            all_buffers_mib = whole >> 20,
+            commit_left_mib = crate::residency::commit_left().map(|left| left >> 20),
+            "frame recorder: memory the capture may take (not counting parts of other buffers that copies read)"
+        );
+        enough_left(need).map_err(|why| {
+            format!("not enough memory for the capture, nothing was copied: {why}")
+        })?;
         Ok(())
     }
 
@@ -639,39 +849,20 @@ impl Capture {
             }
             let object = res.object();
             let size = res.desc.width as usize;
-            let (live, through) = if res.seen == Seen::Cached {
+            let live = if res.seen == Seen::Cached {
                 let mut data = std::ptr::null_mut();
                 // SAFETY: a live buffer in memory the CPU sees.
                 unsafe { object.Map(0, None, Some(&mut data))? };
-                (data.cast::<u8>().cast_const(), None)
+                data.cast::<u8>().cast_const()
             } else {
-                let room = self.blocks.iter().position(|b| b.3 + size as u64 <= b.2);
-                let i = match room {
-                    Some(i) => i,
-                    None => {
-                        let len = STAGING.max(size as u64);
-                        let (b, data) = gpu::buffer(
-                            &self.worker.device,
-                            D3D12_HEAP_TYPE_READBACK,
-                            len,
-                            D3D12_RESOURCE_FLAG_NONE,
-                        )?;
-                        self.blocks.push((b, data as usize, len, 0));
-                        self.blocks.len() - 1
-                    }
-                };
-                let b = &mut self.blocks[i];
-                let at = b.3;
-                b.3 = (at + size as u64).next_multiple_of(256);
-                ((b.1 + at as usize) as *const u8, Some((i, at)))
+                std::ptr::null()
             };
             self.buffers.push(CpuBuffer {
                 id: res.id,
                 res: object,
                 live,
-                through,
                 size,
-                kept: vec![0; size],
+                kept: Kept::new(size),
             });
         }
         Ok(())
@@ -686,54 +877,86 @@ impl Capture {
             let held = lock(&r.held);
             self.buffers.retain(|b| held.contains_key(&b.id));
         }
-        let parts: Vec<(usize, usize, usize)> = self
-            .buffers
-            .iter()
-            .enumerate()
-            .flat_map(|(i, b)| {
-                reads
-                    .pages(b.id, b.size, self.viewed.contains(&b.id))
-                    .into_iter()
-                    .map(move |(from, to)| (i, from, to))
-            })
-            .collect();
-        if parts.iter().any(|p| self.buffers[p.0].through.is_some()) {
-            let (buffers, blocks) = (&self.buffers, &self.blocks);
-            self.worker.run(|list| {
-                for &(i, from, to) in &parts {
-                    let b = &buffers[i];
-                    if let Some((block, at)) = b.through {
-                        // SAFETY: an open list and live buffers.
-                        unsafe {
-                            list.CopyBufferRegion(
-                                &blocks[block].0,
-                                at + from as u64,
-                                &*b.res,
-                                from as u64,
-                                (to - from) as u64,
-                            )
-                        };
+        let (mut looks, mut slow) = (Vec::new(), Vec::new());
+        for (i, b) in self.buffers.iter().enumerate() {
+            for (from, to) in reads.pages(b.id, b.size, self.viewed.contains(&b.id)) {
+                for (at, len) in by_block(from, to) {
+                    if b.live.is_null() {
+                        slow.push((i, at, len));
+                    } else {
+                        looks.push(Look {
+                            buffer: i,
+                            at,
+                            len,
+                            live: b.live as usize + at,
+                        });
                     }
                 }
-            })?;
+            }
         }
-        let chunks: Vec<(usize, usize, usize)> = parts
-            .iter()
-            .flat_map(|&(i, from, to)| {
-                (from..to)
-                    .step_by(CHUNK)
-                    .map(move |at| (i, at, CHUNK.min(to - at)))
-            })
-            .collect();
-        // Each chunk is one thread's; threads share what is kept by parts.
-        struct Kept(*mut u8);
-        // SAFETY: parts of it are used by one thread each.
-        unsafe impl Sync for Kept {}
-        let kept: Vec<Kept> = self
-            .buffers
-            .iter_mut()
-            .map(|b| Kept(b.kept.as_mut_ptr()))
-            .collect();
+        let mut out = self.compare(&looks)?;
+        for round in rounds(&slow, SLOW) {
+            let (back, data) = match &self.slow {
+                Some((back, data)) => (back.clone(), *data),
+                None => {
+                    enough_left(SLOW as u64)?;
+                    let (back, data) = gpu::buffer(
+                        &self.worker.device,
+                        D3D12_HEAP_TYPE_READBACK,
+                        SLOW as u64,
+                        D3D12_RESOURCE_FLAG_NONE,
+                    )?;
+                    self.slow = Some((back.clone(), data as usize));
+                    (back, data as usize)
+                }
+            };
+            let buffers = &self.buffers;
+            self.worker.run(|list| {
+                for &(i, at, len, place) in &round {
+                    // SAFETY: an open list and live buffers; the parts lie in
+                    // both.
+                    unsafe {
+                        list.CopyBufferRegion(
+                            &back,
+                            place as u64,
+                            &*buffers[i].res,
+                            at as u64,
+                            len as u64,
+                        )
+                    };
+                }
+            })?;
+            let looks: Vec<Look> = round
+                .iter()
+                .map(|&(buffer, at, len, place)| Look {
+                    buffer,
+                    at,
+                    len,
+                    live: data + place,
+                })
+                .collect();
+            out.extend(self.compare(&looks)?);
+        }
+        out.sort_by_key(|d| (d.res, d.at));
+        Ok(out)
+    }
+
+    /// What differs, in the parts looked at (none twice), from what is kept
+    /// of them: written to the file, and kept from now on. Fails, rather
+    /// than take the last of the system's memory, when little of it is left.
+    fn compare(&self, chunks: &[Look]) -> Result<Vec<Delta>, Fault> {
+        let asked = &self.asked;
+        let more = || {
+            // (A look at the system's memory for every 64 MiB.)
+            if asked.fetch_add(1, Ordering::Relaxed).is_multiple_of(64) {
+                enough_left((64 * CHUNK) as u64).map_err(|why| {
+                    std::io::Error::other(format!(
+                        "not enough memory to go on with the capture: {why}"
+                    ))
+                })?;
+            }
+            Ok(())
+        };
         let next = AtomicUsize::new(0);
         let out: std::sync::Mutex<Vec<Delta>> = std::sync::Mutex::default();
         let failed: std::sync::Mutex<Option<std::io::Error>> = std::sync::Mutex::default();
@@ -748,20 +971,34 @@ impl Capture {
                     let mut mine = Vec::new();
                     loop {
                         let i = next.fetch_add(1, Ordering::Relaxed);
-                        let Some(&(b, at, len)) = chunks.get(i) else {
+                        let Some(&Look {
+                            buffer: b,
+                            at,
+                            len,
+                            live,
+                        }) = chunks.get(i)
+                        else {
                             break;
                         };
-                        // SAFETY: a chunk of the buffer's memory (it may
-                        // change meanwhile: what is kept is what was read)
-                        // and of what is kept, which no other thread has.
-                        let runs = unsafe {
-                            changed_runs(buffers[b].live.add(at), kept[b].0.add(at), len)
+                        // SAFETY: a part of the buffer's memory, or of the
+                        // read-back copy of it (it may change meanwhile:
+                        // what is kept is what was read), and of what is
+                        // kept, which no other thread has.
+                        let found =
+                            unsafe { buffers[b].kept.changed(live as *const u8, at, len, more) };
+                        let (runs, kept) = match found {
+                            Ok(found) => found,
+                            Err(e) => {
+                                lock(&failed).get_or_insert(e);
+                                // Nobody begins another part.
+                                next.store(chunks.len(), Ordering::Relaxed);
+                                break;
+                            }
                         };
                         for (from, to) in runs {
                             // SAFETY: as above.
-                            let bytes = unsafe {
-                                std::slice::from_raw_parts(kept[b].0.add(at + from), to - from)
-                            };
+                            let bytes =
+                                unsafe { std::slice::from_raw_parts(kept.add(from), to - from) };
                             let file_at = end.fetch_add(bytes.len() as u64, Ordering::Relaxed);
                             if let Err(e) = write_at(file, bytes, file_at) {
                                 lock(&failed).get_or_insert(e);
@@ -781,9 +1018,7 @@ impl Capture {
         if let Some(e) = lock(&failed).take() {
             return Err(e.into());
         }
-        let mut out = out.into_inner().unwrap_or_else(|e| e.into_inner());
-        out.sort_by_key(|d| (d.res, d.at));
-        Ok(out)
+        Ok(out.into_inner().unwrap_or_else(|e| e.into_inner()))
     }
 
     fn submit(
@@ -911,6 +1146,12 @@ impl Capture {
 
     /// Writes `frame.bin`.
     fn finish(&mut self, r: &Recorder) -> Result<(), Fault> {
+        tracing::info!(
+            kept_mib = self.buffers.iter().map(|b| b.kept.bytes()).sum::<u64>() >> 20,
+            of_buffers_mib = self.buffers.iter().map(|b| b.size as u64).sum::<u64>() >> 20,
+            commit_left_mib = crate::residency::commit_left().map(|left| left >> 20),
+            "frame recorder: kept of the buffers the CPU sees"
+        );
         let mut resources: Vec<wire::Resource> = Vec::new();
         {
             let names = lock(&r.names);
@@ -1302,6 +1543,220 @@ mod tests {
         );
         assert_eq!(live, kept);
         assert!(find(&live, &mut kept).is_empty());
+    }
+
+    #[test]
+    fn parts_are_cut_where_blocks_begin() {
+        let cut = |from, to| by_block(from, to).collect::<Vec<_>>();
+        assert!(cut(5, 5).is_empty());
+        assert_eq!(cut(0, PAGE), [(0, PAGE)]);
+        assert_eq!(cut(0, CHUNK), [(0, CHUNK)]);
+        assert_eq!(
+            cut(CHUNK - PAGE, 2 * CHUNK + 100),
+            [(CHUNK - PAGE, PAGE), (CHUNK, CHUNK), (2 * CHUNK, 100)]
+        );
+    }
+
+    #[test]
+    fn slow_parts_go_in_rounds_that_fit() {
+        assert!(rounds(&[], 1000).is_empty());
+        assert_eq!(
+            rounds(
+                &[(0, 0, 100), (1, 4096, 600), (1, 8192, 300), (2, 0, 1000)],
+                1000
+            ),
+            [
+                vec![(0, 0, 100, 0), (1, 4096, 600, 256)],
+                vec![(1, 8192, 300, 0)],
+                vec![(2, 0, 1000, 0)]
+            ]
+        );
+        // Every part once, in order, inside the room, none over another.
+        let parts: Vec<_> = (0..500)
+            .map(|i| (i % 7, i * CHUNK, 1 + i * 7919 % 5000))
+            .collect();
+        let all = rounds(&parts, 6000);
+        assert!(all.len() > 1);
+        assert!(
+            all.iter()
+                .flatten()
+                .map(|&(b, at, len, _)| (b, at, len))
+                .eq(parts.iter().copied())
+        );
+        for round in &all {
+            assert!(round.iter().all(|p| p.3 + p.2 <= 6000));
+            assert!(round.windows(2).all(|w| w[0].3 + w[0].2 <= w[1].3));
+        }
+    }
+
+    #[test]
+    fn zeros_keep_no_block_and_more_is_asked_first() {
+        let kept = Kept::new(2 * CHUNK + 100);
+        assert_eq!((kept.blocks.len(), kept.bytes()), (3, 0));
+        let mut live = vec![0u8; PAGE];
+        let asked = std::cell::Cell::new(0);
+        let look = |live: &[u8], at, ok: bool| {
+            // SAFETY: this thread alone; the part lies in one block.
+            let found = unsafe {
+                kept.changed(live.as_ptr(), at, live.len(), || {
+                    asked.set(asked.get() + 1);
+                    if ok {
+                        Ok(())
+                    } else {
+                        Err(std::io::Error::other("no"))
+                    }
+                })
+            };
+            found.map(|f| f.0)
+        };
+        assert!(look(&live, CHUNK, true).unwrap().is_empty());
+        assert_eq!((asked.get(), kept.bytes()), (0, 0));
+        live[9] = 1;
+        assert!(look(&live, CHUNK, false).is_err());
+        assert_eq!((asked.get(), kept.bytes()), (1, 0));
+        assert_eq!(look(&live, CHUNK, true).unwrap(), [(0, PAGE)]);
+        assert_eq!((asked.get(), kept.bytes()), (2, CHUNK as u64));
+        // Its block is there: zeros are a change now, and nothing is asked.
+        live[9] = 0;
+        assert_eq!(look(&live, CHUNK, true).unwrap(), [(0, PAGE)]);
+        assert!(look(&live, CHUNK, true).unwrap().is_empty());
+        assert_eq!(asked.get(), 2);
+        // The last block is as long as what is left of the buffer.
+        assert_eq!(look(&[7; 100], 2 * CHUNK, true).unwrap(), [(0, 100)]);
+        assert_eq!(kept.bytes(), CHUNK as u64 + 100);
+    }
+
+    /// What the recorder did before: a copy of the whole buffer. Both find
+    /// the same bytes over submissions that look at other parts of it each.
+    #[test]
+    fn blocks_find_what_a_whole_copy_finds() {
+        let size = 5 * CHUNK + 3 * PAGE + 77;
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut random = move |below: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % below as u64) as usize
+        };
+        let mut live = vec![0u8; size];
+        let mut whole = vec![0u8; size];
+        let kept = Kept::new(size);
+        let mut found = 0;
+        for submission in 0..200 {
+            for _ in 0..random(12) {
+                let (at, len) = (random(size), 1 + random(3 * PAGE));
+                // (Some of it back to zeros.)
+                let value = if random(3) == 0 {
+                    0
+                } else {
+                    1 + random(255) as u8
+                };
+                let end = (at + len).min(size);
+                live[at..end].fill(value);
+            }
+            // (And at times whole blocks, which may have been kept.)
+            if submission % 4 == 3 {
+                let at = random(5) * CHUNK;
+                live[at..at + CHUNK].fill(0);
+            }
+            // Parts as `Reads::pages` gives them: pages, in order, apart.
+            let (mut parts, mut at) = (Vec::new(), 0);
+            while at < size {
+                let from = at + random(40) * PAGE;
+                let to = (from + (1 + random(500)) * PAGE).min(size);
+                if from < to {
+                    parts.push((from, to));
+                }
+                at = to.max(from) + PAGE;
+            }
+            if submission % 10 == 0 {
+                parts = vec![(0, size)];
+            }
+            // Pages are the unit, so runs are compared page by page: they
+            // may be cut in other places.
+            let (mut old, mut new) = (Vec::new(), Vec::new());
+            for &(from, to) in &parts {
+                for at in (from..to).step_by(CHUNK) {
+                    let len = CHUNK.min(to - at);
+                    // SAFETY: a part of both arrays.
+                    let runs = unsafe {
+                        changed_runs(live.as_ptr().add(at), whole.as_mut_ptr().add(at), len)
+                    };
+                    for (a, b) in runs {
+                        old.extend(
+                            (at + a..at + b)
+                                .step_by(PAGE)
+                                .map(|p| (p, live[p..(p + PAGE).min(at + b)].to_vec())),
+                        );
+                    }
+                }
+                for (at, len) in by_block(from, to) {
+                    // SAFETY: this thread alone; in one block and the array.
+                    let (runs, start) = unsafe {
+                        kept.changed(live.as_ptr().add(at), at, len, || Ok(()))
+                            .unwrap()
+                    };
+                    for (a, b) in runs {
+                        // SAFETY: the part that was just compared.
+                        let bytes = unsafe { std::slice::from_raw_parts(start.add(a), b - a) };
+                        new.extend(
+                            bytes
+                                .chunks(PAGE)
+                                .enumerate()
+                                .map(|(i, c)| (at + a + i * PAGE, c.to_vec())),
+                        );
+                    }
+                }
+            }
+            assert!(
+                old == new,
+                "submission {submission}: {} and {} pages",
+                old.len(),
+                new.len()
+            );
+            found += new.len();
+        }
+        assert!(found > 1000, "{found}");
+        assert!(kept.bytes() <= size as u64);
+    }
+
+    #[test]
+    fn threads_share_a_block_by_parts() {
+        let size = 2 * CHUNK;
+        let live: Vec<u8> = (0..size).map(|i| (i / PAGE + 1) as u8 | 1).collect();
+        let kept = Kept::new(size);
+        let next = AtomicUsize::new(0);
+        let pages = std::sync::Mutex::new(Vec::new());
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    loop {
+                        let at = next.fetch_add(1, Ordering::Relaxed) * PAGE;
+                        if at >= size {
+                            break;
+                        }
+                        // SAFETY: each page is one thread's, in one block.
+                        let (runs, _) = unsafe {
+                            kept.changed(live.as_ptr().add(at), at, PAGE, || Ok(()))
+                                .unwrap()
+                        };
+                        assert_eq!(runs, [(0, PAGE)]);
+                        pages.lock().unwrap().push(at);
+                    }
+                });
+            }
+        });
+        assert_eq!(pages.into_inner().unwrap().len(), size / PAGE);
+        assert_eq!(kept.bytes(), size as u64);
+        // All of it was kept: nothing differs any more.
+        for (at, len) in by_block(0, size) {
+            // SAFETY: this thread alone.
+            let (runs, _) = unsafe {
+                kept.changed(live.as_ptr().add(at), at, len, || Ok(()))
+                    .unwrap()
+            };
+            assert!(runs.is_empty());
+        }
     }
 
     #[test]
