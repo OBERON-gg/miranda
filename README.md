@@ -9,6 +9,33 @@ questions and report problems there.
 
 ## Current status
 
+### 2026-11-28, 18:06 CST
+
+**The random GPU slow mode is gone, and textures load fast again with no
+speckles.**
+
+- **Windows in VRAM: up to 12 GB on 24 GB+ cards** (was 4 GB). In about half
+  the runs the GPU took about 11 ms longer a frame, because the windows the
+  game used most were the ones refused room. At the opening cutscene mark, in
+  two runs: **GPU 20.4 and 19.9 ms a frame, 29.5 and 31.0 fps** (4 GB:
+  22.7 ms in a fast run, 33.9 ms in a slow one).
+- **Speckled walls and a green-tinted opening title, fixed.** A texture slot
+  could be shown before the texture's first upload had run on the GPU, so
+  with the texture pool on it showed whatever the reused memory held. Such a
+  slot now shows what it showed before, or a neutral texture, until the
+  upload has run (`VICTORY_SHOW_UPLOADED`, on). With this, **the texture pool
+  is on again**, and with it fast texture loading. Three runs: no speckles,
+  no grey flashes, fast loading.
+- **Black terrain and black paint, fixed**: mesh dispatches the console gives
+  only an X count for now run (upstream #996).
+- **Two upstream speed-ups added, off for now**: `VICTORY_ALIAS_DIRECT=1`
+  (#1730, alias copies texture to texture) and `VICTORY_SEND_FREE_FIRST=1`
+  (#1728, lists sent before the submission waits). They will be measured
+  next.
+
+The frame rate is still set by the thread that submits each frame (about
+28-30 ms), not by the GPU.
+
 ### 2026-11-28, 16:10 CST
 
 **Upstream merged: 262 commits of VIctory-NVIDIA.** Among them: bakes no longer
@@ -40,74 +67,6 @@ tried and taken back: at one spot of the cell block, same draws, it cost about
 (about 3 of 4 release runs before the merge); none in the two runs since.
 A new check (`VICTORY_STALE_CHECK`, on by default) logs textures whose GPU copy
 lags the game's memory.
-
-### 2026-11-28, 15:05 CST
-
-**A quarter less GPU time in the heaviest scene: more of the game's memory now
-lives in VRAM.** The game keeps vertices, indices and shader constants in one
-big memory pool (about 3.7 GB in the cell block). The layer copied only the
-first 1 GB of it into VRAM, so the GPU read the other 2.6 GB from PC memory over
-PCIe on every draw. On cards with 24 GB or more, the layer now copies up to
-4 GB (13% of the card's memory budget; smaller cards keep the old rule).
-`VICTORY_CARD_WINDOWS_MB` still sets it by hand.
-
-**Performance**, same spot in the cell block (about 10,000 draws a frame),
-Series X profile, 2560x1440, DLSS Quality, frame generation off, one minute
-each:
-
-| Cell block | Before (1 GB) | Now (4 GB) |
-|---|---|---|
-| GPU time per frame in the game's lists | 34.1 ms | 25.5 ms |
-| Frame rate | 23.9 fps | 24.2 fps |
-
-The picture is unchanged. The frame rate barely moved because the GPU is no
-longer the limit there: the CPU thread that prepares and submits each frame
-now sets the pace (about 32 ms a frame). Most of its time goes to checking
-about 10,000 memory ranges a frame for changes, and 9 in 10 of those checks
-find nothing. Next: skip checks of ranges already brought up to date in the
-same submission, and try a faster memory allocator and link-time optimisation.
-
-**Colour banding** (posterised shirts, faces and light glows): still open.
-Measured so far, the game's colour grading output, its dither noise and the
-final 8-bit image are all correct where checked; next is a check at the exact
-spot where the bands show.
-
-> **Reporting a problem?** Post it on the
-> [Miranda Discord](https://discord.gg/PAx54BuRSd) and attach **both** logs
-> from the run that went wrong. Without them we can only guess. Paste
-> `%LOCALAPPDATA%` into the address bar of File Explorer to get there.
->
-> 1. **The play log**, in `%LOCALAPPDATA%\victory\logs\`: the newest
->    `victory-nvidia-play-<date>-<time>-<number>.log` (from `victory.exe`) or
->    `victory-nvidia-<date>-<time>.log` (from the script launcher). The window
->    shows its path at the start, on the line `Log: ...`.
-> 2. **The crash log**: `%LOCALAPPDATA%\VIctory\data\7952987A\crashes.log`, and,
->    if there is one from that run, the newest `victory-<date>-<time>-<number>.crash.log`
->    in `%LOCALAPPDATA%\VIctory\data\7952987A\temp\`.
->
-> Also say which GPU, Windows version (10 or 11) and release you used.
->
-> **Labels.** Please label your issue or pull request so it reaches the right
-> list. If GitHub doesn't let you set labels, put the label in your title instead,
-> for example `[crash] Stops after the first cutscene`: a bot turns the
-> tags into labels and takes them out of the title.
->
-> - **What it is:** `bug`, `crash`, `performance`, `enhancement`, `question`,
->   `documentation` or `report` (a test report or results, nothing to fix).
-> - **Where it shows:** `rendering`, `lighting`, `shaders`, `dlss`,
->   `frame-generation`, `memory`, `startup`, `audio`, `input` or `cutscene`.
-> - **Your setup:** `NVIDIA`, `AMD` or `INTEL`, plus `RAYTRACING` if ray tracing
->   was on, `series-s` for the Series S profile and `linux-proton` on Linux.
->
-> **Opening a pull request?** Label it with what it does: `pr-fix`,
-> `pr-feature`, `pr-performance`, `pr-diagnostics`, `pr-refactor`, `pr-docs` or
-> `pr-tests`. Add the area labels above too, and link the issue it fixes
-> (`Fixes #123`). Say how you tested it: your GPU, and what you saw before and
-> after.
->
-> **Before you start on a fix,** search the open pull requests (and #1138) for
-> the issue number and the files you plan to change, and comment `/claim` on the
-> issue so others know you're on it. Opening a draft pull request early works too.
 
 ## This PC
 
