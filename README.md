@@ -55,8 +55,20 @@ claimed here: none was measured.**
   used. The replay's shaders are now the same as the captured ones, byte for
   byte (1,266 of 1,266; at first 16 of 1,256 weren't, because of two faults
   in the replay tool). The first replay was ended after 6.7 s by our memory
-  limit, with no picture: **it hasn't been shown that the frame can be
-  replayed on this PC, and FP16 is not judged.**
+  limit, with no picture. With only the resources that commands, views or
+  the CPU's changes name (34,085 of 93,382), it can be replayed up to just
+  before DLSS.
+- **FP16 rounding modes, compared on that frame (added 02:27 CST; off by
+  default, and it stays off).** What was compared is the 1706x960 picture
+  just before DLSS, in six replays with `VICTORY_FP16_ROUND_MODES=1` and six
+  without. The rules were set before. 0.79-0.81% of the pixels differ by more
+  than 2% between the two (36 pairs), mostly in hair; between replays with
+  the same setting it is at most 0.055% (30 pairs). The player saw no better
+  side in six pairs of pictures, without knowing which was which. **Not
+  shown:** other scenes, motion, what builds up over frames, the picture
+  after DLSS, and speed. Gaps in the replay: predication isn't recorded (in
+  another run it was only ever turned off), and constant buffer views saved
+  empty and addresses inside buffers can't be checked.
 - **A test that sometimes fails on main:**
   `views_off_their_elements_get_a_copy_of_their_bytes` failed in 3 of 40 runs
   (it got a buffer of 6 MiB instead of 64 KiB). Cause unknown, and so is
