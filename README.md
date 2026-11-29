@@ -100,6 +100,21 @@ claimed here: none was measured.**
   code differs from the build before only in the three lines of #1993,
   which makes that an unlikely cause, not an excluded one. Textures seen in
   the window also popped in, says the player. Cause unknown.
+- **A check for that fault (added 03:35 CST; diagnostics only, local branch,
+  off by default).** It compares what each texture's copy was filled from
+  with the title's memory now, in two looks, and reads the memory in two
+  ways. Three launches had normal walls, so it hasn't run on the fault:
+  **the cause is still unknown, and three normal runs don't show that it is
+  gone.** In each, 25,776-26,140 textures were the same and 9-29 small ones
+  were out of date (at most 172 KB), although nothing was reported wrong
+  with the walls. 159-397 could not be read whole, and about 1,400 more
+  could not be checked.
+- **A fault in how title memory is read (the one of upstream's open PR
+  #2062) is in our code too, shown by a test on Windows memory:** where
+  views of physical pages cover only part of a range, ordinary committed
+  memory beside them is read as zeros. In the three launches the two ways
+  of reading agreed for every texture that could be compared. It isn't
+  shown to affect the game, or to cause the green walls; no fix is in.
 - Square tiles on what is seen through window glass, and white blocks on a
   hoodie: none in the first run with `VICTORY_ALIAS_TARGETS=0` and with
   `VICTORY_PARTIAL_WRITTEN=1` (the launchers' defaults now). One run each.
