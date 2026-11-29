@@ -2110,6 +2110,19 @@ fn has_memory_or_export_side_effect(inst: &Inst) -> bool {
             && !(name.starts_with("ds_read") || name.starts_with("ds_swizzle") || name.contains("permute"))
 }
 
+/// Whether a program's changes of the FP16 rounding mode are followed into its f32-to-f16
+/// conversions (upstream 1a81b72, from Marvisak/VIctory#2886; `VICTORY_FP16_ROUND_MODES=1`).
+/// Off: they round as before, to nearest even (`VICTORY_F16_NEAREST`) or the legacy way. On, the
+/// whole prologue was posterised: hard bands in the walls' light, blotchy shadows, flat faces
+/// (runs GR1 and BS3, RTX 5090, 2026-11-28).
+fn fp16_round_modes() -> bool {
+    if cfg!(test) {
+        return true;
+    }
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_FP16_ROUND_MODES").is_some_and(|v| v == "1"))
+}
+
 fn whole_wave_side_effect(inst: &Inst) -> bool {
     has_memory_or_export_side_effect(inst)
         || inst.name() == "s_barrier"
@@ -3154,7 +3167,7 @@ impl<'a> Lower<'a> {
 
     fn run(mut self, counted: bool) -> Result<Lowered, Stop> {
         let p = self.x.p;
-        let round_modes = round16::block_entries(p);
+        let round_modes = if fp16_round_modes() { round16::block_entries(p) } else { None };
         // A host group has 32 KiB of LDS (D3D12): the program's LDS with the meetings' and
         // exchanges' dwords past it must fit (`CS_CollectTriangles_Meshlets` uses all 32 KiB).
         if self.s.lds_dwords > HOST_LDS_DWORDS && std::env::var_os("VICTORY_WAVE_WHY").is_some() {
