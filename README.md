@@ -9,6 +9,24 @@ questions and report problems there.
 
 ## Current status
 
+### 2026-11-28, 18:25 CST
+
+**About 1.5 fps more in the opening cutscene: our threads now stay off the
+cores the game pins its own to.** The game pins its threads as on the
+console: on an i9-13900K, to logical processors 0-13. Miranda's busiest
+threads ran beside them. The threads that translate the game's command
+lists now run on the slow cores the game leaves free, and the thread that
+submits each frame on the fast core it leaves free (`VICTORY_PLACE_APART`,
+`VICTORY_PLACE_LANE`, on; from Biskwit/VIctory-reloaded).
+
+| Opening cutscene, 6,400-7,200 draws a frame | Before (3 runs) | Now (2 runs) |
+|---|---|---|
+| The submitting thread, per frame | 28.7-29.6 ms | 27.3-28.6 ms |
+| Frame rate | 30.9-31.7 fps | 31.2-33.3 fps |
+
+Picture: no speckles, fast texture loading; a short green tint on the
+PROLOGUE title came back once in five runs (1-2 s).
+
 ### 2026-11-28, 18:06 CST
 
 **The random GPU slow mode is gone, and textures load fast again with no
@@ -35,38 +53,6 @@ speckles.**
 
 The frame rate is still set by the thread that submits each frame (about
 28-30 ms), not by the GPU.
-
-### 2026-11-28, 16:10 CST
-
-**Upstream merged: 262 commits of VIctory-NVIDIA.** Among them: bakes no longer
-sample textures before their uploads when lists are translated out of order
-(#620), small textures no longer blank their neighbours (#1264), and a DXIL
-optimizer for the translated shaders. Two upstream fixes that are not merged
-upstream yet came with it: known compute kernels that the stricter shader
-analysis refused on NVIDIA (water, vegetation, decals) translate again
-(#1450). Where
-upstream had fixed what Miranda had fixed too (the cell block's 12 ms wait,
-the speckled skin), upstream's version is kept.
-
-**Performance**, opening cutscene, Series X profile, 2560x1440, DLSS Quality,
-frame generation off, at 5,000-8,000 draws a frame:
-
-| | Before the merge | Merged (first run) |
-|---|---|---|
-| GPU time per frame in the game's lists | 26.3 ms | 22.5 ms |
-| Submissions held back (the old 12 ms wait) | 0.10 a frame | none in the whole run |
-| Frame rate | 27.1 fps | 27.1 fps |
-
-The picture is right in both test runs: skin, faces, wall paint. The frame
-rate is unchanged because the CPU thread that submits each frame (about 32 ms)
-sets the pace, not the GPU. Upstream's #1571 (trees missing at a distance) was
-tried and taken back: at one spot of the cell block, same draws, it cost about
-12 ms of GPU a frame (35.6 against 23.4 ms; 24.7 against 28.7 fps).
-
-**Colour faults:** decals sometimes drawn black where white paint belongs
-(about 3 of 4 release runs before the merge); none in the two runs since.
-A new check (`VICTORY_STALE_CHECK`, on by default) logs textures whose GPU copy
-lags the game's memory.
 
 ## This PC
 
