@@ -352,8 +352,13 @@ pub fn title_shaders(folder: &Path) -> Result<std::collections::BTreeSet<(String
     Ok(all)
 }
 
+/// What the hash of a pixel shader ends in where it is the version for
+/// draws under the console's sample mask: another translation of the same
+/// container (`victory_shader::emit::with_pixel_mask`).
+pub const MASKED: &str = "-mask";
+
 /// The hash by which the runtime names the title's shader that code blob
-/// `blob` of pipeline `p` is the translation of.
+/// `blob` of pipeline `p` is the translation of ([`MASKED`] included).
 fn title_hash(p: &wire::Pipeline, blob: u32) -> Option<&str> {
     let kind = p.parts.iter().find_map(|part| match part {
         wire::Part::Code { kind, blob: b } if *b == blob => Some(*kind),
@@ -366,8 +371,9 @@ fn title_hash(p: &wire::Pipeline, blob: u32) -> Option<&str> {
         D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_CS => "compute ",
         _ => return None,
     };
-    let at = p.name.find(stage)? + stage.len();
-    p.name.get(at..at + 16)
+    let name = p.name.get(p.name.find(stage)? + stage.len()..)?;
+    let masked = name.get(16..).is_some_and(|rest| rest.starts_with(MASKED));
+    name.get(..16 + if masked { MASKED.len() } else { 0 })
 }
 
 /// Writes the DXIL of the pipelines whose name has `text` in it to `shaders`
@@ -3660,6 +3666,31 @@ mod tests {
             find(&dir.path().join("capture-2")).unwrap(),
             dir.path().join("capture-2")
         );
+    }
+
+    /// The version under the sample mask is another shader than the plain
+    /// one of its container.
+    #[test]
+    fn a_masked_shader_is_not_the_plain_one() {
+        let pipeline = |name: &str| wire::Pipeline {
+            id: 1,
+            parts: [
+                (D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_MS, 7),
+                (D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS, 8),
+            ]
+            .map(|(kind, blob)| wire::Part::Code { kind: kind.0, blob })
+            .to_vec(),
+            name: name.to_owned(),
+        };
+        let plain = pipeline("[mesh 0123456789abcdef, pixel 05dffa358c51a83e]");
+        assert_eq!(title_hash(&plain, 7), Some("0123456789abcdef"));
+        assert_eq!(title_hash(&plain, 8), Some("05dffa358c51a83e"));
+        let masked = pipeline("[mesh 0123456789abcdef, pixel 05dffa358c51a83e-mask]");
+        assert_eq!(title_hash(&masked, 7), Some("0123456789abcdef"));
+        assert_eq!(title_hash(&masked, 8), Some("05dffa358c51a83e-mask"));
+        // No blob of its, or no whole hash.
+        assert_eq!(title_hash(&masked, 9), None);
+        assert_eq!(title_hash(&pipeline("[pixel 05dffa]"), 8), None);
     }
 
     #[test]
