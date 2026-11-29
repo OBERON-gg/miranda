@@ -31,13 +31,14 @@ setting changed, and the rules were set before the runs:
 
 - All four runs used cached shaders only. The picture looked right to the
   player in both runs with it on (walls, clothes, skin, glass, nothing
-  flickering or out of place), and no run crashed. **It is off by default;**
-  it is on in this PC's own settings for a while of normal play first.
+  flickering or out of place), and no run crashed. **It is off by default,**
+  and off again in this PC's own settings since 23:40 CST (see the wall fault
+  below).
 - **Not shown:** that it raises the frame rate (the differences above are too
   small for two runs each), or how it does in other scenes or on other cards.
   A rare fault is not ruled out. With one copy, the CPU writes it at once, so
-  work the card has not done yet could read newer data. No such fault has
-  been seen so far.
+  work the card has not done yet could read newer data. No fault has been
+  traced to that so far.
 - **It does not solve the low memory while loading.** The least memory
   Windows still had to commit during the load was 73-123 MB with it off and
   52-873 MB with it on. The game and everything else took up to 62-65 GB in
@@ -48,12 +49,22 @@ setting changed, and the rules were set before the runs:
 - Buffers that send a submission's data up are rounded up to a power of two.
   In the one run where this was read while loading, three of them took 3.6 GB
   for 2.7 GB of data. Not fixed yet.
+- **Wall paint missing or wrong in one later run with the setting on (S2,
+  added 23:40 CST), cause not known.** A full-colour screenshot shows
+  darker blocks with patches of paint where our captures of six runs with
+  normal walls show plain cream paint. Two more runs of the same build,
+  with the same setting on, were reported clean. The setting is off until
+  this is looked into, as agreed for picture faults; nothing shows that it
+  causes it. An earlier run with it off had a fault on the same painted
+  walls (the trees and blocks); whether they are one fault isn't known.
 - **Correction, 23:35 CST: the "hard bands" may come from the screenshots, not
   from the game.** The full-size pictures of them checked so far are PNG
   files with at most 256 colours. Every full-colour picture checked is
   smaller than the 3.93 million bytes that 5 MiB holds in base64, so large
   ones were probably reduced when they were pasted (inferred, not
-  confirmed). Reducing a clean one to 256 colours made similar bands, and
+  confirmed as the rule). For one picture it is confirmed: the player's
+  own file of S2's has 122,454 colours and is smooth, and the pasted copy
+  has 222 and hard bands. Reducing a clean one made similar bands, and
   raw dumps of the layer's own targets in two earlier runs were smooth. So
   those pictures can't show that the game draws bands, and tests judged by
   them (the FP16 rounding modes among them) say nothing about it. Some
