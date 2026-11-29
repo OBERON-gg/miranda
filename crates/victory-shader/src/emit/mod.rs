@@ -612,6 +612,38 @@ pub fn emit(
     io: &io::Io,
     res: &resource::Resources,
 ) -> Result<HostShader, ShaderError> {
+    let first = emit_guarded(c, native, p, st, io, res);
+    if matches!(first, Err(ShaderError::Unsupported { .. })) && guard_retry() {
+        if let Ok(shader) = ir::with_loose_guards(|| emit_guarded(c, native, p, st, io, res)) {
+            if std::env::var_os("VICTORY_WAVE_WHY").is_some() {
+                eprintln!("GUARDS loose: the program translates with the empty-EXEC guards before #888");
+            }
+            return Ok(shader);
+        }
+    }
+    first
+}
+
+/// Whether [`emit`] tries a refused program once more with the empty-EXEC guards kept as before
+/// upstream #888 ([`ir::with_loose_guards`]; `VICTORY_GUARD_RETRY=0`: not). Without it, four
+/// wave64 compute programs of the prologue that translated before #888 were dropped
+/// (1f1fbd86759b3da2, a1bf269d5b19f025, b8f3f7979d6bbc50, eae3498e6553afa8), and the picture
+/// was banded on walls and faces (run LR1, 2026-11-28). Programs that translate with the
+/// stricter guards keep them (#888's water fix stays).
+fn guard_retry() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_GUARD_RETRY").is_none_or(|v| v != "0"))
+}
+
+/// [`emit`]'s one try with the guards as they are.
+fn emit_guarded(
+    c: &Container,
+    native: &NativeProgram,
+    p: &ir::Program,
+    st: &structure::Structured,
+    io: &io::Io,
+    res: &resource::Resources,
+) -> Result<HostShader, ShaderError> {
     let first = emit_with_loop_retry(c, native, p, st, io, res);
     if matches!(&first, Err(ShaderError::Unsupported { what, .. }) if *what == NO_WAVE32_LOWERING)
         && native.stage == HwStage::Cs
