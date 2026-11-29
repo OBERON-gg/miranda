@@ -17,6 +17,8 @@
 
 #[cfg(windows)]
 mod ahead;
+#[cfg(windows)]
+mod alias_rt;
 mod ambient;
 // In release builds too: F9 captures with VICTORY_CAPTURE (queue.rs).
 #[cfg(windows)]
@@ -34,6 +36,8 @@ pub mod descriptor;
 pub mod device;
 #[cfg(windows)]
 mod draw;
+#[cfg(windows)]
+pub mod dxr;
 pub mod dxgi;
 #[cfg(windows)]
 mod external;
@@ -55,6 +59,9 @@ pub static SETTINGS_MENU_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic
 pub static MNK_BINDINGS_CHANGED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 #[cfg(windows)]
 mod indirect;
+#[cfg(windows)]
+mod hlsl;
+mod mesh_rest;
 #[cfg(windows)]
 mod inplace;
 #[cfg(windows)]
