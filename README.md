@@ -284,23 +284,34 @@ on this PC are under [Current status](#current-status), at the top.
 - FSR 3 needs AMD's FidelityFX DLLs (`amd_fidelityfx_loader_dx12.dll` and
   `amd_fidelityfx_framegeneration_dx12.dll`, about 30 MB). They are AMD's and
   not part of this program. On a card without DLSS frame generation (or with
-  FSR 3 chosen in F1) the first start of `victory.exe` asks once whether to
+  FSR 3 chosen in F1) the first start of `miranda.exe` asks once whether to
   download them from AMD's own GitHub (the FidelityFX SDK);
-  `victory.exe get-fsr` does it later, and `Get-AMD-FSR.cmd` does it for the
+  `miranda.exe get-fsr` does it later, and `Get-AMD-FSR.cmd` does it for the
   script launcher. Each file is checked against the copy Miranda is tested
   with, and only loaded with AMD's valid signature. A `fidelityfx` folder next
-  to `victory.exe`, or `VICTORY_FIDELITYFX_DIR`, works too.
+  to `miranda.exe`, or `VICTORY_FIDELITYFX_DIR`, works too.
 
 ## Quick start: how to run it
 
 **The easy way: one file, nothing to build**
 
-1. Download `victory.exe` from the
+1. Download `miranda.exe` from the
    [latest release](https://github.com/OBERON-gg/miranda/releases/latest).
 2. Put it into the folder of **your own dump** of the title's Xbox Series
    build v1.0.2.1, next to `game_scarlett_master.exe`.
 3. Double-click it. Windows may say the publisher is unknown (the file is not
-   signed): "More info", then "Run anyway".
+   signed). Before you choose "More info", then "Run anyway", check that the
+   file's SHA-256 is the one on the release page:
+   `(Get-FileHash .\miranda.exe -Algorithm SHA256).Hash.ToLower()`. If it is
+   different, don't run the file. A match shows that it is the published file,
+   not that it is safe. Don't run it as administrator, and don't turn off your
+   antivirus for it.
+
+The download is named `miranda.exe`. A build from source is still named
+`victory.exe` (in `target\release` or `target\dist`), and some messages in the
+program and other docs still say `victory.exe`. With the download, use
+`miranda.exe` there, also in commands. Its folder is still
+`%LOCALAPPDATA%\victory`.
 
 - The first start asks once whether to download NVIDIA's DLSS and frame
   generation files (about 70 MB) from NVIDIA's own GitHub. They are NVIDIA's
@@ -312,7 +323,7 @@ on this PC are under [Current status](#current-status), at the top.
   6.6 the game shows a black screen and closes within seconds. So the first start
   there offers to fetch Microsoft's newer Direct3D 12 runtime (the D3D12 Agility
   SDK, `D3D12Core.dll`, about 22 MB from nuget.org). It goes into a `D3D12`
-  folder beside `victory.exe`. `victory.exe get-d3d12` does the same by hand.
+  folder beside `miranda.exe`. `miranda.exe get-d3d12` does the same by hand.
   The file is checked against Microsoft's signature and the tested SHA-256.
   Windows 11 keeps using its own runtime. A `D3D12` folder that is already
   there, for example from a repack or another guide (1.618, 1.620), is used
@@ -320,7 +331,7 @@ on this PC are under [Current status](#current-status), at the top.
   had to be 1.614, or Windows refused Direct3D 12 with `0x887E0003` (the
   fix in .4 and .5 did not take effect).
 - C: drive full? Set `VICTORY_HOME` to another folder, once, in a command
-  prompt: `setx VICTORY_HOME D:\victory`. Then start victory.exe from a new
+  prompt: `setx VICTORY_HOME D:\victory`. Then start miranda.exe from a new
   window. Settings, saves, caches, logs and the downloads all go there
   instead of `%LOCALAPPDATA%\victory`. To keep what you have, move that
   folder's contents there first.
@@ -328,7 +339,7 @@ on this PC are under [Current status](#current-status), at the top.
   GeForce RTX card with a recent driver. This repository and its releases
   contain no game files.
 - **The first start of each new version restarts by itself once.** A new
-  `victory.exe` runs at about 14 fps on its first start, and normally from then
+  `miranda.exe` runs at about 14 fps on its first start, and normally from then
   on. So the first start plays about 20 seconds, says so at the top of the
   picture, and starts the game again. It doesn't happen again for that version
   (a mark is kept in `%LOCALAPPDATA%\victory\warmed`).
@@ -343,13 +354,13 @@ on this PC are under [Current status](#current-status), at the top.
   checked against the SHA-256 its author published) into
   `%LOCALAPPDATA%\victory\mfg-unlocker`, and every start loads it. Nothing is
   renamed or copied. On an RTX 20 or 30 the first start also asks once (No unless
-  you type y). `victory.exe get-mfg` downloads it by hand. The mod writes its own
-  `RTXMFG-...` logs and settings beside `victory.exe`, and Backspace opens its
+  you type y). `miranda.exe get-mfg` downloads it by hand. The mod writes its own
+  `RTXMFG-...` logs and settings beside `miranda.exe`, and Backspace opens its
   menu. The start's notice says "UNLOCKED BY A MOD" and the log says it was
   loaded. If the game crashes or frame generation fails, turn it off in F1 (or
   add `VICTORY_MFG_UNLOCKER=` to `%LOCALAPPDATA%\victory\victory-settings.txt`).
   FSR 3 frame generation (2x) is the fully supported way on those cards. A
-  `winmm.dll` copy of the mod beside `victory.exe` still works too.
+  `winmm.dll` copy of the mod beside `miranda.exe` still works too.
 
 **In the game**
 
@@ -393,7 +404,7 @@ tuned for **NVIDIA RTX** cards.
 Miranda changes the script launcher, `scripts\play-foxhound.ps1` (also
 started as `scripts\play-nvidia.ps1`):
 
-- **The same three switches as `victory.exe`.** A frame's texture passes go
+- **The same three switches as `miranda.exe`.** A frame's texture passes go
   through within 8 ms together (`VICTORY_TEXSPK_PASS_MS=8`), helper threads
   wake at the start of each submission (`VICTORY_PASSES_HOT=1`), and the
   layer's threads that a frame waits for run above normal priority
@@ -407,7 +418,7 @@ started as `scripts\play-nvidia.ps1`):
   `VICTORY_THIN_THREADS=12`, `VICTORY_UNDER_THREADS=8` and
   `VICTORY_LAND_THREADS=6`, and from 24 `VICTORY_LAND_THREADS=8`.
 
-`victory.exe` does not set the last 2. The PC Miranda is built and played on
+`miranda.exe` does not set the last 2. The PC Miranda is built and played on
 is under [This PC](#this-pc).
 
 Miranda also changes the layer itself: the fix for speckled skin on hands and
