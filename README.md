@@ -9,6 +9,46 @@ questions and report problems there.
 
 ## Current status
 
+### 2026-11-28, 22:21 CST
+
+**Where the frame time goes, measured on main (b389b9e)**, on one PC, in the
+opening's busy scene:
+
+| | Time a frame |
+|---|---|
+| GPU work timed by `VICTORY_GPU_SPLIT=1` (one run, 6,900-8,000 draws) | 18.6-19.5 ms, about 0.8 ms of it separate lists of ours |
+| Work of the thread that submits, same run | 29.3-30.8 ms |
+| Frame rate, same run | 30.2-30.9 fps |
+
+- That thread takes longer than the timed GPU work, so the CPU limits the
+  frame rate there. Our work inside the title's lists can't be told apart
+  from the title's own.
+- **Two PIX timing captures of that thread.** The second barely slowed the
+  game (its work: 29.9 ms before, 30.3 ms during, 29.7 ms after). Its shares,
+  which overlap: NVIDIA's user-mode driver 17%, card steps 16%, refreshes
+  16%, write watch 15%, Windows heap calls from our code 13% (13% in the
+  first capture too), memory copies 11%. No one part is most of it.
+- **Memory on the card counts as committed memory too.** In a small test
+  program (three runs; 2, 3 and 4 GB of buffers in the card's memory), the
+  committed memory grew by the same amount each time. The title's textures
+  and the game itself were not tested.
+- **The game commits 35-41 GB in these scenes** on a PC with 32 GB. While the
+  world loads, it has come within 5-105 MB of the limit (two warm-up runs,
+  read once a second), while Windows was still making the page file bigger.
+  Not shown: that this makes an allocation fail, or causes a crash or a fault.
+- **mimalloc for our Rust code is ready to test, not tested**, and only on a
+  local branch. No gain or cost is known yet. `MIMALLOC_PURGE_DELAY` also
+  changes the copies of mimalloc inside NVIDIA's driver (seen in the game's
+  log), so the test sets the delay in our code instead.
+
+**Open faults, causes not proven:**
+
+- Hard bands on walls, skin and clothes, in some runs and not in others.
+- Trees and blocks on the cell's painted walls: one run of a test branch.
+- Square tiles on what is seen through window glass, and white blocks on a
+  hoodie: none in the first run with `VICTORY_ALIAS_TARGETS=0` and with
+  `VICTORY_PARTIAL_WRITTEN=1` (the launchers' defaults now). One run each.
+
 ### 2026-11-28, 21:41 CST
 
 **One way to a lasting dark picture, shown in tests.** The layer drops a
@@ -36,42 +76,8 @@ work was dropped in it because its pipeline was late.)
   The trees on the cell walls, seen once, did not come in any of these runs.
 - The bands have only been seen on screen and in screenshots so far, so it
   is not known whether they are in the picture the layer presents.
-- The log and the switch behind these tests are on local branches, not on
-  main.
-
-### 2026-11-28, 19:20 CST
-
-**Upstream merged again: 121 commits of VIctory-NVIDIA**, among them about
-ten shader translation fixes and a cap on pipeline waits. (Corrected at
-20:30 CST: the FP16 part below was written as proven, and it is not.)
-
-- **Stricter loop guards (#888)**: the logs show 15 compute programs refused
-  and their work dropped after the merge, and all 15 translating again with
-  the guards from before #888. White haze showed in the two runs with them
-  dropped (a pink door in one of those), and has not been reported since.
-  A refused program is now translated once more with those guards
-  (`VICTORY_GUARD_RETRY=0`: not); #888's water fix stays. (Turning on the
-  LDS last resort also brought most of them back, but as approximations; it
-  is off, as upstream has it.)
-- **FP16 rounding modes (1a81b72)**: off for now, **not shown to be a cause**
-  (`VICTORY_FP16_ROUND_MODES=1` turns it on). It was blamed for the hard
-  bands on walls and faces after one banded run with it and two clean runs
-  without. The bands then came back in a run with it off.
-
-**Open faults, causes not proven:**
-
-- Hard bands on walls, skin and clothes, in some runs and not in others.
-- Painted walls in the cell that show other textures (trees, blocks), in one
-  run of a test branch with three more upstream changes (not on main).
-- Square tiles on what is seen through window glass: none reported in the
-  first run with render target aliasing off (`VICTORY_ALIAS_TARGETS=0`, now
-  the launchers' default), and white blocks on a hoodie: gone in the one run
-  with `VICTORY_PARTIAL_WRITTEN=1` (now their default too). One run each.
-
-The same three culling programs as before the merge (two for trees, one for
-meshlets) are still refused.
-Upstream's trees change (#1571), which cost about 12 ms of GPU a frame here,
-is left out again.
+- The log is on main since 21:43 CST (`VICTORY_LOST_WORK=1`); the switch that
+  drops draws on purpose is only on local branches.
 
 ## This PC
 
