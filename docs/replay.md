@@ -144,6 +144,10 @@ The `--diverge` family runs the recorded copies without the merge.
   ray tracing, render passes, enhanced barriers, predication, stream output,
   `ClearUnorderedAccessView`, shading rate, newer creation methods
   (`CreateCommittedResource1` and on).
+- `SetPredication` is told in the log too (`frame recorder: SetPredication`):
+  each kind of call once, with the modules it came through and whether it
+  turns predication off (then a capture without it lacks no work), and the
+  counts every 600 presents.
 - Not kept: contents of multisampled textures, of textures in memory the CPU
   sees, and of texture levels over 256 MB; resources of other queues' work.
 - Texture states come from the barriers seen. A resource that overlaps the

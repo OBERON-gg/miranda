@@ -505,6 +505,9 @@ struct Outcome {
     shared: Vec<u8>,
 }
 
+/// Where in the constants' buffer zeros are, which nothing writes.
+const ZEROS: u64 = 4096;
+
 struct Scene {
     device: ID3D12Device,
     queue: ID3D12CommandQueue,
@@ -1457,6 +1460,16 @@ impl Scene {
                 l.Dispatch(2, 2, 1);
                 l.ResourceBarrier(&[uav_barrier()]);
             }
+            if n == 4 {
+                // Behind the captured frame, as it is not recorded: zeros
+                // there (nothing else is), so the card leaves this out.
+                let zeros = &self.constants.0;
+                l.SetPredication(zeros, ZEROS, D3D12_PREDICATION_OP_EQUAL_ZERO);
+                l.Dispatch(2, 2, 1);
+                l.ResourceBarrier(&[uav_barrier()]);
+            }
+            // Off: leaving this out of a capture changes nothing.
+            l.SetPredication(None::<&ID3D12Resource>, 0, D3D12_PREDICATION_OP_EQUAL_ZERO);
             // The card writes memory the CPU sees.
             l.ResourceBarrier(&[moved(&self.sum, UAV, FROM)]);
             l.CopyBufferRegion(&self.shared.0, 30_000, &self.sum, 0, 1024);
@@ -1638,11 +1651,13 @@ fn check(player: &mut Player, options: &Options, expected: &Outcome, what: &str)
             }
         }
     }
-    // Nothing was left out but what another queue ran.
+    // Nothing was left out but what another queue ran, and the call that
+    // turns predication off.
     let known = [
         "submissions,",
         "waits of the drawing queue",
         "lists sent to a queue other than",
+        "SetPredication is not recorded, and was called",
     ];
     assert!(
         !report
@@ -1653,6 +1668,8 @@ fn check(player: &mut Player, options: &Options, expected: &Outcome, what: &str)
         report.notes
     );
     assert!(report.notes.iter().any(|n| n.contains(known[2])));
+    // It has an entry of its own, and is still counted.
+    assert!(report.notes.iter().any(|n| n.contains(known[3])));
     report
 }
 

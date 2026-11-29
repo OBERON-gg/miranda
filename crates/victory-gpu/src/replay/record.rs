@@ -25,7 +25,7 @@ use windows::core::{BOOL, GUID, HRESULT, IUnknown, Interface, PCWSTR};
 use super::hook::{self, method, noted_entry, orig};
 use super::states::{self, Change, States};
 use super::wire::{self, ALL, Barrier, Cmd, Loc, NONE, Part, Place, Slot, Va, Wire, slot};
-use super::{gpu, pso, snap};
+use super::{gpu, predicate, pso, snap};
 
 type Ptr = *mut c_void;
 type Out = *mut *mut c_void;
@@ -906,6 +906,7 @@ pub fn name(object: &impl Interface, text: &str) {
 pub fn present(texture: &ID3D12Resource, state: D3D12_RESOURCE_STATES) {
     if let Some(r) = recorder() {
         snap::present(r, texture, state.0 as u32);
+        predicate::present();
     }
 }
 
@@ -1183,6 +1184,11 @@ fn list_table(t: &mut [usize; hook::SLOTS]) {
         ID3D12GraphicsCommandList6_Vtbl.DispatchMesh = dispatch_mesh
     );
     let _ = list_rest(t);
+    // Behind it, as it has that method too: not recorded, but told.
+    set!(
+        t,
+        ID3D12GraphicsCommandList_Vtbl.SetPredication = predication
+    );
 }
 
 fn list_rest(t: &mut [usize; hook::SLOTS]) -> &'static [(usize, &'static str)] {
@@ -2258,6 +2264,25 @@ unsafe extern "system" fn stencil_ref(this: Ptr, value: u32) {
     }
 }
 
+/// Not recorded: counted as the others that are not, and told
+/// (`super::predicate`).
+unsafe extern "system" fn predication(
+    this: Ptr,
+    buffer: Ptr,
+    offset: u64,
+    operation: D3D12_PREDICATION_OP,
+) {
+    // SAFETY: as above.
+    unsafe {
+        own!(this, ID3D12GraphicsCommandList_Vtbl.SetPredication)(this, buffer, offset, operation);
+    }
+    hook::add(
+        hook::LIST,
+        method!(ID3D12GraphicsCommandList_Vtbl.SetPredication),
+    );
+    predicate::called(buffer.is_null(), offset, operation.0);
+}
+
 unsafe extern "system" fn depth_bounds(this: Ptr, min: f32, max: f32) {
     // SAFETY: as above.
     unsafe {
@@ -2797,6 +2822,18 @@ const _: () = assert!(ALL == D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Its own entry, not the one of the methods that are only counted,
+    /// which has it too.
+    #[test]
+    fn predication_has_its_own_entry() {
+        let mut t = [0; hook::SLOTS];
+        list_table(&mut t);
+        let slot = method!(ID3D12GraphicsCommandList_Vtbl.SetPredication);
+        assert_eq!(t[slot], predication as *const () as usize);
+        let what = "command list method SetPredication is not recorded, and was called";
+        assert!(not_recorded_calls().iter().any(|c| c.0 == what));
+    }
 
     #[test]
     fn when_to_record() {

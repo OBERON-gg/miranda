@@ -10,6 +10,7 @@ mod edit;
 mod gpu;
 mod hook;
 pub mod play;
+mod predicate;
 mod pso;
 pub mod record;
 mod snap;
