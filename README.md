@@ -120,6 +120,18 @@ claimed here: none was measured.**
   deliberate bugs were caught, the old gap among them. A wrong book, or a
   wrong descriptor with right books, is still not seen, and a slot that
   stays wrong wouldn't by itself be the cause of the green walls.
+- **Black walls in one run (04:31 CST, diagnostics build), cause unknown.**
+  The painted parts of the cell's walls look black in the base colour
+  target, before lighting. One wall is black by the measure (100%); the
+  other is unclear (47-48% against a limit of 50%); door and floor have 0%.
+  Nothing shows that this and the green walls are one fault. **A frame of
+  it is recorded**, the first one of such a fault; the recorder notes that
+  a resource went as it began, so some contents may be missing.
+  The texture check ran in that session: 23 small copies were out of date
+  (9-29 in the normal runs), and the two ways of reading agreed. **Its new
+  part gives no lead yet:** it had no normal run to compare with, and it
+  counted the game's own empty views as placeholders (all 100 it named),
+  which is to be fixed.
 - **A fault in how title memory is read (the one of upstream's open PR
   #2062) is in our code too, shown by a test on Windows memory:** where
   views of physical pages cover only part of a range, ordinary committed
