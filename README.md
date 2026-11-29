@@ -115,6 +115,18 @@ claimed here: none was measured.**
   memory beside them is read as zeros. In the three launches the two ways
   of reading agreed for every texture that could be compared. It isn't
   shown to affect the game, or to cause the green walls; no fix is in.
+  **Added 03:48 CST:** in the 141 saved logs, no logged request of the
+  game's to XMem asks for that mix of memory, and on Windows a plain
+  `VirtualAlloc` can't make it inside such a reservation (6 ways failed, 2
+  control calls worked). That makes the fault less likely to matter here;
+  it doesn't exclude it.
+- **The check can be built for play (added 03:48 CST; local branch, not
+  installed, not run in the game).** It is in the build of the played code
+  without the recorder or the other diagnostics, and off unless a variable
+  is set. Its tests pass, and the shader cache key is the same. Set and
+  waiting, it looks for three files every 30 frames: 28 us each time (the
+  median of each of 3 runs, outside the game). Its effect on the game's
+  speed is not measured.
 - Square tiles on what is seen through window glass, and white blocks on a
   hoodie: none in the first run with `VICTORY_ALIAS_TARGETS=0` and with
   `VICTORY_PARTIAL_WRITTEN=1` (the launchers' defaults now). One run each.
