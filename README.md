@@ -9,6 +9,34 @@ questions and report problems there.
 
 ## Current status
 
+### 2026-11-28, 21:41 CST
+
+**One way to a lasting dark picture, shown in tests.** The layer drops a
+draw whose pipeline is not ready in time. Most draws come again in the next
+frame; one the game makes only once does not. Six such draws, into small
+textures, were each dropped once on purpose in runs that were otherwise
+normal. What they make is not confirmed; lighting tables would fit.
+
+| The same build, matched starting caches | Runs that count | Picture |
+|---|---|---|
+| The six draws dropped once | 2 | dark in both, and it did not clear up |
+| Not dropped | 2 | normal in both |
+
+(One more run with them dropped was dark too, but does not count: other
+work was dropped in it because its pipeline was late.)
+
+- **Not shown:** that this happens in normal play. In the five runs with
+  normal waiting that could log it, no draw was dropped because its
+  pipeline was late, and the dark picture has not been reported outside
+  these tests. Which of the six matter is not known.
+- **Not explained by it:** the hard bands. One run with the six dropped had
+  them in the "nine months ago" scene, but the other counted one did not.
+  The trees on the cell walls, seen once, did not come in any of these runs.
+- The bands have only been seen on screen and in screenshots so far, so it
+  is not known whether they are in the picture the layer presents.
+- The log and the switch behind these tests are on local branches, not on
+  main.
+
 ### 2026-11-28, 19:20 CST
 
 **Upstream merged again: 121 commits of VIctory-NVIDIA**, among them about
@@ -42,26 +70,6 @@ The same three culling programs as before the merge (two for trees, one for
 meshlets) are still refused.
 Upstream's trees change (#1571), which cost about 12 ms of GPU a frame here,
 is left out again.
-
-### 2026-11-28, 18:25 CST
-
-**Our threads now stay off the cores the game pins its own to: perhaps about
-1 fps more in the opening cutscene.** (Corrected at 20:30 CST: the gain is
-not proven. The table compares separate runs, not alternated, whose ranges
-overlap, and runs differ from each other by about as much.) The game pins its threads as on the
-console: on an i9-13900K, to logical processors 0-13. Miranda's busiest
-threads ran beside them. The threads that translate the game's command
-lists now run on the slow cores the game leaves free, and the thread that
-submits each frame on the fast core it leaves free (`VICTORY_PLACE_APART`,
-`VICTORY_PLACE_LANE`, on; from Biskwit/VIctory-reloaded).
-
-| Opening cutscene, 6,400-7,200 draws a frame | Before (3 runs) | Now (2 runs) |
-|---|---|---|
-| The submitting thread, per frame | 28.7-29.6 ms | 27.3-28.6 ms |
-| Frame rate | 30.9-31.7 fps | 31.2-33.3 fps |
-
-Picture: no speckles, fast texture loading; a short green tint on the
-PROLOGUE title came back once in five runs (1-2 s).
 
 ## This PC
 
