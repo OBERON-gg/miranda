@@ -94,6 +94,10 @@ const SETTINGS: &[(&str, &str)] = &[
     // tiles came and went on what is seen through window glass; none in the
     // one run without (2026-11-28, RTX 5090). It saved about 530 MB.
     ("VICTORY_ALIAS_TARGETS", "0"),
+    // A partly mapped texture is read again the frame after a write to it
+    // (upstream #1793), not up to 30 frames later: white blocks on a hoodie
+    // in the diner close-up (2026-11-28) were gone in the one run with it.
+    ("VICTORY_PARTIAL_WRITTEN", "1"),
     ("VICTORY_RIPE_BLOCKS", "0"),
     ("VICTORY_TEXTURE_NO_WAIT", "1"),
     ("VICTORY_TEXTURE_CATCHUP", "1"),
