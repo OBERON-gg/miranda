@@ -2112,6 +2112,13 @@ impl State {
             .pixel_mask()
             .and_then(|_| crate::pipeline::host_pipeline_masked(self.pipeline as This));
         let Some(p) = masked.or_else(|| crate::pipeline::host_pipeline(self.pipeline as This)) else {
+            self.note_late(if mesh {
+                "mesh dispatch"
+            } else if indexed {
+                "indexed draw"
+            } else {
+                "draw"
+            });
             return false;
         };
         if p.compute || p.mesh != mesh {
@@ -2949,6 +2956,56 @@ impl State {
         }
     }
 
+    /// What `crate::lost` knows a draw or dispatch of `kind` by, for the
+    /// pipeline whose count of works looked out for is `waited`.
+    fn lost_work(&self, kind: &'static str, waited: &std::sync::Arc<std::sync::atomic::AtomicU32>) -> crate::lost::Work {
+        if kind.ends_with("dispatch") && !kind.starts_with("mesh") {
+            return crate::lost::Work::new(waited, kind, Vec::new(), 0, [0; 4]);
+        }
+        let targets = self
+            .targets
+            .iter()
+            .map(|&t| {
+                let (w, h, format) = crate::resource::texture_kind(t as This).unwrap_or_default();
+                (t, w, h, format)
+            })
+            .collect();
+        let viewport = self.viewports.first().map_or([0; 4], |v| [v.TopLeftX, v.TopLeftY, v.Width, v.Height].map(|x| x as i32));
+        crate::lost::Work::new(waited, kind, targets, self.depth, viewport)
+    }
+
+    /// A draw or dispatch of `kind` was dropped, as [`crate::pipeline::host_pipeline`]
+    /// gave none: logged if it was not made yet (`crate::lost`).
+    fn note_late(&self, kind: &'static str) {
+        if !crate::lost::on() {
+            return;
+        }
+        let Some(p) = crate::pipeline::late(self.pipeline as This) else {
+            return;
+        };
+        let compute = kind.ends_with("dispatch") && !kind.starts_with("mesh");
+        let single = if compute {
+            Some("a dispatch")
+        } else if p.any_shader(bake_shader) || self.bake_shaped() {
+            Some("a character bake")
+        } else {
+            None
+        };
+        crate::lost::dropped(self.lost_work(kind, &p.waited), &p.waited, || p.shaders_text(), single);
+    }
+
+    /// A draw or dispatch of `kind` was recorded (`crate::lost`).
+    fn note_ran(&self, kind: &'static str) {
+        if !crate::lost::on() {
+            return;
+        }
+        if let Some(p) = crate::pipeline::pending(self.pipeline as This)
+            && p.waited.load(Ordering::Relaxed) != 0
+        {
+            crate::lost::ran(&self.lost_work(kind, &p.waited));
+        }
+    }
+
     /// Whether a graphics draw is a one-shot texture compositor / decoration
     /// bake whose bindless texture inputs must be flushed and up to date
     /// before recording the draw. Matches known bake pixel/geometry shaders
@@ -2956,9 +3013,12 @@ impl State {
     /// (`>= 512x512`) so unseen NPC/head/clothing shader permutations never
     /// bake `neutral()` or `null` stand-ins into permanent ped textures.
     fn is_bake_draw(&self, p: &HostPipeline) -> bool {
-        if p.stages.iter().any(|s| bake_shader(&s.shader)) {
-            return true;
-        }
+        p.stages.iter().any(|s| bake_shader(&s.shader)) || self.bake_shaped()
+    }
+
+    /// Whether the targets are those of a bake by their number and shape
+    /// ([`State::is_bake_draw`]).
+    fn bake_shaped(&self) -> bool {
         self.depth == 0
             && self.targets.len() >= 4
             && self
@@ -4166,6 +4226,7 @@ impl State {
                 pipeline = format_args!("{:#x}", self.pipeline),
                 "a dispatch without a host pipeline dropped"
             );
+            self.note_late("dispatch");
             DROPPED.fetch_add(1, Ordering::Relaxed);
             #[cfg(feature = "diagnostics")]
             {
@@ -4218,6 +4279,7 @@ impl State {
         note_defrag(p, Some(u64::from(x) * u64::from(y) * u64::from(z)));
         // SAFETY: an open list with everything set.
         unsafe { list.list.Dispatch(x, y, z) };
+        self.note_ran("dispatch");
         self.buffers_written();
         DISPATCHED.fetch_add(1, Ordering::Relaxed);
         if let Some(role) = p.stages.first().and_then(|s| s.shader.ambient)
@@ -4897,6 +4959,7 @@ impl State {
                     self.time_mark(list);
                     // SAFETY: an open list with everything set.
                     unsafe { l6.DispatchMesh(x.min(65_535), 1, 1) };
+                    self.note_ran("mesh dispatch");
                     self.drew(crate::pipeline::host_pipeline(self.pipeline as This));
                     self.mesh_scissor(list, false);
                     DRAWN.fetch_add(1, Ordering::Relaxed);
@@ -5388,6 +5451,7 @@ impl State {
             if frontend.is_some() {
                 viewports(list, &self.viewports);
             }
+            self.note_ran("draw");
             self.drew(crate::pipeline::host_pipeline(self.pipeline as This));
             DRAWN.fetch_add(1, Ordering::Relaxed);
         }
@@ -5559,6 +5623,9 @@ impl State {
         // Indexed rectangles are drawn by the rectangle geometry stage
         // alone (nothing expands them on the CPU).
         let lost = self.topology == RECTANGLES && !self.completes_rects();
+        if lost && crate::lost::on() && crate::pipeline::pending(self.pipeline as This).is_some_and(|p| p.unmade()) {
+            self.note_late("indexed draw");
+        }
         if lost {
             once!("indexed rectangles not drawn");
         }
@@ -5572,6 +5639,7 @@ impl State {
                 list.list
                     .DrawIndexedInstanced(indices, instances, first, base, first_instance)
             };
+            self.note_ran("indexed draw");
             self.drew(crate::pipeline::host_pipeline(self.pipeline as This));
             DRAWN.fetch_add(1, Ordering::Relaxed);
         }
@@ -5686,7 +5754,14 @@ impl State {
         let why = |what: &str| crate::pipeline::note_why(format!("indirect kind {kind}: {what}"));
         #[cfg(not(feature = "diagnostics"))]
         let why = |_: &str| {};
+        let work = match kind {
+            DRAW => "indirect draw",
+            INDEXED => "indirect indexed draw",
+            DISPATCH => "indirect dispatch",
+            _ => "mesh indirect dispatch",
+        };
         let Some(p) = crate::pipeline::host_pipeline(self.pipeline as This) else {
+            self.note_late(work);
             #[cfg(feature = "diagnostics")]
             crate::pipeline::note_drop(self.pipeline as This);
             return false;
@@ -5988,6 +6063,7 @@ impl State {
         } else {
             DRAWN.fetch_add(1, Ordering::Relaxed);
         }
+        self.note_ran(work);
         true
     }
 }

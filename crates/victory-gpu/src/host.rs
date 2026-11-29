@@ -10601,6 +10601,7 @@ impl Meter {
         frame_times_line(&mut self.intervals);
         crate::texture::stale_check_soon();
         crate::descriptor::host::log_shown_early();
+        crate::lost::report();
         let drawn = crate::draw::drawn();
         let frames = f64::from(self.frames);
         let fps = frames / elapsed.as_secs_f64();

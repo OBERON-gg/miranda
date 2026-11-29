@@ -52,6 +52,33 @@ pub(crate) struct Pending {
     /// The last title frame a draw asked for it and found it not made
     /// ([`newest`]).
     asked_frame: AtomicU64,
+    /// Dropped works of it that are looked out for (`crate::lost`).
+    pub(crate) waited: Arc<std::sync::atomic::AtomicU32>,
+}
+
+impl Pending {
+    /// Its shaders, as logged.
+    pub(crate) fn shaders_text(&self) -> String {
+        let shaders: Vec<String> = self.shaders.iter().map(|s| format!("{} {}", s.stage, s.hash)).collect();
+        shaders.join(" + ")
+    }
+
+    /// Whether it is not made yet. Unlike [`ready`], this asks for nothing
+    /// and waits for nothing.
+    pub(crate) fn unmade(&self) -> bool {
+        self.left_out.is_none() && self.made.get().is_none()
+    }
+
+    pub(crate) fn any_shader(&self, is: impl Fn(&Shader) -> bool) -> bool {
+        self.shaders.iter().any(|s| is(s))
+    }
+}
+
+/// Whether a draw or dispatch that [`ready`] had no pipeline for was dropped
+/// because `p` was not made yet (it may have been made since): not one that
+/// cannot be made, nor one left out on purpose.
+pub(crate) fn late(p: &Pending) -> bool {
+    p.left_out.is_none() && !matches!(p.made.get(), Some(None))
 }
 
 fn named(shaders: &[Arc<Shader>], name: &[u8]) -> bool {
@@ -316,6 +343,7 @@ impl Pending {
             queue_state: AtomicU8::new(NOT_QUEUED),
             was_slow: AtomicBool::new(false),
             asked_frame: AtomicU64::new(0),
+            waited: Default::default(),
             made: OnceLock::new(),
             key: key.finalize().to_hex()[..32].to_owned(),
             used: AtomicBool::new(false),

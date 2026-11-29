@@ -509,6 +509,19 @@ pub(crate) fn host_pipeline<'a>(this: This) -> Option<&'a host::HostPipeline> {
     make::ready(&pipeline(this).host)
 }
 
+/// What the host pipeline of `this` is made from (`crate::lost`).
+#[cfg(windows)]
+pub(crate) fn pending<'a>(this: This) -> Option<&'a make::Pending> {
+    (!this.is_null()).then(|| &*pipeline(this).host)
+}
+
+/// As [`pending`], if a draw or dispatch [`host_pipeline`] had no pipeline
+/// for was dropped because it was not made yet ([`make::late`]).
+#[cfg(windows)]
+pub(crate) fn late<'a>(this: This) -> Option<&'a make::Pending> {
+    pending(this).filter(|p| make::late(p))
+}
+
 /// The host pipeline of a title pipeline for a draw under the console's
 /// sample mask: its pixel shader discards the pixels the mask leaves out
 /// (`victory_shader::emit::with_pixel_mask`). `None` while it is being made
