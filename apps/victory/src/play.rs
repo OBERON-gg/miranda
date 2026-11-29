@@ -89,6 +89,11 @@ const SETTINGS: &[(&str, &str)] = &[
     // opening title, 2026-11-28); with the pool off, textures loaded slowly
     // (upload-ahead needs it).
     ("VICTORY_TEXTURE_POOL", "1"),
+    // Temporary render targets in memory of their own, not on shared pages
+    // (upstream 6ba7fa8): with them shared, blue, purple and white square
+    // tiles came and went on what is seen through window glass; none in the
+    // one run without (2026-11-28, RTX 5090). It saved about 530 MB.
+    ("VICTORY_ALIAS_TARGETS", "0"),
     ("VICTORY_RIPE_BLOCKS", "0"),
     ("VICTORY_TEXTURE_NO_WAIT", "1"),
     ("VICTORY_TEXTURE_CATCHUP", "1"),
