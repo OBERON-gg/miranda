@@ -9,6 +9,48 @@ questions and report problems there.
 
 ## Current status
 
+### 2026-11-28, 23:05 CST
+
+**Lower memory use with one copy of each window, tested in one scene.** For
+title memory outside its buffers, the layer copies whole windows of 4 or
+6 MiB, and can keep each twice: in the PC's memory and on the card. (The
+log doesn't name them; that they made up most of the PC-side buffers below
+follows from what changed when the setting did.)
+`VICTORY_WINDOWS_BAR_MB=12288` keeps one copy on the card, which the CPU
+writes directly. Four runs, two with it off and two with it on; only that
+setting changed, and the rules were set before the runs:
+
+| | Off (2 runs) | On (2 runs) |
+|---|---|---|
+| Most memory the game committed, up to the same point | 37.0 and 40.5 GB | 29.4 and 31.8 GB |
+| RAM it used at that point | 22.0 and 21.8 GB | 17.6 and 18.3 GB |
+| PC-side buffers asked for in the load's jump | 4.8 and 4.8 GB | 0.7 and 0.7 GB |
+| Work of the thread that submits, per frame, at ~7,200-7,400 draws | 29.5 and 29.6 ms | 28.6 and 29.1 ms |
+
+(GB here are the readings in MB divided by 1,000.)
+
+- All four runs used cached shaders only. The picture looked right to the
+  player in both runs with it on (walls, clothes, skin, glass, nothing
+  flickering or out of place), and no run crashed. **It is off by default;**
+  it is on in this PC's own settings for a while of normal play first.
+- **Not shown:** that it raises the frame rate (the differences above are too
+  small for two runs each), or how it does in other scenes or on other cards.
+  A rare fault is not ruled out. With one copy, the CPU writes it at once, so
+  work the card has not done yet could read newer data. No such fault has
+  been seen so far.
+- **It does not solve the low memory while loading.** The least memory
+  Windows still had to commit during the load was 73-123 MB with it off and
+  52-873 MB with it on. The game and everything else took up to 62-65 GB in
+  all with it off and 54-57 GB with it on, against a limit of 49.9 GB when
+  the game starts. The readings fit Windows making the page file bigger only
+  when little is left (not tested). To stay below that first limit here, the
+  peak would have to fall by another 4.5-7.0 GB, and some more to spare.
+- Buffers that send a submission's data up are rounded up to a power of two.
+  In the one run where this was read while loading, three of them took 3.6 GB
+  for 2.7 GB of data. Not fixed yet.
+- Coloured dots on one person's skin in the diner scene: once, with the
+  setting off; they went away by themselves. Cause unknown.
+
 ### 2026-11-28, 22:21 CST
 
 **Where the frame time goes, measured on main (b389b9e)**, on one PC, in the
@@ -48,36 +90,6 @@ opening's busy scene:
 - Square tiles on what is seen through window glass, and white blocks on a
   hoodie: none in the first run with `VICTORY_ALIAS_TARGETS=0` and with
   `VICTORY_PARTIAL_WRITTEN=1` (the launchers' defaults now). One run each.
-
-### 2026-11-28, 21:41 CST
-
-**One way to a lasting dark picture, shown in tests.** The layer drops a
-draw whose pipeline is not ready in time. Most draws come again in the next
-frame; one the game makes only once does not. Six such draws, into small
-textures, were each dropped once on purpose in runs that were otherwise
-normal. What they make is not confirmed; lighting tables would fit.
-
-| The same build, matched starting caches | Runs that count | Picture |
-|---|---|---|
-| The six draws dropped once | 2 | dark in both, and it did not clear up |
-| Not dropped | 2 | normal in both |
-
-(One more run with them dropped was dark too, but does not count: other
-work was dropped in it because its pipeline was late.)
-
-- **Not shown:** that this happens in normal play. Eight runs had normal
-  waiting and this log (three of them with the six dropped on purpose).
-  Seven dropped nothing because its pipeline was late; in the other, one
-  piece of work was dropped five times and ran later. The dark picture has
-  not been reported outside these tests. Which of the six matter is not
-  known.
-- **Not explained by it:** the hard bands. One run with the six dropped had
-  them in the "nine months ago" scene, but the other counted one did not.
-  The trees on the cell walls, seen once, did not come in any of these runs.
-- The bands have only been seen on screen and in screenshots so far, so it
-  is not known whether they are in the picture the layer presents.
-- The log is on main since 21:43 CST (`VICTORY_LOST_WORK=1`); the switch that
-  drops draws on purpose is only on local branches.
 
 ## This PC
 
