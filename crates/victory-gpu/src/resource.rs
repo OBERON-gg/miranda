@@ -1271,6 +1271,11 @@ pub(crate) struct HostTexture {
     pub(crate) holds: std::sync::Arc<Holds>,
     /// Who makes its first upload (`crate::texture::ahead`).
     pub(crate) ahead: std::sync::atomic::AtomicU8,
+    /// The submission that carries its first upload from title memory
+    /// (`u64::MAX`: none yet; 0: done on a queue of its own and waited for):
+    /// it holds the title's texels once that submission has finished
+    /// ([`HostTexture::upload_ran`]).
+    pub(crate) uploaded_in: std::sync::atomic::AtomicU64,
     /// The texture's flags (asked once: the runtime takes 100 ns to say, and
     /// every texture of every draw is asked about).
     flags: u32,
@@ -3235,6 +3240,18 @@ impl HostTexture {
         self.flags
     }
 
+    /// Whether its contents come from title memory ([`fills`]).
+    pub(crate) fn filled(&self) -> bool {
+        self.filled
+    }
+
+    /// Whether its first upload from title memory has run on the card: the
+    /// submission carrying it has finished.
+    pub(crate) fn upload_ran(&self) -> bool {
+        let at = self.uploaded_in.load(std::sync::atomic::Ordering::Acquire);
+        at != u64::MAX && at <= crate::host::submissions().1
+    }
+
     fn new(texture: windows::Win32::Graphics::Direct3D12::ID3D12Resource, state: u32) -> HostTexture {
         use std::sync::atomic::Ordering::Relaxed;
         let bytes = host_bytes(&texture);
@@ -3253,6 +3270,7 @@ impl HostTexture {
             grown: Default::default(),
             holds: Default::default(),
             ahead: crate::texture::ahead::fresh(),
+            uploaded_in: std::sync::atomic::AtomicU64::new(u64::MAX),
             flags,
         }
     }
@@ -3278,6 +3296,7 @@ impl HostTexture {
             grown: Default::default(),
             holds: Default::default(),
             ahead: crate::texture::ahead::fresh(),
+            uploaded_in: std::sync::atomic::AtomicU64::new(u64::MAX),
             flags,
         }
     }

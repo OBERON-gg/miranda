@@ -315,6 +315,8 @@ fn finish(jobs: Vec<Arc<Job>>) {
         job.staging.dirty.store(false, Relaxed);
         job.staging.note_held();
         job.copy.ahead.store(DONE, Relaxed);
+        // (Its copy has run: the worker waited for it.)
+        job.copy.uploaded_in.store(0, std::sync::atomic::Ordering::Release);
         BYTES.fetch_sub(job.staging.read as u64, Relaxed);
     }
     for job in &jobs {

@@ -81,12 +81,12 @@ const SETTINGS: &[(&str, &str)] = &[
     // The title's page-mapping copies kept without Windows views
     ("VICTORY_SOFT_VIEWS", "copies"),
     // Textures
-    // Every texture in memory of its own, not cut from a shared block: a
-    // texture sampled before its first upload landed showed the block's last
-    // owner's bytes (speckled walls, a green-tinted, posterised opening
-    // title for 2-3 s in about half the runs; clean in 3 of 3 runs without
-    // the pool, no measurable cost on a 32 GB card; 2026-11-28).
-    ("VICTORY_TEXTURE_POOL", "0"),
+    // Textures cut from shared blocks again: a slot is no longer shown with a
+    // texture whose first upload has not run (`VICTORY_SHOW_UPLOADED`), which
+    // showed the block's last texture's bytes (speckled walls, a green-tinted
+    // opening title, 2026-11-28); with the pool off, textures loaded slowly
+    // (upload-ahead needs it).
+    ("VICTORY_TEXTURE_POOL", "1"),
     ("VICTORY_RIPE_BLOCKS", "0"),
     ("VICTORY_TEXTURE_NO_WAIT", "1"),
     ("VICTORY_TEXTURE_CATCHUP", "1"),

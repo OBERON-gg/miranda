@@ -1324,6 +1324,13 @@ fn record_upload(
 ) {
     use std::sync::atomic::Ordering::Relaxed;
     const COPY_DEST: u32 = 0x400;
+    // (Its first upload, when it is: the submission of this list carries it,
+    // known when the list is submitted.)
+    if let Some(copy) = crate::resource::made_copy(resource) {
+        list.defer_host(move || {
+            copy.uploaded_in.fetch_min(crate::host::submissions().0, std::sync::atomic::Ordering::AcqRel);
+        });
+    }
     // A texture cut from a block may lie where another did: what the card
     // holds of that one is done with before the first upload into this one.
     if !staging.uploaded.load(Relaxed) && crate::pool::is_pooled(texture) {

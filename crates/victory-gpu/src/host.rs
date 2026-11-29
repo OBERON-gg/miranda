@@ -6560,6 +6560,8 @@ impl Host {
         batch.fill();
         stage.next("submit: the last refreshes");
         batch.flush();
+        // Textures shown before their first upload, as this submission goes.
+        crate::descriptor::host::check_shown_early(this_submission);
         crate::watch::ask_once_end();
         split.part(2);
         stage.next("submit: snapshots");
@@ -7815,6 +7817,8 @@ impl HostList {
         let mut aliasing = Vec::new();
         for (upload, first_upload) in uploads {
             let copy = &upload.copy;
+            // (Its first upload, when it is: this submission carries it.)
+            copy.uploaded_in.fetch_min(submission, Ordering::AcqRel);
             let key = std::sync::Arc::as_ptr(copy) as usize;
             // A texture cut from a block may lie where another did: what the
             // card holds of that one is done with before the first upload
@@ -10397,6 +10401,7 @@ impl Meter {
         }
         frame_times_line(&mut self.intervals);
         crate::texture::stale_check_soon();
+        crate::descriptor::host::log_shown_early();
         let drawn = crate::draw::drawn();
         let frames = f64::from(self.frames);
         let fps = frames / elapsed.as_secs_f64();
