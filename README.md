@@ -48,6 +48,18 @@ setting changed, and the rules were set before the runs:
 - Buffers that send a submission's data up are rounded up to a power of two.
   In the one run where this was read while loading, three of them took 3.6 GB
   for 2.7 GB of data. Not fixed yet.
+- **Correction, 23:35 CST: the "hard bands" may come from the screenshots, not
+  from the game.** The full-size pictures of them checked so far are PNG
+  files with at most 256 colours. Every full-colour picture checked is
+  smaller than the 3.93 million bytes that 5 MiB holds in base64, so large
+  ones were probably reduced when they were pasted (inferred, not
+  confirmed). Reducing a clean one to 256 colours made similar bands, and
+  raw dumps of the layer's own targets in two earlier runs were smooth. So
+  those pictures can't show that the game draws bands, and tests judged by
+  them (the FP16 rounding modes among them) say nothing about it. Some
+  bands were also reported in words, so whether the game ever draws them is
+  open. It takes a full-colour file to tell. Faults seen as shapes (trees
+  on walls, square tiles) are not explained by this.
 - **What the windows hold, with the setting on (added 23:12 CST, one run
   with a log of them):** all were single copies. Just after the jump they
   took 4.2 GB, about what the PC-side buffers had lost. At the mark, 943 of
@@ -94,7 +106,8 @@ opening's busy scene:
 
 **Open faults, causes not proven:**
 
-- Hard bands on walls, skin and clothes, in some runs and not in others.
+- Hard bands on walls, skin and clothes: **no longer shown to be in the
+  game** (see the correction under 23:05).
 - Trees and blocks on the cell's painted walls: one run of a test branch.
 - Square tiles on what is seen through window glass, and white blocks on a
   hoodie: none in the first run with `VICTORY_ALIAS_TARGETS=0` and with
