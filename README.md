@@ -9,6 +9,27 @@ questions and report problems there.
 
 ## Current status
 
+### 2026-11-28, 19:20 CST
+
+**Upstream merged again: 121 commits of VIctory-NVIDIA**, among them about
+ten shader translation fixes and a cap on pipeline waits. Three upstream
+changes broke the picture here and are switched back:
+
+- **The LDS last resort** (upstream turned it off): 15 compute programs of
+  the prologue were dropped, and the picture was washed out in white haze,
+  banded and tinted. On again (`VICTORY_LDS_LAST_RESORT=0` turns it off).
+- **Stricter loop guards (#888)**: four more compute programs were refused.
+  A refused program is now translated once more with the guards as before
+  (`VICTORY_GUARD_RETRY=0`: not); #888's water fix stays.
+- **FP16 rounding modes (1a81b72)**: the whole picture was posterised (hard
+  bands in the light on walls, blotchy shadows, flat faces). Off
+  (`VICTORY_FP16_ROUND_MODES=1` turns it on).
+
+Found by bisecting over five runs. The tree-culling programs that were
+dropped before now translate; one meshlet culling program is still refused.
+Upstream's trees change (#1571), which cost about 12 ms of GPU a frame here,
+is left out again.
+
 ### 2026-11-28, 18:25 CST
 
 **About 1.5 fps more in the opening cutscene: our threads now stay off the
@@ -26,33 +47,6 @@ submits each frame on the fast core it leaves free (`VICTORY_PLACE_APART`,
 
 Picture: no speckles, fast texture loading; a short green tint on the
 PROLOGUE title came back once in five runs (1-2 s).
-
-### 2026-11-28, 18:06 CST
-
-**The random GPU slow mode is gone, and textures load fast again with no
-speckles.**
-
-- **Windows in VRAM: up to 12 GB on 24 GB+ cards** (was 4 GB). In about half
-  the runs the GPU took about 11 ms longer a frame, because the windows the
-  game used most were the ones refused room. At the opening cutscene mark, in
-  two runs: **GPU 20.4 and 19.9 ms a frame, 29.5 and 31.0 fps** (4 GB:
-  22.7 ms in a fast run, 33.9 ms in a slow one).
-- **Speckled walls and a green-tinted opening title, fixed.** A texture slot
-  could be shown before the texture's first upload had run on the GPU, so
-  with the texture pool on it showed whatever the reused memory held. Such a
-  slot now shows what it showed before, or a neutral texture, until the
-  upload has run (`VICTORY_SHOW_UPLOADED`, on). With this, **the texture pool
-  is on again**, and with it fast texture loading. Three runs: no speckles,
-  no grey flashes, fast loading.
-- **Black terrain and black paint, fixed**: mesh dispatches the console gives
-  only an X count for now run (upstream #996).
-- **Two upstream speed-ups added, off for now**: `VICTORY_ALIAS_DIRECT=1`
-  (#1730, alias copies texture to texture) and `VICTORY_SEND_FREE_FIRST=1`
-  (#1728, lists sent before the submission waits). They will be measured
-  next.
-
-The frame rate is still set by the thread that submits each frame (about
-28-30 ms), not by the GPU.
 
 ## This PC
 
