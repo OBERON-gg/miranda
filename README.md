@@ -52,13 +52,14 @@ setting changed, and the rules were set before the runs:
   In the one run where this was read while loading, three of them took 3.6 GB
   for 2.7 GB of data. A change that rounds to the next 64 MiB above 64 MiB
   (`VICTORY_SEND_FINE=1`, off by default) is on a local branch. Its sizes
-  came out as designed, but its test is not complete: one of the two runs
-  with it off used a new shader and does not count, so its effect on speed
-  is not judged, and it is not kept for now.
+  came out as designed, but its test is not complete: only one run with it
+  off counts (two others used new shaders). Runs at one setting were 1.1 to
+  2.3 ms apart, more than the 1 ms its speed rule allowed, so its effect on
+  speed is not judged, and it is not kept for now.
 - **Wall paint missing or wrong in one later run with the setting on (S2,
   added 23:40 CST), cause not known.** A full-colour screenshot shows
   darker blocks with patches of paint where our captures of six runs with
-  normal walls show plain cream paint. Four more runs of the same build,
+  normal walls show plain cream paint. Five more runs of the same build,
   with the same setting on, were reported clean. S2 also used a shader that
   no earlier run had, and its pipeline was ready 1.3 s late; by its name it
   is unlikely to be the paint, so this is a lead only. The setting is off until
