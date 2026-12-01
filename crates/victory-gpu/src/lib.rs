@@ -20,6 +20,8 @@ mod ahead;
 #[cfg(windows)]
 mod alias_rt;
 mod ambient;
+#[cfg(windows)]
+mod bury;
 // In release builds too: F9 captures with VICTORY_CAPTURE (queue.rs).
 #[cfg(windows)]
 mod capture;
@@ -187,3 +189,10 @@ pub use watch::{
     title_memory_reading, title_memory_remapped, title_memory_remapping, title_memory_splitting, title_memory_unmapping,
     title_memory_written, use_lazy_views, use_soft_views, writing as kernel_will_write,
 };
+
+/// Before the process ends: drops what retired objects wait for that
+/// (`VICTORY_BURY_ASIDE`), for two seconds at most.
+#[cfg(windows)]
+pub fn finish_burying() {
+    bury::finish();
+}

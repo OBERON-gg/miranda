@@ -93,6 +93,10 @@ enum Retired {
 // reference-counted wrappers holding them, dropped once.
 unsafe impl Send for Retired {}
 
+/// A retired object nothing waits for any more ([`bury`]).
+#[allow(dead_code)]
+pub(crate) struct Gone((u64, Retired));
+
 /// Milliseconds since the first call.
 pub(crate) fn now_ms() -> u64 {
     static EPOCH: OnceLock<std::time::Instant> = OnceLock::new();
@@ -591,6 +595,28 @@ pub(crate) fn retire_resource(object: ID3D12Resource) {
     RETIRED.lock().unwrap_or_else(|e| e.into_inner()).push_back((started, Retired::Resource(object)));
 }
 
+/// [`retire_resource`] for each of `objects`, with [`RETIRED`]'s lock taken
+/// once.
+#[allow(dead_code)] // the descriptor batches', which come next
+pub(crate) fn retire_resources(objects: Vec<ID3D12Resource>) {
+    if objects.is_empty() {
+        return;
+    }
+    let queued = crate::queue::queued();
+    let started = STARTED.load(Ordering::Acquire) + queued;
+    if bury_lag() == 0 && started <= FINISHED.load(Ordering::Acquire) {
+        RETIREMENTS[0].fetch_add(objects.len() as u64, Ordering::Relaxed);
+        drop(objects);
+        return;
+    }
+    RETIREMENTS[1].fetch_add(objects.len() as u64, Ordering::Relaxed);
+    RETIRED.lock().unwrap_or_else(|e| e.into_inner()).extend(
+        objects
+            .into_iter()
+            .map(|object| (started, Retired::Resource(object))),
+    );
+}
+
 /// How many submissions later than it could (the last one that may use it
 /// has finished) an object let go is dropped, and a host list that has run
 /// is reset, about two frames: the device losses of the night of 2026-11-25
@@ -618,7 +644,13 @@ fn bury(finished: u64) {
         }
         retired.drain(..n).collect()
     };
-    drop(done);
+    // By a thread of its own: this one lands flights and tells the title
+    // that the card is done.
+    if crate::bury::aside() {
+        crate::bury::bury(done.into_iter().map(Gone).collect());
+    } else {
+        drop(done);
+    }
 }
 
 /// Objects [`retire`] dropped at once (no submission was running) and
@@ -1193,6 +1225,7 @@ fn create() -> anyhow::Result<Host> {
             .ok();
         tracing::info!("host D3D12 device ready");
         crate::texture::log_plane_settings();
+        crate::bury::log_setting();
         crate::upload::reserve_early();
         Ok(Host {
             device,
