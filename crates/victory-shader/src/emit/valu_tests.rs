@@ -2199,6 +2199,357 @@ fn rdna_forms_give_what_the_spelled_out_ones_give() {
     }
 }
 
+/// Whether the hardware adapter is an NVIDIA card's: what the translator
+/// writes for one ([`super::host_float`]) is to hold there.
+fn nvidia_card() -> bool {
+    use windows::Win32::Graphics::Dxgi::*;
+    let Ok(host) = Host::new(false) else {
+        return false;
+    };
+    // SAFETY: plain queries.
+    unsafe {
+        CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))
+            .and_then(|f| f.EnumAdapterByLuid::<IDXGIAdapter1>(host.device.GetAdapterLuid()))
+            .and_then(|a| a.GetDesc1())
+            .is_ok_and(|d| d.VendorId == 0x10DE)
+    }
+}
+
+/// `body` translated with `bits` of [`super::rdna`], and its instructions by
+/// kind.
+fn with_forms(body: &[u32], bits: u32) -> (HostShader, [u32; super::census::KINDS.len()]) {
+    /// Puts a test's choices back, also when the translation panics.
+    struct Back;
+    impl Drop for Back {
+        fn drop(&mut self) {
+            lower::TEST_RDNA.set(None);
+            super::bitcode::census::HERE.set(false);
+        }
+    }
+    let _back = Back;
+    lower::TEST_RDNA.set(Some(bits));
+    super::bitcode::census::HERE.set(true);
+    let shader = build_valu_cs(body);
+    let counts = super::census::take(&shader.dxil)
+        .expect("it was counted")
+        .counts;
+    (shader, counts)
+}
+
+/// The programs whose forms [`super::host_float`] changes, with the bits
+/// that do: of 32-bit floats and of 16-bit ones, which are worked out in 32
+/// bits.
+fn host_form_bodies() -> Vec<(&'static str, Vec<u32>, u32, bool)> {
+    use super::rdna::{LEGACY, MAX_MIN, MED3, ZERO_SIGN};
+    const ONE: u16 = 242;
+    const MINUS_ONE: u16 = 243;
+    let (a, b, c) = (vgpr(1), vgpr(2), vgpr(3));
+    let saturated = vop3_mod(0x110, 5, vgpr(1), vgpr(1), 0, 0, 0, 0, true);
+    let two = |x: [u32; 2], y: [u32; 2]| [x, y].concat();
+    let legacy = LEGACY | ZERO_SIGN;
+    vec![
+        ("max", vop3(0x110, 0, a, b, 0).to_vec(), MAX_MIN, false),
+        ("min", vop3(0x10F, 0, a, b, 0).to_vec(), MAX_MIN, false),
+        ("max3", vop3(0x154, 0, a, b, c).to_vec(), MAX_MIN, false),
+        ("min3", vop3(0x151, 0, a, b, c).to_vec(), MAX_MIN, false),
+        (
+            "med3 0 1",
+            vop3(0x157, 0, a, 128, ONE).to_vec(),
+            MED3,
+            false,
+        ),
+        (
+            "med3 1 0",
+            vop3(0x157, 0, ONE, a, 128).to_vec(),
+            MED3,
+            false,
+        ),
+        (
+            "med3 1 -1",
+            vop3(0x157, 0, ONE, MINUS_ONE, a).to_vec(),
+            MED3,
+            false,
+        ),
+        (
+            "mul_legacy",
+            vop3(0x107, 0, a, b, 0).to_vec(),
+            legacy,
+            false,
+        ),
+        (
+            "mul_legacy by itself",
+            vop3(0x107, 0, a, a, 0).to_vec(),
+            legacy,
+            false,
+        ),
+        (
+            "legacy square of a product",
+            two(vop3(0x108, 5, a, b, 0), vop3(0x107, 0, vgpr(5), vgpr(5), 0)),
+            legacy,
+            false,
+        ),
+        (
+            "mul_legacy by a constant",
+            vop3(0x107, 0, a, MINUS_ONE, 0).to_vec(),
+            legacy,
+            false,
+        ),
+        (
+            "mul_legacy of a saturated",
+            two(saturated, vop3(0x107, 0, vgpr(5), b, 0)),
+            legacy,
+            false,
+        ),
+        (
+            "mad_legacy",
+            vop3(0x140, 0, a, b, c).to_vec(),
+            legacy,
+            false,
+        ),
+        (
+            "max of a mul_legacy",
+            two(vop3(0x107, 5, a, b, 0), vop3(0x110, 0, vgpr(5), c, 0)),
+            legacy | MAX_MIN,
+            false,
+        ),
+        (
+            "max of halves",
+            vop3(0x139, 0, a, b, 0).to_vec(),
+            MAX_MIN,
+            true,
+        ),
+        (
+            "min of halves",
+            vop3(0x13A, 0, a, b, 0).to_vec(),
+            MAX_MIN,
+            true,
+        ),
+        (
+            "max3 of halves",
+            vop3(0x354, 0, a, b, c).to_vec(),
+            MAX_MIN,
+            true,
+        ),
+        (
+            "min3 of halves",
+            vop3(0x351, 0, a, b, c).to_vec(),
+            MAX_MIN,
+            true,
+        ),
+    ]
+}
+
+/// On an NVIDIA card, each of [`super::host_float`]'s forms gives, to the
+/// bit, what the ones spelled out for every host give (NaNs: any NaN), alone
+/// and with all the others. A form that does not is named, with the bits.
+#[test]
+fn nvidia_forms_give_what_the_spelled_out_ones_give() {
+    if !nvidia_card() {
+        eprintln!("no NVIDIA card; skipped");
+        return;
+    }
+    // With products that round to -0 or +0 from factors that are not 0, and
+    // values below the normal range.
+    let numbers = [
+        0.0f32,
+        -0.0,
+        1.0,
+        -1.0,
+        0.3,
+        -2.5e-7,
+        3e38,
+        1e-30,
+        -1e-30,
+        1e-40,
+        -1e-40,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::NAN,
+    ]
+    .map(f32::to_bits);
+    // 0, 1, the largest, the smallest of all and infinity (each with either
+    // sign), and a NaN.
+    let halves = [0u32, 0x3C00, 0x7BFF, 0x0001, 0x7C00];
+    let halves: Vec<u32> = halves
+        .iter()
+        .flat_map(|&h| [h, h | 0x8000])
+        .chain([0x7E00])
+        .collect();
+    let cases_of = |values: &[u32]| {
+        let mut cases = Vec::new();
+        for (i, &x) in values.iter().enumerate() {
+            for (j, &y) in values.iter().enumerate() {
+                cases.push([x, y, values[(3 * i + j) % values.len()], 0]);
+            }
+        }
+        cases
+    };
+    let mut wrong = Vec::new();
+    for (name, body, bits, half) in host_form_bodies() {
+        let values = if half { &halves[..] } else { &numbers[..] };
+        // (Those of one value, between or by constants, need no pairs.)
+        let cases = if name.contains("med3") || name.contains(" by ") {
+            values.iter().map(|&x| [x, 0, 0, 0]).collect()
+        } else {
+            cases_of(values)
+        };
+        let run = |shader: &HostShader| {
+            let mut all = Vec::new();
+            run_cases_on(shader, &cases, &[("hardware", false)], |_, _, _, r| {
+                all.push(r)
+            });
+            assert_eq!(all.len(), cases.len(), "{name}: every case ran");
+            all
+        };
+        let plain = with_forms(&body, 0).0;
+        let was = run(&plain);
+        // (Each distinct program once.)
+        let mut ran = vec![plain];
+        for bits in [bits, super::HOST_FLOAT_ALL] {
+            let shader = with_forms(&body, bits).0;
+            if ran.contains(&shader) {
+                continue;
+            }
+            let found = run(&shader);
+            ran.push(shader);
+            for ((case, &was), is) in cases.iter().zip(&was).zip(found) {
+                let nan = |x: u32| {
+                    if half {
+                        is_f16_nan(x as u16)
+                    } else {
+                        f32::from_bits(x).is_nan()
+                    }
+                };
+                let same = if half {
+                    was as u16 == is as u16
+                } else {
+                    was == is
+                };
+                if !same && !(nan(was) && nan(is)) {
+                    wrong.push(format!(
+                        "{name} (bits {bits}) of {case:x?}: {was:#x}, now {is:#x}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} cases differ:\n{}",
+        wrong.len(),
+        wrong[..wrong.len().min(40)].join("\n")
+    );
+}
+
+/// [`super::host_float`]'s forms change the instructions they are about,
+/// and nothing of a program without them. No GPU is needed.
+#[test]
+fn host_forms_change_only_their_own_instructions() {
+    use super::rdna::{LEGACY, ZERO_SIGN};
+    let kinds = super::census::KINDS;
+    let all = super::HOST_FLOAT_ALL;
+    let changed = |was: &[u32], is: &[u32]| -> Vec<(&str, i64)> {
+        let by = |i: usize| (kinds[i], i64::from(is[i]) - i64::from(was[i]));
+        (0..kinds.len()).map(by).filter(|&(_, n)| n != 0).collect()
+    };
+    for (name, body, bits, _) in host_form_bodies() {
+        let (plain, was) = with_forms(&body, 0);
+        let (shader, is) = with_forms(&body, bits);
+        // (The saturated value is a maximum, which has a form of its own.)
+        if name != "mul_legacy of a saturated" {
+            assert_eq!(
+                with_forms(&body, all).0,
+                shader,
+                "{name}: the other forms change nothing"
+            );
+            assert_eq!(
+                with_forms(&body, all & !bits).0,
+                plain,
+                "{name}: nor without its own"
+            );
+        }
+        let changed = changed(&was, &is);
+        for (kind, _) in &changed {
+            assert!(
+                ["total", "arith", "math_call", "bitcast", "select"].contains(kind),
+                "{name}: {changed:?}"
+            );
+        }
+        let of = |kind: &str| changed.iter().find(|c| c.0 == kind).map_or(0, |c| c.1);
+        match name {
+            // The steps that order two zeros, and their select: the minimum
+            // has one step fewer, as it makes the same "or" twice.
+            "max" | "min" | "max of halves" | "min of halves" => {
+                let steps = if name.starts_with("max") { -4 } else { -3 };
+                assert_eq!(
+                    (of("arith"), of("select"), of("math_call")),
+                    (steps, -1, 0),
+                    "{name}: {changed:?}"
+                );
+            }
+            // Two of the five maxima and minima are left, and no select for
+            // a NaN. (Of two constants first, some may be folded.)
+            "med3 0 1" => {
+                assert_eq!(
+                    (of("math_call"), of("select")),
+                    (-3, -1),
+                    "{name}: {changed:?}"
+                );
+            }
+            _ if name.starts_with("med3") => {
+                assert!(
+                    of("math_call") < 0 && of("select") == -1,
+                    "{name}: {changed:?}"
+                );
+            }
+            // Nothing to ask of a value with itself. (A register's bits are
+            // made a float for each factor, which are then not seen to be
+            // one value: "mul_legacy by itself" does ask.)
+            "legacy square of a product" => {
+                assert!(
+                    of("select") == -1 && of("arith") < 0 && of("math_call") == 0,
+                    "{name}: {changed:?}"
+                );
+            }
+            _ => {}
+        }
+        // The hardware's zero is asked for where a factor is bounded, which
+        // without it (as for an RDNA card) is a plain product, or asks that
+        // factor alone.
+        if bits & LEGACY != 0 {
+            let differs = matches!(
+                name,
+                "mul_legacy by a constant" | "mul_legacy of a saturated"
+            );
+            assert_eq!(
+                with_forms(&body, bits & !ZERO_SIGN).0 != shader,
+                differs,
+                "{name}: with and without ZERO_SIGN"
+            );
+        }
+    }
+    // Programs without those instructions: the same to the byte. (So are
+    // medians of halves, whose constants are converted as any half is, and
+    // then not seen to be constants.)
+    let (a, b, c) = (vgpr(1), vgpr(2), vgpr(3));
+    let others: [(&str, Vec<u32>); 11] = [
+        ("add", vop3(0x103, 0, a, b, 0).to_vec()),
+        ("mul", vop3(0x108, 0, a, b, 0).to_vec()),
+        ("mad", vop3(0x141, 0, a, b, c).to_vec()),
+        ("fract", vec![vop1(0x020, 0, a)]),
+        ("med3 of three", vop3(0x157, 0, a, b, c).to_vec()),
+        ("med3 of three halves", vop3(0x357, 0, a, b, c).to_vec()),
+        ("med3 0 1 of halves", vop3(0x357, 0, a, 128, 242).to_vec()),
+        ("med3 1 -1 of halves", vop3(0x357, 0, 242, 243, a).to_vec()),
+        ("med3 of integers", vop3(0x158, 0, a, b, c).to_vec()),
+        ("max3 of integers", vop3(0x155, 0, a, b, c).to_vec()),
+        ("med3 1 1", vop3(0x157, 0, a, 242, 242).to_vec()),
+    ];
+    for (name, body) in others {
+        assert_eq!(with_forms(&body, 0), with_forms(&body, all), "{name}");
+    }
+}
+
 /// MUBUF `op vdata, vaddr, s[srsrc:srsrc+3], 0 idxen`.
 const fn mubuf_idxen(op: u8, vdata: u8, vaddr: u8, srsrc: u8) -> [u32; 2] {
     [

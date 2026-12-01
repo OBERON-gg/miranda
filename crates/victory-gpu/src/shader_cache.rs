@@ -600,6 +600,58 @@ mod tests {
         assert_ne!(default_key, opt_in_on, "VICTORY_BVH_NO_HIT=1 must use a distinct key");
     }
 
+    /// A translation made with an NVIDIA card's float forms is not served
+    /// without them, nor with others of them; with none of them the key is
+    /// that of a card that has none.
+    #[test]
+    fn nvidia_float_forms_change_the_shader_cache_key() {
+        const CHILD: &str = "VICTORY_CACHE_HOST_FLOAT_KEY_CHILD";
+        if let Ok(nvidia) = std::env::var(CHILD) {
+            // (Opening the host says what its card is: before the choice.)
+            let _ = crate::host::host();
+            victory_shader::emit::set_host_rdna(false);
+            victory_shader::emit::set_host_nvidia(nvidia == "1");
+            println!("\nhost-float-key={}", blake3::Hash::from_bytes(build()));
+            return;
+        }
+        let key = |nvidia: &str, forms: Option<&str>| {
+            let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+            cmd.args([
+                "nvidia_float_forms_change_the_shader_cache_key",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(CHILD, nvidia)
+            .env_remove("VICTORY_HOST_FLOAT");
+            if let Some(v) = forms {
+                cmd.env("VICTORY_HOST_FLOAT", v);
+            }
+            let output = cmd.output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+            String::from_utf8(output.stdout)
+                .unwrap()
+                .lines()
+                .find_map(|line| {
+                    line.split_once("host-float-key=")
+                        .map(|(_, k)| k.to_owned())
+                })
+                .expect("child printed its cache key")
+        };
+        let (other, on) = (key("0", None), key("1", None));
+        assert_ne!(
+            other, on,
+            "an NVIDIA card has its own translations by default"
+        );
+        assert_eq!(on, key("1", Some("23")), "all of them are the default");
+        assert_eq!(other, key("1", Some("0")), "none of them: as before");
+        assert_eq!(other, key("0", Some("7")), "no other card has them");
+        let some = key("1", Some("7"));
+        assert!(
+            some != on && some != other,
+            "some of them: a key of their own"
+        );
+    }
+
     /// Every switch the translator reads (`victory_shader::emit::SWITCHES`,
     /// gathered from its sources at build time) is in the key by name
     /// ([`KEYED`]), in it another way, or changes no translation. A new one
@@ -617,6 +669,7 @@ mod tests {
             "VICTORY_BVH_NO_HIT",
             "VICTORY_BVH_BUILDER",
             "VICTORY_RDNA_FLOAT",
+            "VICTORY_HOST_FLOAT",
         ];
         // What it says or writes out beside a translation, the host it is told
         // of (`host_settings` holds what it learns of it), where its tools are,

@@ -1173,8 +1173,16 @@ fn create() -> anyhow::Result<Host> {
             tracing::info!(min = o1.WaveLaneCountMin, max = o1.WaveLaneCountMax, "host wave lanes");
             victory_shader::emit::set_host_max_wave(o1.WaveLaneCountMax);
             // (RDNA has waves of 32 and 64, the vendor's older cards of 64 alone.)
-            let amd = crate::indirect::amd(&device);
+            let vendor = crate::indirect::vendor(&device);
+            let amd = vendor == Some(0x1002);
             victory_shader::emit::set_host_rdna(amd && o1.WaveLaneCountMin == 32 && o1.WaveLaneCountMax == 64);
+            let nvidia = vendor == Some(0x10DE);
+            victory_shader::emit::set_host_nvidia(nvidia);
+            tracing::info!(
+                nvidia,
+                forms = victory_shader::emit::host_float(),
+                "float forms written for an NVIDIA card, on one alone (VICTORY_HOST_FLOAT)"
+            );
         }
         // Every translated shader is SM 6.6: below it each pipeline is refused (E_INVALIDARG),
         // and the title falls over within seconds (Windows 10's own D3D12, 2026-11-27).

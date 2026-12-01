@@ -1817,7 +1817,8 @@ pub fn sampled_marks_on() -> bool {
 
 /// What the translator was told of the host, for a cache's key: the widest
 /// wave, the view heap's limit, where the raw twins of its views start, and
-/// what it writes for the console's own hardware.
+/// the float forms it writes for the console's own hardware or an NVIDIA card
+/// ([`host_rdna`]: the bits alone decide what is written).
 pub fn host_settings() -> [u32; 4] {
     [host_max_wave(), super::shader::view_heap_limit(), super::shader::raw_views(), host_rdna()]
 }
@@ -1828,6 +1829,14 @@ static HOST_RDNA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool:
 /// ([`super::rdna_float`]).
 pub fn set_host_rdna(on: bool) {
     HOST_RDNA.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+static HOST_NVIDIA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tells the translator that the host's shaders run on an NVIDIA card
+/// ([`super::host_float`]).
+pub fn set_host_nvidia(on: bool) {
+    HOST_NVIDIA.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
 #[cfg(test)]
@@ -1842,7 +1851,62 @@ pub(super) fn host_rdna() -> u32 {
     if let Some(bits) = TEST_RDNA.get() {
         return bits;
     }
-    if HOST_RDNA.load(std::sync::atomic::Ordering::Relaxed) { super::rdna_float() } else { 0 }
+    use std::sync::atomic::Ordering::Relaxed;
+    forms_of(HOST_RDNA.load(Relaxed), HOST_NVIDIA.load(Relaxed))
+}
+
+/// The bits of [`super::rdna`] that count on an AMD RDNA host, an NVIDIA one
+/// or another.
+fn forms_of(rdna: bool, nvidia: bool) -> u32 {
+    if rdna {
+        super::rdna_float()
+    } else if nvidia {
+        super::host_float()
+    } else {
+        0
+    }
+}
+
+#[cfg(test)]
+mod host_form_tests {
+    use super::super::{HOST_FLOAT_ALL, host_float, parse_host_float, rdna, rdna_float};
+    use super::forms_of;
+
+    /// An AMD RDNA host has its own forms, an NVIDIA one those checked
+    /// there, others none. No GPU is needed.
+    #[test]
+    fn each_kind_of_host_has_its_own_forms() {
+        assert_eq!(forms_of(false, false), 0);
+        assert_eq!(
+            (forms_of(true, false), forms_of(true, true)),
+            (rdna_float(), rdna_float())
+        );
+        assert_eq!(forms_of(false, true), host_float());
+        assert_eq!(host_float() & !HOST_FLOAT_ALL, 0);
+        assert_eq!(rdna_float() & rdna::ZERO_SIGN, 0);
+    }
+
+    /// `VICTORY_HOST_FLOAT`: all its forms by default, `0` none, and never
+    /// the fraction. No GPU is needed.
+    #[test]
+    fn the_nvidia_forms_are_all_on_by_default_without_the_fraction() {
+        assert_eq!(HOST_FLOAT_ALL, 23);
+        assert_eq!(HOST_FLOAT_ALL & rdna::FRACT, 0);
+        for value in [None, Some(""), Some("on"), Some("-1")] {
+            assert_eq!(parse_host_float(value), 23, "{value:?}");
+        }
+        for (value, bits) in [
+            ("0", 0),
+            ("0x0", 0),
+            (" 1 ", 1),
+            ("8", 0),
+            ("15", 7),
+            ("0x12", 18),
+            ("255", 23),
+        ] {
+            assert_eq!(parse_host_float(Some(value)), bits, "{value:?}");
+        }
+    }
 }
 
 /// The refusal of a first half of an interpolation whose result is read
@@ -5227,7 +5291,8 @@ impl<'a> Lower<'a> {
     /// `0 × anything = 0`, as in D3D9.
     fn legacy_mul(&mut self, a: V, b: V) -> V {
         let c = self.cur;
-        if host_rdna() & super::rdna::LEGACY != 0 {
+        let forms = host_rdna();
+        if forms & super::rdna::LEGACY != 0 {
             let m = self.s.m.bin(c, Bin::Mul, a, b);
             let zero = self.s.m.f32(0);
             // A product is not 0 only where one factor is 0 and the other an
@@ -5235,12 +5300,19 @@ impl<'a> Lower<'a> {
             // finite ones, and only where the finite one of two is 0.
             let (fa, fb) = (self.s.m.bounded(a, 12).is_some(), self.s.m.bounded(b, 12).is_some());
             let not_zero = |l: &Self, x: V| l.s.m.float_k(x).is_some_and(|k| k != 0.0 && k.is_finite());
-            if a == b || fa && fb || not_zero(self, a) || not_zero(self, b) {
+            // With the hardware's zero, it is +0 just where a factor is 0:
+            // the factors are asked, as a product of two others may round
+            // to -0 and stay so. (That of a value with itself is never -0.)
+            let exact = forms & super::rdna::ZERO_SIGN != 0;
+            let plain = fa && fb || not_zero(self, a) || not_zero(self, b);
+            if a == b || plain && !exact {
                 return m;
             }
             let asked = match (fa, fb) {
-                (true, _) => a,
-                (_, true) => b,
+                _ if exact && not_zero(self, a) => b,
+                _ if exact && not_zero(self, b) => a,
+                (true, _) if !exact => a,
+                (_, true) if !exact => b,
                 _ => {
                     let (a, b) = (self.unary(6, a), self.unary(6, b));
                     self.binary(36, a, b)

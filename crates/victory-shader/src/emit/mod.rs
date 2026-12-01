@@ -127,7 +127,10 @@ use crate::{ShaderError, io, ir, resource, structure};
 
 pub use bitcode::census;
 pub use sampler::StaticSampler;
-pub use lower::{host_settings, sampled_marks_on, set_host_max_wave, set_host_rdna, with_pixel_mask, with_program};
+pub use lower::{
+    host_settings, sampled_marks_on, set_host_max_wave, set_host_nvidia, set_host_rdna,
+    with_pixel_mask, with_program,
+};
 pub use rect::rect_list_gs;
 pub use shader::{
     MEMORY_FAULTS, MEMORY_PAGES, MEMORY_READ_ONLY, ROOT_CBV_SPACE, SAMPLED_MARKS, SAMPLER_SPACE, SLOT_FAULTS, SLOT_MEET, SLOT_MEMORY, SLOT_SAMPLED, SLOT_STRIDES,
@@ -393,7 +396,31 @@ pub fn rdna_float() -> u32 {
     })
 }
 
-/// The bits of [`rdna_float`].
+/// On an NVIDIA host ([`set_host_nvidia`]): which of [`rdna`]'s forms are
+/// written there too. Each is meant only where it gives what the spelled-out
+/// one gives, to the bit (NaNs: any), which
+/// `valu_tests::nvidia_forms_give_what_the_spelled_out_ones_give` checks on
+/// such a card. Never [`rdna::FRACT`]: hosts differ there. With
+/// [`rdna::ZERO_SIGN`], a legacy product's zero is the hardware's.
+/// `VICTORY_HOST_FLOAT`: a set of those bits (decimal or `0x` hex);
+/// [`HOST_FLOAT_ALL`] (23) when it is unset, the default; `0` none, as
+/// before. Nothing on other hosts.
+///
+/// Part of the translation: the shader cache keys on it ([`host_settings`]).
+pub fn host_float() -> u32 {
+    static BITS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *BITS.get_or_init(|| parse_host_float(std::env::var("VICTORY_HOST_FLOAT").ok().as_deref()))
+}
+
+/// `VICTORY_HOST_FLOAT`'s value. Pure, for testing.
+fn parse_host_float(value: Option<&str>) -> u32 {
+    parse_set(value, HOST_FLOAT_ALL, HOST_FLOAT_ALL)
+}
+
+/// What [`host_float`] may hold, and holds by default.
+pub const HOST_FLOAT_ALL: u32 = rdna::MAX_MIN | rdna::LEGACY | rdna::MED3 | rdna::ZERO_SIGN;
+
+/// The bits of [`rdna_float`] and [`host_float`].
 pub mod rdna {
     /// `v_max_f32` and the like: the host's FMax and FMin, without the code
     /// that orders -0 below +0.
@@ -407,7 +434,13 @@ pub mod rdna {
     pub const MED3: u32 = 4;
     /// `v_fract_f32`: the host's Frc as it is.
     pub const FRACT: u32 = 8;
+    /// All of [`super::rdna_float`]'s.
     pub const ALL: u32 = 15;
+    /// With [`LEGACY`], the legacy product's factors are always asked
+    /// whether one is 0, unless they are the same: +0 then, as on the
+    /// hardware. Elsewhere the product stays as it rounds, also to -0 (only
+    /// [`super::host_float`]).
+    pub const ZERO_SIGN: u32 = 16;
 }
 
 /// A switch's set of bits; `unset` when it is unset or unreadable. Pure, for
