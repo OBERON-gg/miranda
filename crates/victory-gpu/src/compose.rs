@@ -35,7 +35,7 @@ V vs(uint id : SV_VertexID) {
     return v;
 }
 [RootSignature(RS)]
-// Bit-level NaN/Inf-safe saturate (from aki-gta6/aki-runtime 33c21b9 via ProjectLeonida/mandy a8d2f48):
+// Bit-level NaN/Inf-safe saturate (from an upstream runtime, commit a8d2f48):
 // plain saturate(NaN) evaluates to 0.0 (black specks / black sun).
 float clean1(float x) {
 #if CLEAN

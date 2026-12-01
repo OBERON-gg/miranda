@@ -157,8 +157,8 @@ const POPS_PACKER: u16 = 25;
 const POPS_EXITING: u8 = 239;
 
 /// Whether pixel float colour outputs are held to the console's HDR range
-/// `[-65024, 65024]` (`VICTORY_HDR_CLAMP=0`: off). From aki-gta6/aki-runtime
-/// 01f6f31 via ProjectLeonida/mandy 1411b6c.
+/// `[-65024, 65024]` (`VICTORY_HDR_CLAMP=0`: off). From an upstream runtime,
+/// commit 1411b6c.
 fn hdr_clamp() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("VICTORY_HDR_CLAMP").is_none_or(|v| v != "0"))

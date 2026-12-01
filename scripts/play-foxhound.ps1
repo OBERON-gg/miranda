@@ -117,11 +117,11 @@ $settings = @{
     # helpers woken at each submission's start, the layer's threads a frame waits for above normal priority
     # (foxhound: cutscene worst second 74.8 -> 63.8 ms)
     VICTORY_TEXSPK_PASS_MS = '8'; VICTORY_PASSES_HOT = '1'; VICTORY_HELPER_PRIORITY = '1'
-    # As play-gta6-framegen.ps1 sets it (Vice-Tay): fills behind a title copy at its place in a list kept in
+    # As play-framegen.ps1 sets it (Vice-Tay): fills behind a title copy at its place in a list kept in
     # order on the card, not refused and waited for (host/card_steps.rs, placed_order)
     VICTORY_PLACED_ORDER = '1'
 }
-# Worker pools for 16/24+ logical CPUs, as play-gta6-framegen.ps1 sets them (AnyXboxX, RTX 4070 SUPER: heavy
+# Worker pools for 16/24+ logical CPUs, as play-framegen.ps1 sets them (AnyXboxX, RTX 4070 SUPER: heavy
 # scenes +22-29 %); the defaults are sized for 8 threads.
 $cpus = [Environment]::ProcessorCount
 if ($cpus -ge 16) {
