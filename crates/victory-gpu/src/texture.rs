@@ -91,6 +91,10 @@ pub(crate) struct Staging {
     /// recorded again about a second later if the card has room by then
     /// ([`upload`]).
     waiting: std::sync::atomic::AtomicU64,
+    /// For a linear plane the CPU writes ([`Staging::movie_plane`]): the
+    /// digest its last filled upload was recorded under ([`Plane`]). A lock
+    /// of its own: the submitting thread doesn't wait for a hash.
+    plane_sent: Mutex<Option<Digest>>,
     /// Recorded for a one-shot decoration bake (`BAKING`): submission-time
     /// refresh must wait for title memory to stop remapping
     /// (`title_memory_reading`) instead of taking `no_wait()` /
@@ -297,6 +301,8 @@ struct Last {
     /// first checks, and after the hash found a change the guard had not
     /// seen ([`hot_textures`]). 0: not checked under the guard yet.
     hot_until: u64,
+    /// For a linear plane the CPU writes ([`Staging::movie_plane`]).
+    plane: Plane,
 }
 
 /// Frames a guarded texture is hashed at every check from its first check,
@@ -1114,9 +1120,38 @@ pub(crate) fn upload_from(list: &HostList, resource: This, first: u32) {
         let footprint = staging.footprints[0].Footprint;
         let pitch = footprint.RowPitch as usize;
         let bytes = pitch * staging.rows[0] as usize;
+        // Its memory is what an upload that has been filled was recorded
+        // under: the host copy holds these bytes.
+        let (unchanged, seen) = if plane_same() {
+            staging.plane_unchanged()
+        } else {
+            (false, None)
+        };
+        if unchanged && staging.uploaded.load(Relaxed) {
+            // A movie's still plane is a sign of it as an uploaded one is.
+            crate::streamline::note_plane_upload();
+            let n = PLANES[1].fetch_add(1, Relaxed) + 1;
+            PLANES[2].fetch_add(bytes as u64, Relaxed);
+            if n == 1 || n.is_multiple_of(20_000) {
+                tracing::info!(
+                    left_out = n,
+                    mb = PLANES[2].load(Relaxed) >> 20,
+                    uploaded = PLANES[0].load(Relaxed),
+                    "linear planes the CPU writes: uploads left out as their memory had not changed (VICTORY_PLANE_SAME=0: all made)"
+                );
+            }
+            return;
+        }
+        if plane_same() {
+            PLANES[0].fetch_add(1, Relaxed);
+        }
         let plane = staging.clone();
         let Some(source) = list.plane_upload(bytes as u64, (at, len), move |dst| {
-            fill_plane(&plane.layout, at, len, dst, bytes, pitch);
+            let whole = fill_plane(&plane.layout, at, len, dst, bytes, pitch);
+            if plane_same() {
+                *plane.plane_sent.lock().unwrap_or_else(|e| e.into_inner()) =
+                    seen.filter(|_| whole);
+            }
         }) else {
             once!("no upload buffer for a CPU-written movie plane");
             return;
@@ -1487,6 +1522,10 @@ fn record_upload(
     }
 }
 
+/// Fills a list's upload buffer with a linear plane's bytes. Whether all of
+/// them are known to have been there to read (`false`: zeros may stand for
+/// some; without [`plane_same`], which alone uses the answer, also where
+/// nobody asked).
 fn fill_plane(
     layout: &victory_formats::texture::Layout,
     at: usize,
@@ -1494,25 +1533,377 @@ fn fill_plane(
     dst: usize,
     bytes: usize,
     pitch: usize,
-) {
-    let _pin = crate::watch::title_memory_reading();
+) -> bool {
     // SAFETY: the list owns this full upload allocation until its GPU work completes.
     let out = unsafe { std::slice::from_raw_parts_mut(dst as *mut u8, bytes) };
     let mip = &layout.mips[0];
-    if mip.offset == 0
+    let straight = mip.offset == 0
         && mip.pitch as usize * layout.desc.element_bytes as usize == pitch
-        && bytes <= len
-        && crate::host::read_into(at as *const _, out)
-    {
-        return;
+        && bytes <= len;
+    // First without the runtime's lock on its mappings: a read that has
+    // every page is the plane's bytes whether a mapping changes meanwhile
+    // or not, and one that misses a page fails and is made again below,
+    // with the lock.
+    if !plane_pin() {
+        let read = if straight {
+            crate::host::read_into(at as *const _, out)
+        } else {
+            with_read(len, |read| {
+                crate::host::read_into(at as *const _, read)
+                    && layout.detile(read, 0, 0, out, pitch, bytes).is_ok()
+            })
+        };
+        if read {
+            return true;
+        }
     }
+    let _pin = crate::watch::title_memory_reading();
+    if straight && crate::host::read_into(at as *const _, out) {
+        return true;
+    }
+    // Asked ahead of the copy (it makes lazily mapped memory real), and true
+    // until the end of it: no mapping changes while the lock is held.
+    let there = plane_same() && committed(at as *const u8, len);
     with_read(len, |read| {
         crate::host::copy_mapped(read.as_mut_ptr(), at as *const u8, len, false);
         if let Err(error) = layout.detile(read, 0, 0, out, pitch, bytes) {
             out.fill(0);
             once!("could not copy the linear plane into the list's upload buffer: {error:?}");
+            return false;
         }
-    });
+        there
+    })
+}
+
+/// Whether a linear plane the CPU writes is uploaded again only when its
+/// memory changed (`VICTORY_PLANE_SAME=0`: by every list that uses it, every
+/// frame, as before; on by default).
+///
+/// Every single-level linear R8 texture counts as such a plane (a video's
+/// frames are), and each list that used one filled an upload buffer with all
+/// of it when it was submitted, changed or not.
+fn plane_same() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_PLANE_SAME").is_none_or(|v| v != "0"))
+}
+
+/// Whether such a plane is always read with the runtime's lock on its
+/// mappings held (`VICTORY_PLANE_PIN=1`: yes, as before; off by default: it
+/// is read without first).
+fn plane_pin() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_PLANE_PIN").is_some_and(|v| v == "1"))
+}
+
+/// The line at the start that names these settings.
+pub(crate) fn log_plane_settings() {
+    tracing::info!(
+        same = plane_same(),
+        pin = plane_pin(),
+        "linear planes the CPU writes: uploaded only when changed (VICTORY_PLANE_SAME), read with the mapping lock (VICTORY_PLANE_PIN)"
+    );
+}
+
+/// With [`plane_same`], since the start: uploads of such planes recorded,
+/// uploads left out, and the bytes of those.
+static PLANES: [std::sync::atomic::AtomicU64; 3] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 3];
+
+/// Whether a linear plane's memory changed, asked once a frame.
+///
+/// A digest alone doesn't say what the host copy holds: a list may be
+/// recorded and never submitted, or find no upload buffer. So an upload is
+/// left out only if the memory is what it was at the asking before, and an
+/// upload recorded under that same digest has been filled since
+/// (`Staging::plane_sent`).
+///
+/// shortcut: the buffer is filled when its list is submitted, after the
+/// digest is taken. Memory that changes before the fill and is back at the
+/// old bytes by the next asking is taken as unchanged, with the bytes
+/// between in the host copy.
+#[derive(Default)]
+struct Plane {
+    /// The memory at the last asking, its frame, and whether the uploads of
+    /// that frame are left out.
+    digest: Option<Digest>,
+    frame: u64,
+    skip: bool,
+    /// Askings in a row that found it changed (the first one counts), and
+    /// the frame until which it is taken as changing unasked.
+    changes: u32,
+    changing_until: u64,
+}
+
+impl Plane {
+    /// Changed at this many askings in a row: a video, ...
+    const VIDEO: u32 = 4;
+    /// ... uploaded by every list for this many frames, the one of the last
+    /// asking among them, without a look at its memory.
+    const CHANGING: u64 = 30;
+
+    /// Whether the upload is left out, and the digest that one made now is
+    /// recorded under (`None`: the memory wasn't looked at). Every list of a
+    /// frame gets the frame's one answer.
+    fn ask(
+        &mut self,
+        frame: u64,
+        digest: impl FnOnce() -> Digest,
+        sent: impl FnOnce() -> Option<Digest>,
+    ) -> (bool, Option<Digest>) {
+        if frame < self.changing_until {
+            return (false, None);
+        }
+        if self.digest.is_some() && self.frame == frame {
+            return (self.skip, self.digest);
+        }
+        let now = digest();
+        let same = self.digest == Some(now);
+        self.digest = Some(now);
+        self.frame = frame;
+        self.skip = same && sent() == Some(now);
+        if same {
+            self.changes = 0;
+        } else {
+            self.changes += 1;
+            if self.changes >= Plane::VIDEO {
+                // What is uploaded until then isn't looked at, so the next
+                // asking has nothing to compare with.
+                *self = Plane {
+                    changing_until: frame + Plane::CHANGING,
+                    ..Plane::default()
+                };
+            }
+        }
+        (self.skip, self.digest)
+    }
+}
+
+#[cfg(test)]
+mod plane_tests {
+    use super::{Plane, digest};
+
+    /// A plane whose uploads are all filled at once; returns whether each
+    /// frame's was left out.
+    fn frames(
+        plane: &mut Plane,
+        sent: &mut Option<super::Digest>,
+        from: u64,
+        contents: &[u8],
+    ) -> Vec<bool> {
+        (from..)
+            .zip(contents)
+            .map(|(frame, &byte)| {
+                let (skip, seen) = plane.ask(frame, || digest(&[byte; 256]), || *sent);
+                if !skip {
+                    *sent = seen;
+                }
+                skip
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_unchanged_plane_is_left_out_and_a_changed_one_is_not() {
+        let (mut plane, mut sent) = (Plane::default(), None);
+        assert_eq!(
+            frames(&mut plane, &mut sent, 1, &[1, 1, 1, 2, 2, 1, 1]),
+            [false, true, true, false, true, false, true]
+        );
+    }
+
+    /// Hashed once a frame: the lists after the first get its answer, also
+    /// when the upload of the first has been filled meanwhile.
+    #[test]
+    fn a_frame_has_one_hash_and_one_answer() {
+        let mut plane = Plane::default();
+        let one = digest(&[1; 64]);
+        let no_hash = || -> super::Digest { panic!("hashed twice in a frame") };
+        assert_eq!(plane.ask(7, || one, || None), (false, Some(one)));
+        assert_eq!(plane.ask(7, no_hash, || Some(one)), (false, Some(one)));
+        assert_eq!(plane.ask(8, || one, || Some(one)), (true, Some(one)));
+        assert_eq!(plane.ask(8, no_hash, || None), (true, Some(one)));
+    }
+
+    /// A list that was recorded and never submitted, or found no upload
+    /// buffer, has put nothing in the host copy.
+    #[test]
+    fn an_upload_that_was_not_filled_is_made_again() {
+        let mut plane = Plane::default();
+        let (one, two) = (digest(&[1; 64]), digest(&[2; 64]));
+        assert!(!plane.ask(1, || one, || None).0);
+        assert!(!plane.ask(2, || one, || None).0);
+        assert!(plane.ask(3, || one, || Some(one)).0);
+        assert!(!plane.ask(4, || two, || Some(one)).0);
+        assert!(
+            !plane.ask(5, || two, || Some(one)).0,
+            "only the old bytes were filled"
+        );
+        assert!(plane.ask(6, || two, || Some(two)).0);
+    }
+
+    /// Three changes in a row and then none aren't a video; four are.
+    #[test]
+    fn four_changes_in_a_row_are_a_video() {
+        let (mut plane, mut sent) = (Plane::default(), None);
+        frames(&mut plane, &mut sent, 1, &[1, 2, 3, 3, 4, 5, 6]);
+        assert_eq!((plane.changes, plane.changing_until), (3, 0));
+        frames(&mut plane, &mut sent, 8, &[7]);
+        assert_eq!((plane.changes, plane.changing_until), (0, 8 + 30));
+    }
+
+    /// A video is uploaded for 30 frames without a hash, the one of the
+    /// fourth change among them, and is looked at again after those.
+    #[test]
+    fn a_video_is_not_hashed_for_thirty_frames() {
+        let (mut plane, mut sent) = (Plane::default(), None);
+        frames(&mut plane, &mut sent, 1, &[1, 2, 3, 4]);
+        for frame in 4..34 {
+            let asked = plane.ask(
+                frame,
+                || panic!("a video was hashed in frame {frame}"),
+                || panic!("and compared"),
+            );
+            assert_eq!(asked, (false, None));
+        }
+        let hashed = std::cell::Cell::new(false);
+        plane.ask(
+            34,
+            || {
+                hashed.set(true);
+                digest(&[4; 256])
+            },
+            || None,
+        );
+        assert!(hashed.get());
+    }
+
+    /// The bytes of before a video are no reason to leave an upload out
+    /// after it: the uploads between were of others.
+    #[test]
+    fn the_bytes_of_before_a_video_are_uploaded_after_it() {
+        let (mut plane, mut sent) = (Plane::default(), None);
+        frames(&mut plane, &mut sent, 1, &[1, 2, 3, 4]);
+        // The frames between are recorded under no digest.
+        frames(&mut plane, &mut sent, 5, &[9; 29]);
+        assert_eq!(sent, None);
+        assert_eq!(frames(&mut plane, &mut sent, 34, &[4, 4]), [false, true]);
+        // Also where no list used it meanwhile.
+        let (mut plane, mut sent) = (Plane::default(), None);
+        frames(&mut plane, &mut sent, 1, &[1, 2, 3, 4]);
+        sent = Some(digest(&[4; 256]));
+        assert_eq!(frames(&mut plane, &mut sent, 34, &[4]), [false]);
+    }
+
+    /// A texture freed, or other memory in its place, has a new staging
+    /// buffer, and `Staging::forget` a new `Last`: nothing is known of it.
+    #[test]
+    fn a_texture_used_anew_starts_from_nothing() {
+        let mut last = super::Last::default();
+        let mut sent = None;
+        frames(&mut last.plane, &mut sent, 1, &[1, 2, 3, 4]);
+        assert!(last.plane.changing_until != 0);
+        last = super::Last::default();
+        let one = digest(&[1; 64]);
+        assert_eq!(last.plane.ask(5, || one, || None), (false, Some(one)));
+    }
+
+    /// A plane's real fill, for a layout whose rows are padded: what it puts
+    /// in the buffer, into rows as far apart as the memory's and further,
+    /// and whether it says that all was there. Every byte it can read is in
+    /// what is hashed: one changed byte anywhere changes the digest.
+    #[test]
+    fn a_padded_plane_is_filled_from_what_is_hashed() {
+        use victory_formats::texture::{Desc, Dimension, Layout, Swizzle};
+        use windows_sys::Win32::System::Memory::{
+            MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_NOACCESS, PAGE_READWRITE, VirtualAlloc,
+            VirtualFree,
+        };
+        const PAGE: usize = 4096;
+        let (width, height) = (100, 48);
+        let layout = Layout::new(&Desc {
+            dimension: Dimension::Tex2d,
+            width,
+            height,
+            depth: 1,
+            mips: 1,
+            element_bytes: 1,
+            block: 1,
+            samples: 1,
+            swizzle: Swizzle(0),
+        })
+        .unwrap();
+        let len = layout.bytes_from(0) as usize;
+        let apart = layout.mips[0].pitch as usize;
+        assert!(
+            apart > width as usize && len >= apart * height as usize,
+            "padded, and all in what is hashed"
+        );
+        assert!(len > 2 * PAGE);
+        // SAFETY: a reservation of our own; only what is committed is used.
+        unsafe {
+            let at = VirtualAlloc(
+                std::ptr::null(),
+                len.next_multiple_of(64 << 10),
+                MEM_RESERVE,
+                PAGE_NOACCESS,
+            )
+            .cast::<u8>();
+            assert!(!at.is_null());
+            let commit = |bytes: usize| {
+                assert!(!VirtualAlloc(at.cast(), bytes, MEM_COMMIT, PAGE_READWRITE).is_null())
+            };
+            // Its first page alone: no whole fill.
+            commit(PAGE);
+            at.write_bytes(0x5a, PAGE);
+            for pitch in [apart, 2 * apart] {
+                let mut out = vec![0u8; pitch * height as usize];
+                assert!(
+                    !super::fill_plane(
+                        &layout,
+                        at as usize,
+                        len,
+                        out.as_mut_ptr() as usize,
+                        out.len(),
+                        pitch
+                    ),
+                    "pages are missing"
+                );
+                assert_eq!(out[0], 0x5a, "what is there is taken");
+            }
+            commit(len);
+            let memory = std::slice::from_raw_parts_mut(at, len);
+            for (i, byte) in memory.iter_mut().enumerate() {
+                *byte = (i * 7 + i / 251) as u8;
+            }
+            for pitch in [apart, 2 * apart] {
+                let mut out = vec![0u8; pitch * height as usize];
+                let whole = super::fill_plane(
+                    &layout,
+                    at as usize,
+                    len,
+                    out.as_mut_ptr() as usize,
+                    out.len(),
+                    pitch,
+                );
+                assert!(whole || !super::plane_same(), "{pitch} apart");
+                for row in 0..height as usize {
+                    let there = &out[row * pitch..][..width as usize];
+                    assert_eq!(
+                        there,
+                        &memory[row * apart..][..width as usize],
+                        "row {row}, {pitch} apart"
+                    );
+                }
+            }
+            let was = digest(memory);
+            for i in 0..len {
+                memory[i] ^= 1;
+                assert!(digest(memory) != was, "byte {i}");
+                memory[i] ^= 1;
+            }
+            assert!(VirtualFree(at.cast(), 0, MEM_RELEASE) != 0);
+        }
+    }
 }
 
 /// Levels on demand: the levels a list claimed for its zeros
@@ -1838,6 +2229,20 @@ impl Staging {
             }
         }
         false
+    }
+
+    /// Whether a linear plane's upload is left out, as its memory is what the
+    /// host copy holds, and the digest that an upload made now is recorded
+    /// under ([`Plane::ask`]). Hashes all of [`Staging::memory`], which is
+    /// all that [`fill_plane`] reads, the rows' padding among it.
+    fn plane_unchanged(&self) -> (bool, Option<Digest>) {
+        let (at, len) = self.memory();
+        let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        last.plane.ask(
+            crate::frame::current(),
+            || with_title(at as *const u8, len, digest),
+            || *self.plane_sent.lock().unwrap_or_else(|e| e.into_inner()),
+        )
     }
 
     /// Returns the bytes of title memory read.
@@ -2764,6 +3169,7 @@ fn staging(resource: This, copy: &crate::resource::HostTexture, first: u32) -> O
         detiled: std::sync::atomic::AtomicU32::new(0),
         judged: [const { std::sync::atomic::AtomicU64::new(0) }; 2],
         waiting: std::sync::atomic::AtomicU64::new(0),
+        plane_sent: Mutex::default(),
         exact: std::sync::atomic::AtomicBool::new(BAKING.get()),
         gpu,
     });
