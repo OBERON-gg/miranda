@@ -582,6 +582,12 @@ pub(crate) fn retire<T: 'static>(object: T) {
         .push_back((started, Retired::Any(Box::new(object))));
 }
 
+/// How many objects were retired since the start.
+#[cfg(test)]
+pub(crate) fn retirements() -> u64 {
+    RETIREMENTS.iter().map(|n| n.load(Ordering::Relaxed)).sum()
+}
+
 /// [`retire`] for a resource.
 pub(crate) fn retire_resource(object: ID3D12Resource) {
     let queued = crate::queue::queued();
@@ -597,7 +603,6 @@ pub(crate) fn retire_resource(object: ID3D12Resource) {
 
 /// [`retire_resource`] for each of `objects`, with [`RETIRED`]'s lock taken
 /// once.
-#[allow(dead_code)] // the descriptor batches', which come next
 pub(crate) fn retire_resources(objects: Vec<ID3D12Resource>) {
     if objects.is_empty() {
         return;
@@ -1226,6 +1231,7 @@ fn create() -> anyhow::Result<Host> {
         tracing::info!("host D3D12 device ready");
         crate::texture::log_plane_settings();
         crate::bury::log_setting();
+        crate::descriptor::host::log_table_batch();
         crate::upload::reserve_early();
         Ok(Host {
             device,

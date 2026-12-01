@@ -947,6 +947,47 @@ pub(crate) fn release_dynamic(heap: usize, id: u64, first: u32, n: u32) {
     }
 }
 
+/// Calls `f` with the items of each run of the same key, in their order.
+#[cfg(windows)]
+fn each_run<K: PartialEq + Copy, T>(
+    items: impl IntoIterator<Item = (K, T)>,
+    mut f: impl FnMut(K, &[T]),
+) {
+    let (mut run, mut last) = (Vec::new(), None);
+    for (key, item) in items {
+        if let Some(last) = last.filter(|&last| last != key) {
+            f(last, &run);
+            run.clear();
+        }
+        last = Some(key);
+        run.push(item);
+    }
+    if let Some(last) = last {
+        f(last, &run);
+    }
+}
+
+/// [`release_dynamic`] for each of `slots`, with the heaps' lock taken once,
+/// and a host heap's once for each run of slots of it.
+#[cfg(windows)]
+pub(crate) fn release_dynamic_batch(slots: impl ExactSizeIterator<Item = (usize, u64, u32, u32)>) {
+    if slots.len() == 0 {
+        return;
+    }
+    let heaps = SHADER_HEAPS.read().unwrap_or_else(|e| e.into_inner());
+    each_run(
+        slots.map(|(heap, id, first, n)| ((heap, id), (first, n))),
+        |(heap, id), ranges| {
+            if heaps.iter().any(|&(_, _, h)| h == heap)
+            // SAFETY: registered heaps are live (removed when dropped).
+            && let Some(Some(host)) = unsafe { &*(heap as *const Heap) }.host.get()
+            {
+                host.release_many(id, ranges);
+            }
+        },
+    );
+}
+
 /// Runs `f` with the host heap of the title's largest view heap, if there is
 /// one (nothing is waited for).
 #[cfg(windows)]
@@ -980,6 +1021,25 @@ pub(crate) fn constant_slot(
     {
         host.constant_at(index, buffer, gpu, size);
     }
+}
+
+/// [`constant_slot`] for each of `slots` (heap, then index, address and
+/// bytes), all in `buffer`, with the heaps' lock taken once. What the slots
+/// of a run of the same heap held is let go together.
+#[cfg(windows)]
+pub(crate) fn constant_slots(
+    buffer: &windows::Win32::Graphics::Direct3D12::ID3D12Resource,
+    slots: impl IntoIterator<Item = (usize, (u32, u64, u32))>,
+) {
+    let heaps = SHADER_HEAPS.read().unwrap_or_else(|e| e.into_inner());
+    each_run(slots, |heap, run| {
+        if heaps.iter().any(|&(_, _, h)| h == heap)
+            // SAFETY: registered heaps are live (removed when dropped).
+            && let Some(Some(host)) = unsafe { &*(heap as *const Heap) }.host.get()
+        {
+            host.constant_at_batch(buffer, run);
+        }
+    });
 }
 
 #[cfg(windows)]

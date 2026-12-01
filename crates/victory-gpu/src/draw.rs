@@ -643,7 +643,7 @@ pub(crate) struct State {
     >,
     /// The list ran and its dynamic slots were given back.
     tables_gone: bool,
-    /// This recording, for [`crate::descriptor::host::HostHeap::make_listed`]
+    /// This recording, for [`crate::descriptor::host::HostHeap::make_listed_into`]
     /// (0: it has none yet).
     recording: u64,
     /// See [`State::rebinds`].
@@ -652,9 +652,18 @@ pub(crate) struct State {
 
 impl Drop for State {
     fn drop(&mut self) {
-        for &(heap, id, first, n) in &self.dynamic {
-            crate::descriptor::release_dynamic(heap, id, first, n);
-        }
+        give_back(&mut self.dynamic);
+    }
+}
+
+/// Gives the dynamic slots `dynamic` back, and empties it.
+fn give_back(dynamic: &mut Vec<(usize, u64, u32, u32)>) {
+    if crate::descriptor::host::table_batch() {
+        crate::descriptor::release_dynamic_batch(dynamic.drain(..));
+        return;
+    }
+    for (heap, id, first, n) in dynamic.drain(..) {
+        crate::descriptor::release_dynamic(heap, id, first, n);
     }
 }
 
@@ -674,9 +683,7 @@ impl State {
             static ONCE: std::sync::Once = std::sync::Once::new();
             ONCE.call_once(|| tracing::warn!("a list ran again after its descriptor tables were given back"));
         }
-        for (heap, id, first, n) in self.dynamic.drain(..) {
-            crate::descriptor::release_dynamic(heap, id, first, n);
-        }
+        give_back(&mut self.dynamic);
         self.fresh_tables.clear();
         self.recording = 0;
         self.root_srv_slots.clear();
@@ -1565,9 +1572,7 @@ fn heap_buffer_pass(heap: &crate::descriptor::Heap, host: &crate::descriptor::ho
 
 impl State {
     pub(crate) fn reset(&mut self, pipeline: This) {
-        for (heap, id, first, n) in self.dynamic.drain(..) {
-            crate::descriptor::release_dynamic(heap, id, first, n);
-        }
+        give_back(&mut self.dynamic);
         self.pipeline = pipeline as usize;
         self.heaps = [0; 2];
         self.graphics.clear();
@@ -5241,20 +5246,38 @@ impl State {
                 self.recording = NEXT.fetch_add(1, Ordering::Relaxed);
             }
             let recording = self.recording;
+            let together = crate::descriptor::host::table_batch();
+            // (Its copies are made, and what its slots held is let go, when
+            // it is dropped: before the draw that reads them is recorded.)
+            let mut batch = crate::descriptor::host::TableBatch::new();
             // The whole range: a shader may index past the entries its
             // used-resource list names (descriptor arrays).
             for k in 0..n {
                 let index = first + k;
+                let kind_of = |listed: &crate::descriptor::host::Listed| {
+                    group
+                        .entry(k)
+                        .map(|u| u.kind)
+                        .or_else(|| selected.binary_search(&k).ok().and(listed.kind))
+                };
+                // Whether the view itself will be needed below, as far as is
+                // known here (if it is after all, it is looked up there).
+                let wanted = |listed: crate::descriptor::host::Listed| {
+                    together
+                        && kind_of(&listed).is_some_and(|kind| {
+                            kind != ResourceType::Srv
+                                || listed.ready.0 != list.epoch()
+                                || listed.ready.1 != TESTED_DEPTH.get().0
+                        })
+                };
                 // A view this list has made before: its descriptor copied,
                 // and nothing more if nothing changed in the list since.
                 if list_views
                     && let Some(words) = crate::descriptor::record_at(table + u64::from(k) * 32)
-                    && let Some(mut listed) = host.make_listed(recording, words, index)
+                    && let Some((mut listed, view)) =
+                        host.make_listed_into(recording, words, index, wanted, &mut batch)
                 {
-                    let kind = group
-                        .entry(k)
-                        .map(|u| u.kind)
-                        .or_else(|| selected.binary_search(&k).ok().and(listed.kind));
+                    let kind = kind_of(&listed);
                     let was = (listed.ready, listed.tabled);
                     if let Some(kind) = kind {
                         let tested = TESTED_DEPTH.get();
@@ -5262,7 +5285,9 @@ impl State {
                             if listed.ready.2 {
                                 TESTED_DEPTH.set((tested.0, true));
                             }
-                        } else if let Some(view) = crate::descriptor::host::listed_view(recording, words) {
+                        } else if let Some(view) =
+                            view.or_else(|| crate::descriptor::host::listed_view(recording, words))
+                        {
                             let _ = crate::residency::take_staging_deferred();
                             TESTED_DEPTH.set((tested.0, false));
                             readable(list, kind, &view);
@@ -5298,19 +5323,19 @@ impl State {
                 match crate::descriptor::view(table + u64::from(k) * 32) {
                     Some(View::Constant(address, size)) => {
                         if let Some((buffer, gpu)) = list.place_constant(address as usize, size as usize) {
-                            host.constant_at(index, &buffer, gpu, size);
+                            host.constant_at_into(index, &buffer, gpu, size, &mut batch);
                             continue;
                         }
                         let Some((buffer, gpu, to)) = list.scratch_held(u64::from(size)) else {
-                            host.make_null(index);
+                            host.make_null_into(index, &mut batch);
                             continue;
                         };
                         let slot = (std::ptr::from_ref(heap) as usize, index);
                         list.defer_constants(to, address as *const u8, size as usize, slot);
-                        host.constant_at(index, &buffer, gpu, size);
+                        host.constant_at_into(index, &buffer, gpu, size, &mut batch);
                     }
                     Some(view) => {
-                        host.make_at(index, &view);
+                        host.make_at_into(index, &view, &mut batch);
                         let kind = used.map(|u| u.kind).or_else(|| {
                             selected.binary_search(&k).ok().and_then(|_| view_kind(&view))
                         });
@@ -5332,13 +5357,14 @@ impl State {
                         }
                     }
                     None => {
-                        host.make_null(index);
+                        host.make_null_into(index, &mut batch);
                         if used.is_some() {
                             once!(slot, "a table entry without a view");
                         }
                     }
                 }
             }
+            drop(batch);
             made.push((slot, first * 32));
         }
         made

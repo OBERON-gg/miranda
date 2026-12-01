@@ -1179,7 +1179,18 @@ impl Host {
         // several threads, a slot always on the same one, in the steps'
         // order.)
         let parts = if ops.len() < 256 { 1 } else { 8 };
+        let together = crate::descriptor::host::table_batch();
         crate::land::each_under(parts, &|part| {
+            if together {
+                let slots = ops.iter().filter_map(|op| match op.to {
+                    To::Slot(heap, index) if index as usize / 4 % parts == part => {
+                        Some((heap, (index, gpu + op.at, op.len as u32)))
+                    }
+                    _ => None,
+                });
+                crate::descriptor::constant_slots(&own.between, slots);
+                return;
+            }
             for op in &ops {
                 if let To::Slot(heap, index) = &op.to
                     && *index as usize / 4 % parts == part
