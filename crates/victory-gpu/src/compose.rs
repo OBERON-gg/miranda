@@ -220,6 +220,135 @@ impl Composer {
     }
 }
 
+/// Whether the composer is made on a thread of its own ([`Aside`]), so that
+/// the thread that presents doesn't wait for its shaders and pipeline; the
+/// base plane is shown alone until it is there. `VICTORY_COMPOSER_ASIDE=1`:
+/// yes; `0`: no, as before; unset, the default: yes only with
+/// `VICTORY_FRAMEGEN=1`.
+pub(crate) fn aside_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let value = |name| std::env::var(name).ok();
+        aside_wanted(
+            value("VICTORY_COMPOSER_ASIDE").as_deref(),
+            value("VICTORY_FRAMEGEN").as_deref(),
+        )
+    })
+}
+
+/// [`aside_on`] by the two variables' values. Pure, for testing.
+fn aside_wanted(aside: Option<&str>, framegen: Option<&str>) -> bool {
+    match aside.map(str::trim) {
+        Some("1") => true,
+        Some("0") => false,
+        _ => framegen.is_some_and(|v| v.trim() == "1"),
+    }
+}
+
+/// The line at the start that names the setting.
+pub(crate) fn log_aside() {
+    tracing::info!(
+        aside = aside_on(),
+        "the two-plane composer is made on a thread of its own (VICTORY_COMPOSER_ASIDE)"
+    );
+}
+
+/// Whether the composer goes when the swap chain changes its format. Made
+/// aside it stays: it draws only two planes, always in the same format
+/// (`Host::present_planes`), whatever the base plane alone was shown in
+/// meanwhile. Dropped for that, it would be made, dropped and made again for
+/// ever where the two formats differ.
+pub(crate) fn goes_with_format(was: DXGI_FORMAT, now: DXGI_FORMAT, aside: bool) -> bool {
+    was != now && !aside
+}
+
+/// The composer for `format`; `None` while it is made aside ([`aside_on`]).
+pub(crate) fn composer(host: &Host, format: DXGI_FORMAT) -> Option<Result<Composer, String>> {
+    if !aside_on() {
+        return Some(Composer::new(host, format).map_err(|e| e.to_string()));
+    }
+    static ASIDE: Aside<Composer> = Aside::new();
+    ASIDE.ask(format.0, move || {
+        let began = std::time::Instant::now();
+        let host = crate::host::host().ok_or("no host")?;
+        let made = Composer::new(host, format).map_err(|e| e.to_string())?;
+        tracing::info!(
+            ms = began.elapsed().as_millis(),
+            "the two-plane composer was made on a thread of its own (VICTORY_COMPOSER_ASIDE)"
+        );
+        Ok(made)
+    })
+}
+
+/// What was asked for (its key), and what came of it once it has.
+type Asked<T> = Option<(i32, Option<Result<T, String>>)>;
+
+/// Something made on a thread of its own while those who ask for it go on.
+pub(crate) struct Aside<T>(std::sync::Mutex<Asked<T>>);
+
+impl<T: Send> Aside<T> {
+    const fn new() -> Self {
+        Aside(std::sync::Mutex::new(None))
+    }
+
+    fn slot(&self) -> std::sync::MutexGuard<'_, Asked<T>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// What `make` made for `key`, given once; `None` while a thread makes
+    /// it, which the first to ask begins. If no thread can be started it is
+    /// made here. However it fails, the next to ask begins again.
+    fn ask<F>(&'static self, key: i32, make: F) -> Option<Result<T, String>>
+    where
+        F: Fn() -> Result<T, String> + Copy + Send + 'static,
+    {
+        self.ask_by(key, make, |work| {
+            std::thread::Builder::new()
+                .name("victory-composer".into())
+                .spawn(work)
+                .is_ok()
+        })
+    }
+
+    /// [`Aside::ask`], the thread started by `start` (whether it was).
+    fn ask_by<F>(
+        &'static self,
+        key: i32,
+        make: F,
+        start: impl FnOnce(Box<dyn FnOnce() + Send>) -> bool,
+    ) -> Option<Result<T, String>>
+    where
+        F: Fn() -> Result<T, String> + Copy + Send + 'static,
+    {
+        {
+            let mut slot = self.slot();
+            if let Some((asked, made)) = slot.as_mut()
+                && *asked == key
+            {
+                let made = made.take()?;
+                *slot = None;
+                return Some(made);
+            }
+            *slot = Some((key, None));
+        }
+        let work = move || {
+            let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(make))
+                .unwrap_or_else(|_| Err("making it panicked".into()));
+            // (Another may have been asked for since.)
+            if let Some((asked, there @ None)) = self.slot().as_mut()
+                && *asked == key
+            {
+                *there = Some(made);
+            }
+        };
+        if start(Box::new(work)) {
+            return None;
+        }
+        *self.slot() = None;
+        Some(make())
+    }
+}
+
 /// Select a legal float-sampled view of a display plane, preserving a typed
 /// resource's format. Typeless resources use the corresponding display type.
 pub(crate) fn view(d: &D3D12_RESOURCE_DESC) -> Option<DXGI_FORMAT> {
@@ -559,5 +688,234 @@ mod tests {
             }
             eprintln!("D3D12 display-plane readback RGBA: {pixels:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod aside_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+    use std::sync::{Condvar, Mutex};
+    use std::time::{Duration, Instant};
+
+    /// What a test's maker waits for.
+    struct Gate(Mutex<bool>, Condvar);
+
+    impl Gate {
+        fn new() -> &'static Gate {
+            Box::leak(Box::new(Gate(Mutex::new(false), Condvar::new())))
+        }
+        fn open(&self) {
+            *self.0.lock().unwrap() = true;
+            self.1.notify_all();
+        }
+        /// Waits until it is open, ten seconds at most: whether it is.
+        fn pass(&self) -> bool {
+            let (lock, limit) = (self.0.lock().unwrap(), Duration::from_secs(10));
+            *self
+                .1
+                .wait_timeout_while(lock, limit, |open| !*open)
+                .unwrap()
+                .0
+        }
+    }
+
+    fn leaked<T>(value: T) -> &'static T {
+        Box::leak(Box::new(value))
+    }
+
+    /// Asks until there is an answer, ten seconds at most.
+    fn until<T>(mut ask: impl FnMut() -> Option<T>) -> T {
+        let began = Instant::now();
+        loop {
+            if let Some(answer) = ask() {
+                return answer;
+            }
+            assert!(began.elapsed() < Duration::from_secs(10), "no answer");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// Asking (as presenting does) goes on at once while it is made, by one
+    /// thread; what was made is given once. No GPU is needed.
+    #[test]
+    fn asking_does_not_wait_while_it_is_made() {
+        let aside: &'static Aside<u32> = leaked(Aside::new());
+        let (gate, begun) = (Gate::new(), leaked(AtomicU32::new(0)));
+        let ask = move || {
+            aside.ask(28, move || {
+                begun.fetch_add(1, SeqCst);
+                if gate.pass() {
+                    Ok(7)
+                } else {
+                    Err("the gate stayed shut".into())
+                }
+            })
+        };
+        // It can't be made before the gate is open, which is after these.
+        let mut longest = Duration::ZERO;
+        for _ in 0..1000 {
+            let began = Instant::now();
+            assert_eq!(ask(), None);
+            longest = longest.max(began.elapsed());
+        }
+        assert!(longest < Duration::from_secs(1), "one ask took {longest:?}");
+        gate.open();
+        assert_eq!(until(ask), Ok(7));
+        assert_eq!(begun.load(SeqCst), 1, "one thread made it");
+        // Given once: the next to ask has it made again.
+        assert_eq!(ask(), None);
+        assert_eq!(until(ask), Ok(7));
+        assert_eq!(begun.load(SeqCst), 2);
+    }
+
+    /// An error and a panic are answers, not a wait for ever, and the next
+    /// to ask begins again. No GPU is needed.
+    #[test]
+    fn a_failure_is_told_and_tried_again() {
+        let aside: &'static Aside<u32> = leaked(Aside::new());
+        let begun = leaked(AtomicU32::new(0));
+        let ask = move || {
+            aside.ask(28, move || match begun.fetch_add(1, SeqCst) {
+                0 => Err("refused".into()),
+                // (Without the panic's message.)
+                1 => std::panic::resume_unwind(Box::new("on purpose")),
+                n => Ok(n),
+            })
+        };
+        assert_eq!(until(ask), Err("refused".into()));
+        assert_eq!(until(ask), Err("making it panicked".into()));
+        assert_eq!(until(ask), Ok(2));
+    }
+
+    /// Without a thread it is made by the one who asks, and nothing is left
+    /// waiting. No GPU is needed.
+    #[test]
+    fn without_a_thread_it_is_made_here() {
+        let aside: &'static Aside<u32> = leaked(Aside::new());
+        for n in [3, 4] {
+            let here = std::thread::current().id();
+            let made = aside.ask_by(
+                28,
+                move || {
+                    (std::thread::current().id() == here)
+                        .then_some(n)
+                        .ok_or_else(String::new)
+                },
+                |_| false,
+            );
+            assert_eq!(made, Some(Ok(n)));
+            assert!(aside.slot().is_none());
+        }
+    }
+
+    /// What was made for one format is not given for another, though it
+    /// comes later. No GPU is needed.
+    #[test]
+    fn what_was_made_for_another_format_is_not_given() {
+        let aside: &'static Aside<u32> = leaked(Aside::new());
+        let (first, second, done) = (Gate::new(), Gate::new(), Gate::new());
+        let mut works = Vec::new();
+        let mut ask = |key: i32, gate: &'static Gate| {
+            aside.ask_by(
+                key,
+                move || {
+                    if gate.pass() {
+                        Ok(key as u32)
+                    } else {
+                        Err("the gate stayed shut".into())
+                    }
+                },
+                |work| {
+                    works.push(work);
+                    true
+                },
+            )
+        };
+        assert_eq!(ask(28, first), None);
+        assert_eq!(ask(24, second), None);
+        assert_eq!(ask(24, second), None);
+        let mut works = works.into_iter();
+        // The first format's is done, then: nothing for the second.
+        first.open();
+        works.next().unwrap()();
+        let begins = |_: Box<dyn FnOnce() + Send>| -> bool { panic!("it is being made") };
+        let none = || -> Result<u32, String> { unreachable!() };
+        assert_eq!(aside.ask_by(24, none, begins), None);
+        second.open();
+        let work = works.next().unwrap();
+        std::thread::spawn(move || {
+            work();
+            done.open();
+        });
+        assert!(done.pass());
+        assert_eq!(aside.ask_by(24, none, begins), Some(Ok(24)));
+        assert!(works.next().is_none(), "two were begun");
+    }
+
+    /// Off unless frame generation is on, or it is asked for. No GPU is
+    /// needed.
+    #[test]
+    fn it_is_made_aside_with_frame_generation_or_when_asked() {
+        for (aside, framegen, wanted) in [
+            (None, None, false),
+            (None, Some("0"), false),
+            (None, Some("1"), true),
+            (Some("0"), Some("1"), false),
+            (Some(" 0 "), Some("1"), false),
+            (Some("1"), None, true),
+            (Some("1"), Some("0"), true),
+            (Some(""), Some(" 1 "), true),
+            (Some("yes"), None, false),
+        ] {
+            assert_eq!(
+                aside_wanted(aside, framegen),
+                wanted,
+                "{aside:?} {framegen:?}"
+            );
+        }
+    }
+
+    /// The swap chain goes to the base plane's format while the composer is
+    /// made and back after: made aside, the composer stays, so that it isn't
+    /// made again and again. No GPU is needed.
+    #[test]
+    fn a_composer_made_aside_outlives_a_change_of_format() {
+        let (two, base) = (DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R10G10B10A2_UNORM);
+        for (was, now) in [(two, base), (base, two)] {
+            assert!(!goes_with_format(was, now, true));
+            assert!(goes_with_format(was, now, false), "as before");
+        }
+        for aside in [false, true] {
+            assert!(!goes_with_format(two, two, aside));
+        }
+    }
+
+    /// A composer made on another thread is the host's as one made here.
+    #[test]
+    fn a_composer_is_made_on_another_thread() {
+        let Some(host) = crate::host::host() else {
+            eprintln!("no host GPU; skipped");
+            return;
+        };
+        let format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        let aside: &'static Aside<Composer> = leaked(Aside::new());
+        let begun_by = leaked(Mutex::new(None));
+        let composer = until(|| {
+            aside.ask(format.0, move || {
+                *begun_by.lock().unwrap() = Some(std::thread::current().id());
+                let host = crate::host::host().ok_or("no host")?;
+                Composer::new(host, format).map_err(|e| e.to_string())
+            })
+        });
+        let composer = composer.expect("a composer");
+        assert_ne!(
+            begun_by.lock().unwrap().unwrap(),
+            std::thread::current().id()
+        );
+        let here = Composer::new(host, format).expect("one made here");
+        assert_eq!(composer.step, here.step);
+        // SAFETY: a plain device query.
+        assert!(unsafe { host.device.GetDeviceRemovedReason() }.is_ok());
     }
 }

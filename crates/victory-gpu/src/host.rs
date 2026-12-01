@@ -1240,6 +1240,7 @@ fn create() -> anyhow::Result<Host> {
         crate::texture::log_plane_settings();
         crate::bury::log_setting();
         crate::descriptor::host::log_table_batch();
+        crate::compose::log_aside();
         crate::upload::reserve_early();
         Ok(Host {
             device,
@@ -11204,7 +11205,12 @@ impl Host {
         let state_u32 = state;
         let p = presenter.as_mut()?;
         if planes.is_some() && p.composer.is_none() {
-            match crate::compose::Composer::new(self, format) {
+            let Some(made) = crate::compose::composer(self, format) else {
+                // Still being made: the base plane alone meanwhile.
+                drop(presentation);
+                return self.present_planes(texture, state_u32, None, frame, video);
+            };
+            match made {
                 Ok(c) => p.composer = Some(c),
                 Err(e) => {
                     tracing::warn!(error = %e, "two-plane composer not made; showing base plane only");
@@ -11227,7 +11233,11 @@ impl Host {
             })?;
             match resized {
                 Ok(()) => {
-                    if p.format != format {
+                    if crate::compose::goes_with_format(
+                        p.format,
+                        format,
+                        crate::compose::aside_on(),
+                    ) {
                         p.composer = None;
                     }
                     (p.width, p.height, p.format) = (width, height, format);
@@ -11247,7 +11257,11 @@ impl Host {
             }
         }
         if planes.is_some() && p.composer.is_none() {
-            match crate::compose::Composer::new(self, format) {
+            let Some(made) = crate::compose::composer(self, format) else {
+                drop(presentation);
+                return self.present_planes(texture, state_u32, None, frame, video);
+            };
+            match made {
                 Ok(c) => p.composer = Some(c),
                 Err(e) => {
                     tracing::warn!(error = %e, "two-plane composer not made after resize; showing base plane only");
