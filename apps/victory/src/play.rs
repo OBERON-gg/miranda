@@ -1067,7 +1067,7 @@ mod tests {
             #[command(flatten)]
             play: Play,
         }
-        let exe = Path::new(r"C:\Games\GTA VI's\game_scarlett_master.exe");
+        let exe = Path::new(r"C:\Games\Title's\game_scarlett_master.exe");
         let first = [
             "x", "--series-s", "--dlss", "performance", "--framegen", "2", "--fg-type", "dlss", "--set", "VICTORY_MFG_UNLOCKER=1", "--set",
             "VICTORY_X=a b", "--preload",
@@ -1076,7 +1076,7 @@ mod tests {
         let args = restart_args(&o, exe);
         assert_eq!(
             args,
-            r"play 'C:\Games\GTA VI''s\game_scarlett_master.exe' --series-s --res '1440' --dlss 'performance' --framegen 2 --fg-type 'dlss' --fps 1000 --set 'VICTORY_MFG_UNLOCKER=1' --set 'VICTORY_X=a b'"
+            r"play 'C:\Games\Title''s\game_scarlett_master.exe' --series-s --res '1440' --dlss 'performance' --framegen 2 --fg-type 'dlss' --fps 1000 --set 'VICTORY_MFG_UNLOCKER=1' --set 'VICTORY_X=a b'"
         );
         // Read back as PowerShell reads it: the same options again, and no preload.
         let mut words: Vec<String> = Vec::new();
@@ -1100,7 +1100,7 @@ mod tests {
         let plain = Line::try_parse_from(["x"]).unwrap().play;
         assert_eq!(
             restart_args(&plain, exe),
-            r"play 'C:\Games\GTA VI''s\game_scarlett_master.exe' --res '1440' --dlss 'quality' --fg-type 'auto' --fps 1000"
+            r"play 'C:\Games\Title''s\game_scarlett_master.exe' --res '1440' --dlss 'quality' --fg-type 'auto' --fps 1000"
         );
     }
 
@@ -1108,13 +1108,13 @@ mod tests {
     fn the_verbatim_prefix_goes_and_a_share_keeps_its_server() {
         let plain = |p: &str| without_verbatim_prefix(Path::new(p));
         assert_eq!(
-            plain(r"\\?\C:\Games\GTA6\game_scarlett_master.exe"),
-            Path::new(r"C:\Games\GTA6\game_scarlett_master.exe")
+            plain(r"\\?\C:\Games\Title\game_scarlett_master.exe"),
+            Path::new(r"C:\Games\Title\game_scarlett_master.exe")
         );
         // What `canonicalize` gives a title on a network share or mapped drive: still a share.
         assert_eq!(
-            plain(r"\\?\UNC\nas\games\GTA6\game_scarlett_master.exe"),
-            Path::new(r"\\nas\games\GTA6\game_scarlett_master.exe")
+            plain(r"\\?\UNC\nas\games\Title\game_scarlett_master.exe"),
+            Path::new(r"\\nas\games\Title\game_scarlett_master.exe")
         );
         assert_eq!(
             plain(r"D:\dump\game_scarlett_master.exe"),
