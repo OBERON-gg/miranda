@@ -96,9 +96,39 @@ pub(crate) fn allow_staging_growth(bake: bool) -> bool {
     has_growth_reserve(sample_commit(now), bake)
 }
 
+/// The memory budgets of a smaller PC (`VICTORY_RESIDENCY_LIMITED`: unset,
+/// the default, as before: with 32 GiB of RAM or less; `1`: on whatever the
+/// RAM; `0`: off whatever the RAM).
 pub(crate) fn limited_host_ram() -> bool {
     static LIMITED: OnceLock<bool> = OnceLock::new();
-    *LIMITED.get_or_init(|| memory_status().is_some_and(|s| s.ullTotalPhys <= 32 * GIB))
+    *LIMITED.get_or_init(|| {
+        limited_by(
+            std::env::var("VICTORY_RESIDENCY_LIMITED").ok().as_deref(),
+            || memory_status().map(|s| s.ullTotalPhys),
+        )
+    })
+}
+
+/// [`limited_host_ram`] by the variable's value and the PC's RAM (asked only
+/// when the value doesn't decide). Pure, for testing.
+fn limited_by(forced: Option<&str>, ram: impl FnOnce() -> Option<u64>) -> bool {
+    match forced.map(str::trim) {
+        Some("1") => true,
+        Some("0") => false,
+        _ => ram().is_some_and(|total| total <= 32 * GIB),
+    }
+}
+
+/// The line at the start that names the setting.
+pub(crate) fn log_limited() {
+    tracing::info!(
+        limited = limited_host_ram(),
+        forced = std::env::var("VICTORY_RESIDENCY_LIMITED")
+            .ok()
+            .as_deref()
+            .unwrap_or("no"),
+        "host-memory budgets of a smaller PC (VICTORY_RESIDENCY_LIMITED)"
+    );
 }
 
 fn next_pressure(was: bool, physical: u64, commit: u64) -> bool {
@@ -213,6 +243,20 @@ pub(crate) fn prefetch_limit(bytes: u64, pressure: bool, critical: bool, limited
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_small_pc_budgets_go_by_the_ram_unless_forced() {
+        let never = || -> Option<u64> { panic!("the RAM isn't asked when the value decides") };
+        assert!(limited_by(Some("1"), never));
+        assert!(limited_by(Some(" 1 "), never));
+        assert!(!limited_by(Some("0"), never));
+        // Unset, or another value: as before, by the RAM.
+        assert!(limited_by(None, || Some(32 * GIB)));
+        assert!(limited_by(None, || Some(34_028_154_880)), "this PC's 32 GB");
+        assert!(!limited_by(None, || Some(32 * GIB + 1)));
+        assert!(!limited_by(Some("yes"), || Some(48 * GIB)));
+        assert!(!limited_by(None, || None), "the RAM not known");
+    }
 
     #[test]
     fn bake_and_lookahead_leave_room_for_live_game_allocations() {

@@ -1912,13 +1912,34 @@ pub(crate) fn wait_spin() -> u64 {
 /// streams in 38.9 ms a frame in place of 41.6 (runs v5q, v6q; gameplay not measured, the
 /// title's own threads want processors there, hence 6 of 16).
 fn wide_threads() -> usize {
-    static ASKED: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
-    let asked = *ASKED.get_or_init(|| {
-        let n = std::env::var("VICTORY_WIDE_THREADS").ok()?.trim().parse::<usize>().ok()?.clamp(1, 32);
-        tracing::info!(n, "threads kept for refreshes on several threads (VICTORY_WIDE_THREADS)");
-        Some(n)
-    });
-    asked.unwrap_or_else(|| std::thread::available_parallelism().map_or(4, |n| n.get() * 3 / 8).clamp(2, 8))
+    // Worked out once: `available_parallelism` asks Windows each time (the
+    // process's affinity), and this is asked for each batch of refreshes,
+    // thousands of times a frame. An affinity changed during a run isn't seen.
+    static THREADS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *THREADS.get_or_init(|| {
+        let asked = asked_wide_threads(std::env::var("VICTORY_WIDE_THREADS").ok().as_deref());
+        if let Some(n) = asked {
+            tracing::info!(
+                n,
+                "threads kept for refreshes on several threads (VICTORY_WIDE_THREADS)"
+            );
+        }
+        wide_threads_of(
+            asked,
+            std::thread::available_parallelism().ok().map(|n| n.get()),
+        )
+    })
+}
+
+/// `VICTORY_WIDE_THREADS`'s value as a count, 1 to 32. Pure, for testing.
+fn asked_wide_threads(value: Option<&str>) -> Option<usize> {
+    Some(value?.trim().parse::<usize>().ok()?.clamp(1, 32))
+}
+
+/// [`wide_threads`] by the count asked and the logical processors. Pure,
+/// for testing.
+fn wide_threads_of(asked: Option<usize>, logical: Option<usize>) -> usize {
+    asked.unwrap_or_else(|| logical.map_or(4, |n| n * 3 / 8).clamp(2, 8))
 }
 
 fn run_scoped_helper(workers: &Workers, work: ScopedWork, len: usize, grain: usize, chunks: usize) {
@@ -2476,9 +2497,33 @@ pub(crate) fn back_line(frames: f64) {
 
 #[cfg(test)]
 mod wide_tests {
-    use super::{Job, PIECE, WIDE_JOB, copy_jobs, find_pieces, wide};
+    use super::{
+        Job, PIECE, WIDE_JOB, asked_wide_threads, copy_jobs, find_pieces, wide, wide_threads,
+        wide_threads_of,
+    };
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn the_thread_count_is_worked_out_as_before() {
+        assert_eq!(wide_threads_of(None, Some(16)), 6);
+        assert_eq!(wide_threads_of(None, Some(32)), 8);
+        assert_eq!(wide_threads_of(None, Some(4)), 2);
+        assert_eq!(wide_threads_of(None, None), 4);
+        assert_eq!(wide_threads_of(Some(3), Some(32)), 3);
+        assert_eq!(asked_wide_threads(Some(" 12 ")), Some(12));
+        assert_eq!(asked_wide_threads(Some("0")), Some(1));
+        assert_eq!(asked_wide_threads(Some("99")), Some(32));
+        assert_eq!(asked_wide_threads(Some("x")), None);
+        assert_eq!(asked_wide_threads(None), None);
+    }
+
+    #[test]
+    fn the_thread_count_stays_the_same_in_a_run() {
+        let first = wide_threads();
+        assert!((1..=32).contains(&first));
+        assert_eq!(wide_threads(), first);
+    }
 
     /// Waits awake `us` microseconds.
     fn busy(us: u64) {

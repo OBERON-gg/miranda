@@ -1242,6 +1242,7 @@ fn create() -> anyhow::Result<Host> {
         crate::descriptor::host::log_table_batch();
         crate::compose::log_aside();
         crate::pipeline::hold::log_setting();
+        crate::residency::log_limited();
         crate::upload::reserve_early();
         Ok(Host {
             device,
