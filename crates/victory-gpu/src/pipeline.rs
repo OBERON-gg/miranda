@@ -860,6 +860,8 @@ static FUNCTIONS: Table<24> = {
 };
 
 #[cfg(windows)]
+pub(crate) mod hold;
+#[cfg(windows)]
 pub(crate) mod host;
 #[cfg(windows)]
 pub mod known;

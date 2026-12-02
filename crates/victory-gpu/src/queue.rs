@@ -1204,6 +1204,11 @@ fn show_planes(
     overlay: Option<(&windows::Win32::Graphics::Direct3D12::ID3D12Resource, u32)>,
     what: Shown,
 ) {
+    // A first start's frame that lacks many pipelines still being made: the
+    // window keeps the last frame shown (`VICTORY_FIRST_HOLD`).
+    if crate::pipeline::hold::present_held() {
+        return;
+    }
     let Some(host) = crate::host::host() else {
         return;
     };
