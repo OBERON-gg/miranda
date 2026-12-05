@@ -1,7 +1,7 @@
 //! `victory play`, and `victory` started with no command at all (a double
 //! click): the title with the settings this fork plays with, so that the
 //! program alone, put beside the title's `game_scarlett_master.exe`, is all
-//! there is to start. What `scripts\play-foxhound.ps1` does, built in.
+//! there is to start. What `scripts\play-nvidia.ps1` does, built in.
 //!
 //! Nothing is written beside the program or into the title's folder: the
 //! settings the F1 menu saves (`victory-settings.txt`), the logs and NVIDIA's
@@ -50,7 +50,7 @@ const FETCH_D3D12: &str = include_str!("../../../scripts/get-d3d12.ps1");
 /// The two AMD files FSR 3 frame generation loads.
 const FSR_FILES: [&str; 2] = ["amd_fidelityfx_loader_dx12.dll", "amd_fidelityfx_framegeneration_dx12.dll"];
 
-/// The settings the title is started with (`scripts\play-foxhound.ps1` has
+/// The settings the title is started with (`scripts\play-nvidia.ps1` has
 /// the same, with what each is for).
 const SETTINGS: &[(&str, &str)] = &[
     // Submission and copy machinery
@@ -72,10 +72,9 @@ const SETTINGS: &[(&str, &str)] = &[
     ("VICTORY_SHOW_AFTER", "1"),
     ("VICTORY_MAP_THREADS", "1"),
     // A frame's texture passes within 8 ms together; helpers woken at each submission's start
-    // (foxhound 0.2.0-pre.4, from its PR #13; its launcher sets 8 and 1)
     ("VICTORY_TEXSPK_PASS_MS", "8"),
     ("VICTORY_PASSES_HOT", "1"),
-    // The layer's threads a frame waits for, above normal priority (foxhound: cutscene worst second 74.8 -> 63.8 ms)
+    // The layer's threads a frame waits for, above normal priority (cutscene worst second 74.8 -> 63.8 ms)
     ("VICTORY_HELPER_PRIORITY", "1"),
     // Shader writes into big write-combined copies stay on the card
     ("VICTORY_WC_NO_BACK", "1"),
@@ -472,7 +471,7 @@ fn log_file(logs: &Path) -> Result<PathBuf> {
     Ok(logs.join(format!("{LOG_PREFIX}{}-{}.log", stamp(now), std::process::id())))
 }
 
-/// The start of the built-in launcher's log names (scripts\play-foxhound.ps1's
+/// The start of the built-in launcher's log names (scripts\play-nvidia.ps1's
 /// are `victory-nvidia-<date>-<time>.log`, kept apart from these).
 const LOG_PREFIX: &str = "victory-nvidia-play-";
 

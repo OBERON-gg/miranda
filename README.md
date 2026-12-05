@@ -177,15 +177,14 @@ Options, requirements in full and the details are under
 
 ## What Miranda changes
 
-Miranda changes the script launcher, `scripts\play-foxhound.ps1` (also
-started as `scripts\play-nvidia.ps1`):
+Miranda changes the script launcher, `scripts\play-nvidia.ps1`:
 
 - **The same three switches as `miranda.exe`.** A frame's texture passes go
   through within 8 ms together (`VICTORY_TEXSPK_PASS_MS=8`), helper threads
   wake at the start of each submission (`VICTORY_PASSES_HOT=1`), and the
   layer's threads that a frame waits for run above normal priority
   (`VICTORY_HELPER_PRIORITY=1`). With these, the worst second in cutscenes
-  went from 74.8 to 63.8 ms, from Miranda's and foxhound's work.
+  went from 74.8 to 63.8 ms.
 - **Fills kept in order on the card.** A fill behind a title copy goes into
   its place in an ordered list on the card, and is not refused and waited for
   (`VICTORY_PLACED_ORDER=1`).
@@ -215,11 +214,10 @@ See [Current status](#current-status).
 - **Frames are only generated while the game's window has the focus**, and
   about a second passes after a change before they come.
 - **The first run of every new build stutters** while the driver compiles
-  pipelines (foxhound's README, *Warming up*, says how to make them ahead).
+  pipelines.
 - "SAVE AND RESTART NOW" can leave the old game's process behind without a
   window; it goes when the PC restarts.
-- What foxhound lists as wrong (the heat-haze pass left out, hitches in
-  cutscenes) applies here too.
+- The heat-haze pass is left out, and cutscenes have hitches.
 
 ## How to run it
 
@@ -246,8 +244,7 @@ are saved beside them; this repository does not carry them and may not. Nothing
 is downloaded unless you run that file; `VICTORY_STREAMLINE_DIR` names another
 folder if you have the Streamline SDK already.
 
-`scripts\play-nvidia.ps1` is `scripts\play-foxhound.ps1` under a second name. Its
-options:
+`scripts\play-nvidia.ps1`'s options:
 
 | Option | What |
 |---|---|
@@ -273,8 +270,6 @@ to check memory on systems with 32 GB of RAM or GPUs with 8 GB of VRAM.
 
 ## How it works, and the findings
 
-- [docs/README-foxhound.md](docs/README-foxhound.md): foxhound's own README
-  (set-up by hand, warming up, its switches).
 - [docs/architecture.md](docs/architecture.md): the layer's parts.
 - [docs/findings.md](docs/findings.md): measurements behind the choices.
 - [docs/dlss.md](docs/dlss.md): DLSS and Frame Generation.
@@ -290,8 +285,6 @@ to check memory on systems with 32 GB of RAM or GPUs with 8 GB of VRAM.
 Miranda is built on the work of other open-source contributors. The git
 history of this repository keeps their commits.
 
-- **[foxhound](https://github.com/readmet3xt-lab/foxhound)** by
-  readmet3xt-lab.
 - NVIDIA Streamline, DLSS and Reflex are NVIDIA's; they are loaded at run time
   from a folder you supply.
 
