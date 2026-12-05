@@ -3,7 +3,7 @@
 #   1. finds the game folder (game_dir.txt in the repository folder, else a search of every drive)
 #   2. backs up the saves (%LOCALAPPDATA%\victory\data\7952987A) and checks every file by SHA-256
 #   3. gets NVIDIA's DLSS files once (scripts\get-nvidia-sdks.ps1, from github.com/NVIDIA-RTX/Streamline)
-#   4. starts scripts\play-foxhound.ps1, which builds the layer the first time (a few minutes)
+#   4. starts scripts\play-nvidia.ps1, which builds the layer the first time (a few minutes)
 # Modes: 1 Series X 1440p + DLSS Quality + frame generation 2x (default)
 #        2 same without frame generation
 #        3 Series S + DLSS Quality + frame generation 2x (faster, softer)
@@ -111,13 +111,13 @@ if (-not (Test-Path (Join-Path $sl 'sl.interposer.dll'))) {
 }
 if ($hagsOff) { Write-Host 'Hardware-accelerated GPU scheduling is off: frame generation will not work until it is on.' }
 
-# 4. Start (play-foxhound.ps1 builds target\release\victory.exe the first time).
+# 4. Start (play-nvidia.ps1 builds target\release\victory.exe the first time).
 if (-not (Test-Path $victory)) { Write-Host 'First start: building the layer, a few minutes ...' }
 Write-Host "Starting the title: $what"
 Write-Host 'In the game: F1 settings menu, F3 stats panel. Keep this window open while playing.'
 $env:VICTORY_GAME_DIR = $GameDir
 $ErrorActionPreference = 'Continue'
-# foxhound reads these but play-foxhound.ps1 does not set them: AnyXboxX's worker pools for 16/24+ logical CPUs
+# foxhound reads these but play-nvidia.ps1 does not set them: AnyXboxX's worker pools for 16/24+ logical CPUs
 # (measured on an RTX 4070 SUPER: heavy scenes +22-29 %) and Vice-Tay's placed order. MIRANDA_NO_TUNE=1: leave them out.
 $cpus = [Environment]::ProcessorCount
 $more = @{ VICTORY_PLACED_ORDER = '1' }
@@ -155,4 +155,4 @@ if ($Mode -in @('5', '6')) {
     }
     Write-Host 'Extreme: the game process goes to High priority once it starts.'
 }
-& (Join-Path $PSScriptRoot 'play-foxhound.ps1') -Exe $gameExe -Build release @opts
+& (Join-Path $PSScriptRoot 'play-nvidia.ps1') -Exe $gameExe -Build release @opts

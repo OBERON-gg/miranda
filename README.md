@@ -177,8 +177,7 @@ Options, requirements in full and the details are under
 
 ## What Miranda changes
 
-Miranda changes the script launcher, `scripts\play-foxhound.ps1` (also
-started as `scripts\play-nvidia.ps1`):
+Miranda changes the script launcher, `scripts\play-nvidia.ps1`:
 
 - **The same three switches as `miranda.exe`.** A frame's texture passes go
   through within 8 ms together (`VICTORY_TEXSPK_PASS_MS=8`), helper threads
@@ -246,8 +245,7 @@ are saved beside them; this repository does not carry them and may not. Nothing
 is downloaded unless you run that file; `VICTORY_STREAMLINE_DIR` names another
 folder if you have the Streamline SDK already.
 
-`scripts\play-nvidia.ps1` is `scripts\play-foxhound.ps1` under a second name. Its
-options:
+`scripts\play-nvidia.ps1`'s options:
 
 | Option | What |
 |---|---|
