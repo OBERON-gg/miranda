@@ -115,7 +115,7 @@ $settings = @{
     VICTORY_BUDGET_PACK = '1'
     # As `victory.exe play` sets them (apps/victory/src/play.rs): a frame's texture passes within 8 ms together,
     # helpers woken at each submission's start, the layer's threads a frame waits for above normal priority
-    # (foxhound: cutscene worst second 74.8 -> 63.8 ms)
+    # (cutscene worst second 74.8 -> 63.8 ms)
     VICTORY_TEXSPK_PASS_MS = '8'; VICTORY_PASSES_HOT = '1'; VICTORY_HELPER_PRIORITY = '1'
     # As play-framegen.ps1 sets it (Vice-Tay): fills behind a title copy at its place in a list kept in
     # order on the card, not refused and waited for (host/card_steps.rs, placed_order)
