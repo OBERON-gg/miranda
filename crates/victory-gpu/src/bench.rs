@@ -78,7 +78,8 @@ impl Config {
             })
         });
         // What counts from the moment, or stops at it, needs it found.
-        world |= exit_after.is_some() || window.is_some() || set("VICTORY_KEYS_UNTIL_WORLD").is_some();
+        world |=
+            exit_after.is_some() || window.is_some() || set("VICTORY_KEYS_UNTIL_WORLD").is_some();
         if let (Some(after), Some((from, len))) = (exit_after, window)
             && after < from + len
         {
@@ -89,7 +90,15 @@ impl Config {
                 len.as_secs_f64()
             ));
         }
-        (Config { world, draws, exit_after, window }, notes)
+        (
+            Config {
+                world,
+                draws,
+                exit_after,
+                window,
+            },
+            notes,
+        )
     }
 
     /// Whether any switch here is set: when not, a frame does nothing more than read this.
@@ -159,7 +168,12 @@ struct Window {
 
 impl Window {
     fn new(from: Duration, len: Duration) -> Self {
-        Window { from: from.as_secs_f64(), len: len.as_secs_f64(), intervals: Vec::new(), complete: false }
+        Window {
+            from: from.as_secs_f64(),
+            len: len.as_secs_f64(),
+            intervals: Vec::new(),
+            complete: false,
+        }
     }
 
     /// A frame presented `at` seconds after the world's moment, `ms` after the one before.
@@ -175,9 +189,15 @@ impl Window {
     fn line(&self, world_found: bool) -> String {
         let name = format!("world+{}s..world+{}s", self.from, self.from + self.len);
         if !world_found {
-            return format!("bench window summary: {name}: the world was never drawn, nothing counted");
+            return format!(
+                "bench window summary: {name}: the world was never drawn, nothing counted"
+            );
         }
-        let state = if self.complete { "complete" } else { "INCOMPLETE (the run ended inside the window)" };
+        let state = if self.complete {
+            "complete"
+        } else {
+            "INCOMPLETE (the run ended inside the window)"
+        };
         match Summary::of(&self.intervals) {
             Some(s) => format!("bench window summary: {name} {state}: {s}"),
             None => format!("bench window summary: {name} {state}: no frames"),
@@ -214,7 +234,11 @@ impl Summary {
         let pct = |ms: f32| sorted.iter().filter(|&&t| t > ms).count() as f32 * 100.0 / n as f32;
         Some(Summary {
             frames: n,
-            median: if n % 2 == 1 { sorted[n / 2] } else { (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0 },
+            median: if n % 2 == 1 {
+                sorted[n / 2]
+            } else {
+                (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0
+            },
             mean: (sorted.iter().map(|&t| f64::from(t)).sum::<f64>() / n as f64) as f32,
             p95: at(0.95),
             p99: at(0.99),
@@ -231,7 +255,14 @@ impl std::fmt::Display for Summary {
         write!(
             f,
             "frames={} median_ms={:.2} mean_ms={:.2} p95_ms={:.2} p99_ms={:.2} over50_pct={:.2} over100_pct={:.2} longest_ms={:.1}",
-            self.frames, self.median, self.mean, self.p95, self.p99, self.over_50_pct, self.over_100_pct, self.longest
+            self.frames,
+            self.median,
+            self.mean,
+            self.p95,
+            self.p99,
+            self.over_50_pct,
+            self.over_100_pct,
+            self.longest
         )
     }
 }
@@ -322,10 +353,15 @@ pub(crate) fn frame(now: Instant, interval_ms: f32, draws_ever: u64) {
     } else if let (Some(world), Some(window)) = (state.world, &mut state.window)
         && !state.summarised
     {
-        window.add(now.saturating_duration_since(world).as_secs_f64(), interval_ms);
+        window.add(
+            now.saturating_duration_since(world).as_secs_f64(),
+            interval_ms,
+        );
     }
     let due = match (state.world, config.exit_after) {
-        (Some(world), Some(after)) => !state.exit_sent && now.saturating_duration_since(world) >= after,
+        (Some(world), Some(after)) => {
+            !state.exit_sent && now.saturating_duration_since(world) >= after
+        }
         _ => false,
     };
     state.exit_sent |= due;
@@ -348,7 +384,9 @@ fn end_the_run(after: Duration) {
     );
     match crate::EXIT_HOOK.get() {
         Some(end) => end("VICTORY_EXIT_AFTER_WORLD_S"),
-        None => tracing::warn!(target: "victory_gpu::bench", "nothing to end the title with (no exit hook set); the run goes on"),
+        None => {
+            tracing::warn!(target: "victory_gpu::bench", "nothing to end the title with (no exit hook set); the run goes on")
+        }
     }
 }
 
@@ -433,25 +471,47 @@ mod tests {
         // Nonsense is said and ignored; it does not turn anything on.
         for bad in ["0", "-3", "soon", "inf", "NaN"] {
             let (config, notes) = Config::parse(table(&[("VICTORY_EXIT_AFTER_WORLD_S", bad)]));
-            assert_eq!((config.exit_after, config.active(), notes.len()), (None, false, 1), "{bad}");
+            assert_eq!(
+                (config.exit_after, config.active(), notes.len()),
+                (None, false, 1),
+                "{bad}"
+            );
         }
     }
 
     #[test]
     fn the_window_is_read_and_checked_against_the_exit() {
         let (config, notes) = Config::parse(table(&[("VICTORY_BENCH_WINDOW", "30,120")]));
-        assert_eq!(config.window, Some((Duration::from_secs(30), Duration::from_secs(120))));
+        assert_eq!(
+            config.window,
+            Some((Duration::from_secs(30), Duration::from_secs(120)))
+        );
         assert!(config.world && config.active() && notes.is_empty());
         let (config, _) = Config::parse(table(&[("VICTORY_BENCH_WINDOW", " 0 , 0.5 ")]));
-        assert_eq!(config.window, Some((Duration::ZERO, Duration::from_millis(500))));
-        for bad in ["30", "30,", ",120", "30,0", "a,b", "-1,10", "30,inf", "30;120"] {
+        assert_eq!(
+            config.window,
+            Some((Duration::ZERO, Duration::from_millis(500)))
+        );
+        for bad in [
+            "30", "30,", ",120", "30,0", "a,b", "-1,10", "30,inf", "30;120",
+        ] {
             let (config, notes) = Config::parse(table(&[("VICTORY_BENCH_WINDOW", bad)]));
-            assert_eq!((config.window, config.active(), notes.len()), (None, false, 1), "{bad}");
+            assert_eq!(
+                (config.window, config.active(), notes.len()),
+                (None, false, 1),
+                "{bad}"
+            );
         }
         // An exit before the window is over is said at the start; at or after it, not.
-        let early = [("VICTORY_BENCH_WINDOW", "30,120"), ("VICTORY_EXIT_AFTER_WORLD_S", "100")];
+        let early = [
+            ("VICTORY_BENCH_WINDOW", "30,120"),
+            ("VICTORY_EXIT_AFTER_WORLD_S", "100"),
+        ];
         assert_eq!(Config::parse(table(&early)).1.len(), 1);
-        let right = [("VICTORY_BENCH_WINDOW", "30,120"), ("VICTORY_EXIT_AFTER_WORLD_S", "150")];
+        let right = [
+            ("VICTORY_BENCH_WINDOW", "30,120"),
+            ("VICTORY_EXIT_AFTER_WORLD_S", "150"),
+        ];
         assert!(Config::parse(table(&right)).1.is_empty());
     }
 
@@ -460,7 +520,17 @@ mod tests {
         assert_eq!(Summary::of(&[]), None);
         // One frame is all of it.
         let one = Summary::of(&[120.0]).unwrap();
-        assert_eq!((one.frames, one.median, one.mean, one.p95, one.p99, one.longest), (1, 120.0, 120.0, 120.0, 120.0, 120.0));
+        assert_eq!(
+            (
+                one.frames,
+                one.median,
+                one.mean,
+                one.p95,
+                one.p99,
+                one.longest
+            ),
+            (1, 120.0, 120.0, 120.0, 120.0, 120.0)
+        );
         assert_eq!((one.over_50_pct, one.over_100_pct), (100.0, 100.0));
         // 1 to 100 ms, once each, in a scrambled order: median 50.5, mean 50.5; the rounded
         // rank of 0.95 of 99 is 94 (95 ms), of 0.99 is 98 (99 ms); 50 are over 50 ms, none
@@ -468,11 +538,17 @@ mod tests {
         let times: Vec<f32> = (0..100).map(|i| ((i * 37) % 100 + 1) as f32).collect();
         let s = Summary::of(&times).unwrap();
         assert_eq!(s.frames, 100);
-        assert_eq!((s.median, s.mean, s.p95, s.p99, s.longest), (50.5, 50.5, 95.0, 99.0, 100.0));
+        assert_eq!(
+            (s.median, s.mean, s.p95, s.p99, s.longest),
+            (50.5, 50.5, 95.0, 99.0, 100.0)
+        );
         assert_eq!((s.over_50_pct, s.over_100_pct), (50.0, 0.0));
         // An odd count: the middle one. A stall shows in the tail and the longest, not the median.
         let s = Summary::of(&[33.0, 33.0, 400.0, 33.0, 34.0]).unwrap();
-        assert_eq!((s.median, s.longest, s.over_50_pct, s.over_100_pct), (33.0, 400.0, 20.0, 20.0));
+        assert_eq!(
+            (s.median, s.longest, s.over_50_pct, s.over_100_pct),
+            (33.0, 400.0, 20.0, 20.0)
+        );
         assert!((s.mean - 106.6).abs() < 1e-3);
     }
 
@@ -494,12 +570,20 @@ mod tests {
         window.add(30.0, 33.0); // the first instant counts
         window.add(100.0, 34.0);
         window.add(149.99, 35.0);
-        assert_eq!((window.intervals.clone(), window.complete), (vec![33.0, 34.0, 35.0], false));
+        assert_eq!(
+            (window.intervals.clone(), window.complete),
+            (vec![33.0, 34.0, 35.0], false)
+        );
         window.add(150.0, 900.0); // the end does not, and it closes the window
         window.add(160.0, 900.0);
         assert_eq!((window.intervals.len(), window.complete), (3, true));
         let line = window.line(true);
-        assert!(line.starts_with("bench window summary: world+30s..world+150s complete: frames=3 median_ms=34.00"), "{line}");
+        assert!(
+            line.starts_with(
+                "bench window summary: world+30s..world+150s complete: frames=3 median_ms=34.00"
+            ),
+            "{line}"
+        );
     }
 
     #[test]
@@ -509,7 +593,10 @@ mod tests {
         assert!(window.line(true).ends_with("no frames"));
         window.add(31.0, 33.0);
         let line = window.line(true);
-        assert!(line.contains("INCOMPLETE") && line.contains("frames=1 "), "{line}");
+        assert!(
+            line.contains("INCOMPLETE") && line.contains("frames=1 "),
+            "{line}"
+        );
     }
 
     /// Frames 33 ms apart from `base`, with the draws given: the draws that follow the world
