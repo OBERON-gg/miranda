@@ -2554,15 +2554,16 @@ impl HostHeap {
         };
         let make = |count: u32| -> windows::core::Result<ID3D12DescriptorHeap> {
             // SAFETY: plain heap creation.
-            unsafe {
-                host.device
-                    .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
-                        Type: kind,
-                        NumDescriptors: count,
-                        Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
-                        NodeMask: 0,
-                    })
-            }
+            let made: ID3D12DescriptorHeap = unsafe {
+                host.device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
+                    Type: kind,
+                    NumDescriptors: count,
+                    Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
+                    NodeMask: 0,
+                })
+            }?;
+            crate::memacct::descriptors(&made);
+            Ok(made)
         };
         // A view heap ends at the null slot shaders clamp view indices to
         // (`probe_view_limit`), whatever the title's own count: the title's
@@ -2718,6 +2719,7 @@ impl HostHeap {
                     NumDescriptors: BLOCK,
                     ..Default::default()
                 })?;
+            crate::memacct::descriptors(&block);
             let start = block.GetCPUDescriptorHandleForHeapStart();
             let at = |i: u32| D3D12_CPU_DESCRIPTOR_HANDLE {
                 ptr: start.ptr + (i * self.step) as usize,
@@ -5130,6 +5132,7 @@ fn staged(sampler: bool, which: u32) -> Option<D3D12_CPU_DESCRIPTOR_HANDLE> {
                 }
                 .inspect_err(|e| tracing::warn!(error = %e, "no heap to make views in: they are made in place"))
                 .ok()
+                .inspect(|heap| crate::memacct::descriptors(heap))
             };
             let kinds = [D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER];
             let heaps = [make(kinds[0])?, make(kinds[1])?];
@@ -9050,6 +9053,7 @@ impl ListViews {
                     ..Default::default()
                 })
                 .ok()?;
+            crate::memacct::descriptors(&heap);
             let step = device
                 .GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV)
                 as usize;
