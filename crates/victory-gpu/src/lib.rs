@@ -19,6 +19,8 @@
 mod ahead;
 #[cfg(windows)]
 mod alias_rt;
+#[cfg(windows)]
+pub mod blame;
 mod ambient;
 #[cfg(windows)]
 mod bench;
@@ -166,6 +168,12 @@ pub fn use_memory_line(source: fn() -> Option<String>) {
     memacct::add_lines(source);
 }
 
+/// Whether the memory lines are logged (`VICTORY_MEMORY_POOLS=1`).
+#[cfg(windows)]
+pub fn memory_pools_on() -> bool {
+    memacct::on()
+}
+
 /// For a run of the title, not for the tools: the process on the cores with the larger
 /// last-level cache, where a processor has them on one half (`VICTORY_CACHE_CORES`).
 #[cfg(windows)]
@@ -199,13 +207,13 @@ pub fn frames_begun() -> u64 {
 #[cfg(windows)]
 pub use cores::title_affinity;
 #[cfg(windows)]
-pub use inplace::{title_memory_freeing, title_memory_section, title_memory_section_gone, title_memory_view};
+pub use inplace::{beside_figures, title_memory_freeing, title_memory_section, title_memory_section_gone, title_memory_view};
 #[cfg(windows)]
 pub use shadow::title_memory_write_combined;
 #[cfg(windows)]
 pub use watch::{
-    POOL_FAULT_OURS, POOL_FAULT_WRITE, PoolCommit, SoftViews, hole_asks, kernel_writing, soft_view_guards, title_memory_allocated,
-    title_memory_freed, title_memory_made_real, title_memory_reading, title_memory_remapped, title_memory_remapping,
+    POOL_FAULT_OURS, POOL_FAULT_WRITE, PoolCommit, Remapping, SoftViews, hole_asks, kernel_writing, soft_view_guards, title_memory_allocated,
+    title_memory_freed, title_memory_made_real, title_memory_reading, title_memory_remapped, title_memory_remapping, title_memory_remapping_now,
     title_memory_splitting, title_memory_unmapping, title_memory_written, use_lazy_views, use_pool_commit,
     use_soft_views, writing as kernel_will_write,
 };

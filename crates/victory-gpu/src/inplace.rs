@@ -625,6 +625,39 @@ fn stretch_in(views: &BTreeMap<usize, (usize, usize, u64)>, at: usize, len: usiz
 /// `crate::watch::title_memory_reading`: until it lets go the title sees
 /// the same pages at `at`.
 pub(crate) fn beside(at: usize, len: usize) -> Option<usize> {
+    // Every 64th call is timed (and the views of ours looked at counted): a
+    // search of the views of ours is a walk of a list as long as there are
+    // sections whose whole view was made, which is long when a pool is made
+    // of many (`VICTORY_POOL_RECYCLE=1`).
+    let sampled = CALLS.fetch_add(1, Ordering::Relaxed).is_multiple_of(64);
+    let began = sampled.then(std::time::Instant::now);
+    let found = beside_in(at, len);
+    if let Some(began) = began {
+        SAMPLED[0].fetch_add(1, Ordering::Relaxed);
+        SAMPLED[1].fetch_add(began.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    }
+    found
+}
+
+/// Calls of [`beside`].
+static CALLS: AtomicU64 = AtomicU64::new(0);
+
+/// Calls of [`beside`] that were timed, and their nanoseconds.
+static SAMPLED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+/// Since the start: calls of [`beside`] (every 64th was timed) and the
+/// sampled calls, their nanoseconds; and how many whole views of sections
+/// of ours there are now.
+pub fn beside_figures() -> [u64; 4] {
+    [
+        CALLS.load(Ordering::Relaxed),
+        SAMPLED[0].load(Ordering::Relaxed),
+        SAMPLED[1].load(Ordering::Relaxed),
+        views().whole.len() as u64,
+    ]
+}
+
+fn beside_in(at: usize, len: usize) -> Option<usize> {
     // A pool the runtime commits on first touch (`VICTORY_POOL_LAZY_COMMIT`)
     // has pages that are not committed yet: reads and writes through our own
     // view would fault there, where nothing makes them real.
@@ -632,6 +665,12 @@ pub(crate) fn beside(at: usize, len: usize) -> Option<usize> {
     let known = {
         let v = views();
         let Cover::Run(section, offset) = cover_in(&v.views, at, len) else {
+            // The range is shown by views of more than one section (a pool
+            // made of chunks, at a border of two): written the other way.
+            if cover_in(&v.views, at, len) == Cover::Scattered {
+                crate::blame::note(crate::blame::Cat::BesideScattered, 0);
+                crate::blame::note_bytes(crate::blame::Cat::BesideScattered, len as u64);
+            }
             return None;
         };
         v.whole.iter().find(|w| w.0 == section).map(|w| (w.1, offset))
@@ -647,9 +686,14 @@ pub(crate) fn beside(at: usize, len: usize) -> Option<usize> {
         Some(w) => w.1,
         None => {
             let &(_, bytes, _) = v.sections.iter().find(|s| s.0 == section)?;
+            let began = std::time::Instant::now();
             // SAFETY: the whole of a section the runtime made; a view the
             // title sees is of it, so its handle is open.
             let base = unsafe { mem::MapViewOfFile(section as _, mem::FILE_MAP_WRITE, 0, 0, bytes as usize) }.Value as usize;
+            crate::blame::note(
+                crate::blame::Cat::BesideMade,
+                began.elapsed().as_nanos() as u64,
+            );
             if base == 0 {
                 tracing::warn!(error = %std::io::Error::last_os_error(), "no view of the title's pages beside its own");
             }

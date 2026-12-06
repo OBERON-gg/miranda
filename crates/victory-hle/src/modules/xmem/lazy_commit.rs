@@ -516,7 +516,28 @@ fn take_page(core: &Core, index: usize, page: usize, asked: Asked) -> Outcome {
         return Outcome::Already(true);
     }
     let epoch = core.epoch.load(Ordering::SeqCst);
+    // The system call is timed, by whom and whether the section was given
+    // back once: what the first touches cost, and what a recycle costs the
+    // threads that commit again, and which threads.
+    let began = std::time::Instant::now();
     let outcome = commit_reserved(page);
+    if outcome == Outcome::Committed {
+        use victory_gpu::blame::{Cat, note};
+        note(
+            match (
+                core.again.load(Ordering::Relaxed),
+                asked,
+                core.short.load(Ordering::Relaxed) == 0,
+            ) {
+                (false, _, _) => Cat::CommitFirst,
+                (_, Asked::Fault, true) => Cat::CommitFaultPiece,
+                (_, Asked::Fault, false) => Cat::CommitFaultAlias,
+                (_, Asked::Range, _) => Cat::CommitRange,
+                (_, Asked::Protect, _) => Cat::CommitProtect,
+            },
+            began.elapsed().as_nanos() as u64,
+        );
+    }
     if matches!(outcome, Outcome::Committed | Outcome::Already(_)) {
         let was = word.fetch_or(bit, Ordering::AcqRel);
         if core.epoch.load(Ordering::SeqCst) != epoch {

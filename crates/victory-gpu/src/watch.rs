@@ -3281,6 +3281,42 @@ pub(crate) fn lost(what: &'static str, at: usize, len: usize) {
 /// place is under way and none begins ([`title_memory_reading`]). Taken
 /// around the whole change, the unmapping and the mapping again.
 pub fn title_memory_remapping() -> Remapping {
+    install_and_say();
+    let changing = match MAPPING.try_write() {
+        Ok(guard) => guard,
+        Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => {
+            // Waited for (reads in place under way, or another change): counted, by who waits.
+            use crate::blame::{Cat, Who, note, who};
+            let cat = match who() {
+                Who::Recycler => Cat::MapWriteRecycler,
+                Who::Behind => Cat::MapWriteBehind,
+                Who::Other => Cat::MapWriteOther,
+            };
+            let began = std::time::Instant::now();
+            let guard = MAPPING.write().unwrap_or_else(|e| e.into_inner());
+            note(cat, began.elapsed().as_nanos() as u64);
+            guard
+        }
+    };
+    changing_begun(changing)
+}
+
+/// [`title_memory_remapping`] if the lock can be had at once: `None` while
+/// a read in place or another change holds it. For a caller that would
+/// rather leave its change for later than wait, and so not queue as a writer
+/// that keeps every reader out meanwhile.
+pub fn title_memory_remapping_now() -> Option<Remapping> {
+    install_and_say();
+    match MAPPING.try_write() {
+        Ok(guard) => Some(changing_begun(guard)),
+        Err(std::sync::TryLockError::Poisoned(e)) => Some(changing_begun(e.into_inner())),
+        Err(std::sync::TryLockError::WouldBlock) => None,
+    }
+}
+
+/// What a change of mapping does before it takes the lock.
+fn install_and_say() {
     // For the title's own threads ([`came_back`]).
     install();
     let met = MET.load(std::sync::atomic::Ordering::Relaxed);
@@ -3291,7 +3327,10 @@ pub fn title_memory_remapping() -> Remapping {
             tracing::info!(met, "accesses of title threads that waited for a change of mapping");
         }
     }
-    let changing = MAPPING.write().unwrap_or_else(|e| e.into_inner());
+}
+
+/// A change of mapping begins, holding the lock.
+fn changing_begun(changing: std::sync::RwLockWriteGuard<'static, ()>) -> Remapping {
     CHANGES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     CHANGING.set((true, false));
     Remapping(changing)
@@ -3305,7 +3344,23 @@ pub struct Reading(#[allow(dead_code)] std::sync::RwLockReadGuard<'static, ()>);
 /// Not to be taken twice by one thread, nor held across anything that
 /// maps title memory.
 pub fn title_memory_reading() -> Reading {
-    Reading(MAPPING.read().unwrap_or_else(|e| e.into_inner()))
+    use crate::blame::{Cat, Who, note, who};
+    match MAPPING.try_read() {
+        Ok(guard) => Reading(guard),
+        Err(std::sync::TryLockError::Poisoned(e)) => Reading(e.into_inner()),
+        // Waited for: counted, and whether a pass of the recycler was under way.
+        Err(std::sync::TryLockError::WouldBlock) => {
+            let cat = if who() == Who::Behind {
+                Cat::MapReadBehind
+            } else {
+                Cat::MapReadOther
+            };
+            let began = std::time::Instant::now();
+            let guard = MAPPING.read().unwrap_or_else(|e| e.into_inner());
+            note(cat, began.elapsed().as_nanos() as u64);
+            Reading(guard)
+        }
+    }
 }
 
 /// [`title_memory_reading`] if it can be had at once: `None` while the
@@ -3315,7 +3370,16 @@ pub fn title_memory_reading_now() -> Option<Reading> {
     match MAPPING.try_read() {
         Ok(guard) => Some(Reading(guard)),
         Err(std::sync::TryLockError::Poisoned(e)) => Some(Reading(e.into_inner())),
-        Err(std::sync::TryLockError::WouldBlock) => None,
+        Err(std::sync::TryLockError::WouldBlock) => {
+            use crate::blame::{Cat, Who, note, who};
+            let cat = if who() == Who::Behind {
+                Cat::MapRefusedBehind
+            } else {
+                Cat::MapRefusedOther
+            };
+            note(cat, 0);
+            None
+        }
     }
 }
 
@@ -5504,15 +5568,19 @@ mod tests {
 
 #[cfg(test)]
 mod mapping_tests {
-    use super::{title_memory_reading, title_memory_remapping};
+    use super::{title_memory_reading, title_memory_remapping, title_memory_remapping_now};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, mpsc};
     use std::time::Duration;
+
+    /// These tests queue writers behind readers on purpose: one at a time.
+    static ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     /// A change of mapping waits for a read in place that is under way, and
     /// a read in place waits for a change of mapping.
     #[test]
     fn reads_in_place_and_remappings_wait_for_each_other() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
         // A reader holds; the change does not begin until it lets go.
         let changed = Arc::new(AtomicBool::new(false));
         let reading = title_memory_reading();
@@ -5549,6 +5617,38 @@ mod mapping_tests {
         drop(changing);
         reader.join().unwrap();
         assert!(read.load(Ordering::SeqCst));
+    }
+
+    /// The tried change does not wait: with a read in place under way it is
+    /// `None` at once, and it is had when nothing holds.
+    #[test]
+    fn a_change_that_is_tried_does_not_wait() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        let reading = title_memory_reading();
+        let tried = std::thread::spawn(|| {
+            let began = std::time::Instant::now();
+            let refused = title_memory_remapping_now().is_none();
+            (refused, began.elapsed())
+        })
+        .join()
+        .unwrap();
+        assert!(tried.0, "a change was had while a read was under way");
+        assert!(
+            tried.1 < Duration::from_millis(100),
+            "it waited: {:?}",
+            tried.1
+        );
+        drop(reading);
+        // With nothing held (other tests aside) it is had.
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(changing) = title_memory_remapping_now() {
+                drop(changing);
+                break;
+            }
+            assert!(std::time::Instant::now() < until, "never had");
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 }
 

@@ -2003,8 +2003,14 @@ fn into_pages(
         super::xmem::pages_written(pages, offset, len);
         return filled;
     }
+    // Through a buffer, and copied in after: the cost of it beside a window is
+    // the buffer (made, and read into) and the copy, counted for what it is
+    // worth (`victory_gpu::blame`); the decoding is not.
+    let buffered = std::time::Instant::now();
     let mut data = vec![0; len];
+    let made = buffered.elapsed();
     let n = fill(&mut data)?;
+    let copying = std::time::Instant::now();
     // A page the title has just made, or a view the host refuses for a moment (commit
     // or address space short while a load maps many at once), can come right a little
     // later: tried again before the request fails (`VICTORY_DSTORAGE_RETRIES`, default 12,
@@ -2020,6 +2026,11 @@ fn into_pages(
         tries += 1;
         written = super::xmem::write_physical(pages, offset, &data[..n]);
     }
+    victory_gpu::blame::note(
+        victory_gpu::blame::Cat::DsBuffer,
+        (made + copying.elapsed()).as_nanos() as u64,
+    );
+    victory_gpu::blame::note_bytes(victory_gpu::blame::Cat::DsBuffer, n as u64);
     if written {
         super::xmem::pages_written(pages, offset, n);
         if tries > 0 {
