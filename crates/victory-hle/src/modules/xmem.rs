@@ -408,6 +408,35 @@ struct Section {
     window: std::sync::OnceLock<usize>,
     /// A bit per page: committed, as far as [`Section::window`] asked.
     committed: Box<[std::sync::atomic::AtomicU64]>,
+    /// What the section's books say for the memory line
+    /// (`VICTORY_MEMORY_POOLS=1`; counted always: a few atomic additions).
+    counts: SectionCounts,
+}
+
+/// What a section holds, counted as pages are committed and views are
+/// noted and forgotten ([`Shown::note`], [`Shown::forget`]): the commit the
+/// section's pages took, the bytes of views shown now (the same page at two
+/// addresses counts twice) and the most there were, and the bytes mapped
+/// and unmapped in all. The title's pager pool is the largest section: its
+/// view of 6,236 MB shows committed and not in memory in the memory map,
+/// and these say whether the commit was taken at once or as pages were
+/// mapped.
+#[derive(Default)]
+struct SectionCounts {
+    committed_pages: AtomicU64,
+    shown: AtomicU64,
+    shown_peak: AtomicU64,
+    mapped: AtomicU64,
+    unmapped: AtomicU64,
+}
+
+impl Section {
+    /// Counts pages committed: those of `pages` whose bit was not set.
+    fn committed_now(&self, bit_was_set: bool) {
+        if !bit_was_set {
+            self.counts.committed_pages.fetch_add(1, Ordering::Relaxed);
+        }
+    }
 }
 
 impl Section {
@@ -451,7 +480,8 @@ impl Section {
                 return None;
             }
             for p in page..page + run {
-                self.committed[p / 64].fetch_or(1 << (p % 64), Ordering::AcqRel);
+                let was = self.committed[p / 64].fetch_or(1 << (p % 64), Ordering::AcqRel);
+                self.committed_now(was >> (p % 64) & 1 != 0);
             }
             page += run;
         }
@@ -480,7 +510,8 @@ impl Section {
         }
         for p in pages {
             let (word, bit) = bit(p);
-            word.fetch_or(bit, Ordering::AcqRel);
+            let was = word.fetch_or(bit, Ordering::AcqRel);
+            self.committed_now(was & bit != 0);
         }
         true
     }
@@ -508,6 +539,144 @@ impl Drop for Section {
         // SAFETY: our handle; views keep the section alive on their own.
         unsafe { CloseHandle(self.handle) };
     }
+}
+
+/// The sections alive, for the memory line.
+static SECTIONS: Mutex<Vec<std::sync::Weak<Section>>> = Mutex::new(Vec::new());
+
+/// Notes a new section for the memory line, and adds the line to those
+/// `VICTORY_MEMORY_POOLS=1` logs (once).
+fn register_section(section: &Arc<Section>) {
+    static LINE: std::sync::Once = std::sync::Once::new();
+    LINE.call_once(|| victory_gpu::use_memory_line(pool_line));
+    let mut all = SECTIONS.lock().unwrap_or_else(|e| e.into_inner());
+    all.retain(|s| s.strong_count() > 0);
+    all.push(Arc::downgrade(section));
+}
+
+/// What a section's books say, in bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SectionFigures {
+    size: u64,
+    committed: u64,
+    shown: u64,
+    shown_peak: u64,
+    mapped: u64,
+    unmapped: u64,
+}
+
+impl SectionFigures {
+    fn of(section: &Section) -> SectionFigures {
+        let c = &section.counts;
+        SectionFigures {
+            size: (section.pages * PAGE) as u64,
+            committed: c.committed_pages.load(Ordering::Relaxed) * PAGE as u64,
+            shown: c.shown.load(Ordering::Relaxed),
+            shown_peak: c.shown_peak.load(Ordering::Relaxed),
+            mapped: c.mapped.load(Ordering::Relaxed),
+            unmapped: c.unmapped.load(Ordering::Relaxed),
+        }
+    }
+}
+
+/// The title's own count of its stream pool ("pager"): bytes used, its
+/// budget and the most used, from three globals of the title's image, which
+/// are known for one build only (`watch_title_pool`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TitlePool {
+    used: u64,
+    budget: u64,
+    peak: u64,
+}
+
+/// Where the title's counts of its stream pool are: addresses of u64s.
+static TITLE_POOL: std::sync::OnceLock<[usize; 3]> = std::sync::OnceLock::new();
+
+/// Tells the memory line where the title's counts of its stream pool are
+/// (used, budget, most used: u64s at `base` plus each offset), for a build
+/// whose offsets are known (`victory_game::KnownBuild::pool`).
+pub fn watch_title_pool(base: usize, used: u32, budget: u32, peak: u32) {
+    let _ = TITLE_POOL.set([base + used as usize, base + budget as usize, base + peak as usize]);
+}
+
+/// A u64 at `at`, if that memory is committed and readable.
+fn read_u64(at: usize) -> Option<u64> {
+    use windows_sys::Win32::System::Memory::{
+        MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE, PAGE_GUARD, PAGE_NOACCESS, VirtualQuery,
+    };
+    // SAFETY: plain data filled in by the query.
+    let mut info: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: a valid out pointer of the right size.
+    let got = unsafe { VirtualQuery(at as *const c_void, &mut info, size_of_val(&info)) };
+    let readable = got != 0
+        && info.State == MEM_COMMIT
+        && info.Protect & (PAGE_NOACCESS | PAGE_GUARD | PAGE_EXECUTE) == 0
+        && at + 8 <= info.BaseAddress as usize + info.RegionSize;
+    // SAFETY: committed, readable memory.
+    readable.then(|| unsafe { (at as *const u64).read_volatile() })
+}
+
+fn title_pool() -> Option<TitlePool> {
+    let [used, budget, peak] = *TITLE_POOL.get()?;
+    Some(TitlePool { used: read_u64(used)?, budget: read_u64(budget)?, peak: read_u64(peak)? })
+}
+
+/// The memory line about the title's physical pages: see [`pool_text`].
+pub(crate) fn pool_line() -> Option<String> {
+    let all: Vec<Arc<Section>> =
+        SECTIONS.lock().unwrap_or_else(|e| e.into_inner()).iter().filter_map(|s| s.upgrade()).collect();
+    let figures: Vec<SectionFigures> = all.iter().map(|s| SectionFigures::of(s)).collect();
+    pool_text(&figures, title_pool())
+}
+
+/// The line: all sections together, the four largest one by one (the
+/// largest is the title's pager pool), and the title's own count if known.
+fn pool_text(figures: &[SectionFigures], title: Option<TitlePool>) -> Option<String> {
+    if figures.is_empty() {
+        return None;
+    }
+    let mb = |bytes: u64| bytes >> 20;
+    let sum = |f: fn(&SectionFigures) -> u64| figures.iter().map(f).sum::<u64>();
+    let mut largest = figures.to_vec();
+    largest.sort_by_key(|f| std::cmp::Reverse(f.size));
+    let each: Vec<String> = largest
+        .iter()
+        .take(4)
+        .map(|f| {
+            format!(
+                "{} MB (committed {} MB, {} MB not shown by a view now; views shown now {} MB, most {} MB; mapped {} MB and unmapped {} MB since it was made)",
+                mb(f.size),
+                mb(f.committed),
+                mb(f.committed.saturating_sub(f.shown)),
+                mb(f.shown),
+                mb(f.shown_peak),
+                mb(f.mapped),
+                mb(f.unmapped)
+            )
+        })
+        .collect();
+    let theirs = title.map_or(String::new(), |t| {
+        format!(
+            "; the title's own count of its stream pool: {} MB used of a budget of {} MB, most used {} MB{}",
+            mb(t.used),
+            mb(t.budget),
+            mb(t.peak),
+            if t.used > t.budget.max(t.peak) || t.budget == 0 {
+                " (the values look wrong: the offsets may not be this build's)"
+            } else {
+                ""
+            }
+        )
+    });
+    Some(format!(
+        "memory pools, the title's physical pages (XMemAllocatePhysicalPages, committed as views are mapped; commit is not taken back when they are unmapped): {} sections of {} MB in all, committed {} MB, views shown now {} MB (most {} MB); the largest: {}{theirs}",
+        figures.len(),
+        mb(sum(|f| f.size)),
+        mb(sum(|f| f.committed)),
+        mb(sum(|f| f.shown)),
+        mb(sum(|f| f.shown_peak)),
+        each.join("; "),
+    ))
 }
 
 /// Where a page lives, or what a view starts with: a section and a page
@@ -612,6 +781,10 @@ fn shown_mut() -> RwLockWriteGuard<'static, Shown> {
 
 impl Shown {
     fn note(&mut self, base: usize, len: usize, slice: &Slice) {
+        let counts = &slice.section.counts;
+        let shown = counts.shown.fetch_add(len as u64, Ordering::Relaxed) + len as u64;
+        counts.shown_peak.fetch_max(shown, Ordering::Relaxed);
+        counts.mapped.fetch_add(len as u64, Ordering::Relaxed);
         let section = Arc::as_ptr(&slice.section) as usize;
         if len / PAGE > SHORT {
             self.long.push((base, len, section, slice.index));
@@ -623,6 +796,9 @@ impl Shown {
     }
 
     fn forget(&mut self, base: usize, len: usize, slice: &Slice) {
+        let counts = &slice.section.counts;
+        counts.shown.fetch_sub(len as u64, Ordering::Relaxed);
+        counts.unmapped.fetch_add(len as u64, Ordering::Relaxed);
         if len / PAGE > SHORT {
             self.long.retain(|view| view.0 != base);
             return;
@@ -771,7 +947,9 @@ pub extern "system" fn XMemAllocatePhysicalPages(
         pages: n,
         window: std::sync::OnceLock::new(),
         committed: (0..n.div_ceil(64)).map(|_| std::sync::atomic::AtomicU64::new(0)).collect(),
+        counts: SectionCounts::default(),
     });
+    register_section(&section);
     let mut table = page_table_mut();
     let Some(first) = table.take(n) else {
         drop(table);
@@ -3704,6 +3882,76 @@ mod tests {
         );
         assert_eq!(given, n);
         pages
+    }
+
+    /// A section's books: nothing committed until its pages are mapped,
+    /// then every page mapped is committed, the views shown now follow the
+    /// mapping, the most is kept, and the commit stays when a page is
+    /// unmapped.
+    #[test]
+    fn a_section_counts_its_commit_and_its_views() {
+        let pages = allocate(4);
+        let figures = || {
+            let slice = page_table().pages.get(&pages[0]).cloned().expect("known page");
+            SectionFigures::of(&slice.section)
+        };
+        let size = (4 * PAGE) as u64;
+        assert_eq!(figures(), SectionFigures { size, committed: 0, shown: 0, shown_peak: 0, mapped: 0, unmapped: 0 });
+        let at = XMemVirtualAlloc(std::ptr::null_mut(), 4 * PAGE, MEM_RESERVE | PAGES_64K, 0, PAGE_READWRITE);
+        assert!(!at.is_null());
+        assert_eq!(XMemMapPhysicalPages(at, 4, pages.as_ptr()), at);
+        let mapped = figures();
+        assert_eq!((mapped.committed, mapped.shown, mapped.shown_peak), (size, size, size));
+        // One page of the four is unmapped: the commit stays, the views fall.
+        XMemMapPhysicalPages(at.wrapping_byte_add(PAGE), 1, std::ptr::null());
+        let after = figures();
+        assert_eq!((after.committed, after.shown, after.shown_peak), (size, 3 * PAGE as u64, size));
+        assert!(after.unmapped >= PAGE as u64 && after.mapped >= size, "{after:?}");
+    }
+
+    /// The line says what the pool holds, what is committed and not shown,
+    /// and the title's own count when it is known; with nothing, no line.
+    #[test]
+    fn the_pool_line_says_committed_and_used() {
+        let mb = 1u64 << 20;
+        let big = SectionFigures {
+            size: 6236 * mb,
+            committed: 6236 * mb,
+            shown: 1000 * mb,
+            shown_peak: 2000 * mb,
+            mapped: 9000 * mb,
+            unmapped: 8000 * mb,
+        };
+        let small = SectionFigures { size: 8 * mb, committed: 4 * mb, shown: 4 * mb, shown_peak: 4 * mb, mapped: 4 * mb, unmapped: 0 };
+        let line = pool_text(&[small, big], Some(TitlePool { used: 900 * mb, budget: 3000 * mb, peak: 1500 * mb })).expect("a line");
+        assert!(line.contains("2 sections of 6244 MB in all, committed 6240 MB, views shown now 1004 MB"), "{line}");
+        assert!(line.contains("the largest: 6236 MB (committed 6236 MB, 5236 MB not shown by a view now; views shown now 1000 MB, most 2000 MB; mapped 9000 MB and unmapped 8000 MB"), "{line}");
+        assert!(line.contains("900 MB used of a budget of 3000 MB, most used 1500 MB;") || line.contains("900 MB used of a budget of 3000 MB, most used 1500 MB"), "{line}");
+        assert!(!line.contains("look wrong"), "{line}");
+        let odd = pool_text(&[big], Some(TitlePool { used: 5000 * mb, budget: 100 * mb, peak: 0 })).expect("a line");
+        assert!(odd.contains("look wrong"), "{odd}");
+        assert!(pool_text(&[], None).is_none());
+    }
+
+    /// A count of the title's is read from readable memory only.
+    #[test]
+    fn the_title_s_counts_are_read_from_readable_memory_only() {
+        let here = 0x1234_5678_9abc_def0u64;
+        assert_eq!(read_u64(&raw const here as usize), Some(here));
+        assert_eq!(read_u64(0x10), None, "an address that is not memory is not read");
+        // SAFETY: a reservation nothing reads, freed below.
+        let reserved = unsafe {
+            windows_sys::Win32::System::Memory::VirtualAlloc(
+                std::ptr::null(),
+                PAGE,
+                MEM_RESERVE,
+                PAGE_READWRITE,
+            )
+        };
+        assert!(!reserved.is_null());
+        assert_eq!(read_u64(reserved as usize), None, "reserved memory is not read");
+        // SAFETY: the reservation made above.
+        unsafe { windows_sys::Win32::System::Memory::VirtualFree(reserved, 0, windows_sys::Win32::System::Memory::MEM_RELEASE) };
     }
 
     /// The bytes of one page, through a view of our own.

@@ -238,6 +238,9 @@ pub fn run(
     drop(prepared);
     drop(original);
     victory_hle::runtime::set_main_image(image.base());
+    if let Some(pool) = build.and_then(|b| b.stream_pool) {
+        victory_hle::modules::xmem::watch_title_pool(image.base(), pool.used, pool.budget, pool.peak);
+    }
     victory_hle::runtime::set_image_path(image.base(), exe);
     println!(
         "mapped at      {:#x} (preferred {:#x})",
