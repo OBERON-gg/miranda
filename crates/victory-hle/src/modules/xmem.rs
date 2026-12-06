@@ -32,6 +32,7 @@ use windows_sys::core::BOOL;
 
 use crate::{HleModule, hle_export};
 
+mod free_check;
 mod lazy_commit;
 mod pool_hook;
 mod pool_views;
@@ -672,6 +673,7 @@ fn register_section(section: &Arc<Section>) {
         pool_views::start_clock();
         victory_gpu::use_memory_line(pool_line);
         victory_gpu::use_memory_line(pool_views_line);
+        victory_gpu::use_memory_line(free_check::line);
     });
     let mut all = SECTIONS.lock().unwrap_or_else(|e| e.into_inner());
     all.retain(|s| s.strong_count() > 0);
@@ -980,8 +982,13 @@ impl Shown {
             self.long.push((base, len, section, slice.index));
             return;
         }
+        let check = free_check::checks(&slice.section);
         for k in 0..len / PAGE {
-            self.pages.entry((section, slice.index + k)).or_default().push(base + k * PAGE);
+            let at = self.pages.entry((section, slice.index + k)).or_default();
+            if check && at.is_empty() {
+                free_check::shown(&slice.section, section, slice.index + k);
+            }
+            at.push(base + k * PAGE);
         }
     }
 
@@ -1005,6 +1012,9 @@ impl Shown {
                 at.retain(|&at| at != base + k * PAGE);
                 if at.is_empty() {
                     self.pages.remove(&key);
+                    if free_check::checks(&slice.section) {
+                        free_check::freed(&slice.section, section, key.1);
+                    }
                 }
             }
         }
@@ -1334,6 +1344,7 @@ pub(crate) fn write_physical(pages: &[usize], offset: usize, data: &[u8]) -> boo
     };
     let (mut within, mut done) = (offset % PAGE, 0);
     for (slice, n) in &runs {
+        free_check::written(&slice.section, Arc::as_ptr(&slice.section) as usize, slice.index, *n);
         let k = (n * PAGE - within).min(data.len() - done);
         if let Some(at) = slice.section.window(slice.index, *n, lazy_commit::By::Write) {
             // SAFETY: committed bytes of the section's view, which `runs`
@@ -1388,6 +1399,7 @@ pub(crate) fn page_window(pages: &[usize], offset: usize, len: usize) -> Option<
     let [(slice, n)] = runs.as_slice() else {
         return None;
     };
+    free_check::written(&slice.section, Arc::as_ptr(&slice.section) as usize, slice.index, *n);
     let view = match slice.section.window(slice.index, *n, lazy_commit::By::Page) {
         Some(at) => Window::Kept(at, slice.section.clone()),
         None => Window::Own(View::map(slice, *n)?),

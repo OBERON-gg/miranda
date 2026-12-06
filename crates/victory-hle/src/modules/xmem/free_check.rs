@@ -1,0 +1,353 @@
+//! Whether a page of the stream pool that no alias view shows is free
+//! (`VICTORY_POOL_FREE_CHECK=1`; off by default; counts only, nothing here
+//! changes what the layer does).
+//!
+//! Why: pages of the pool shown by two views or more (the title's one view
+//! of the whole pool and an alias of one or a few pages) add up to the
+//! title's own count of the pool in use, to the MB. So the unmapping of a
+//! page's last alias looks like the title freeing it, and giving its commit
+//! back there would need no hook in the title. Before anything is built on
+//! that, these counts say whether such a page is really unused: when its
+//! last alias goes, a fingerprint of its 64 KiB is kept; when an alias shows
+//! it again, before the title can write through the new alias, it is taken
+//! again. Changed: something wrote the page while no alias showed it (the
+//! title through its whole-pool view, DirectStorage, the GPU side copying
+//! back), so "no alias" is not "free". Unchanged and not all zeros, and still
+//! unchanged when that alias goes: the title used the old bytes again, which
+//! a page given back (and so zeroed) would have lost. DirectStorage writes
+//! into pool pages are counted by what showed the page then.
+//!
+//! Only sections of 1 GiB and more (the pool). The fingerprints are taken
+//! under the lock of the views' books, about 5 microseconds a page; the
+//! time is counted and logged.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::{LazyLock, Mutex};
+use std::time::Instant;
+
+use super::{PAGE, Section};
+
+/// Whether pages are checked (`VICTORY_POOL_FREE_CHECK=1`).
+pub(super) fn on() -> bool {
+    static ON: LazyLock<bool> =
+        LazyLock::new(|| std::env::var_os("VICTORY_POOL_FREE_CHECK").is_some_and(|v| v == "1"));
+    *ON
+}
+
+/// Whether a section is checked: the switch is on and it is the pool's size.
+pub(super) fn checks(section: &Section) -> bool {
+    on() && section.pages * PAGE >= 1 << 30
+}
+
+/// A page's 64 KiB, as a fingerprint and whether all of it is zero.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Print {
+    hash: u64,
+    zero: bool,
+}
+
+/// A fingerprint of `words` (four lanes, so it is not one long chain of
+/// multiplications).
+pub(super) fn print(words: &[u64]) -> Print {
+    const K: u64 = 0x9e37_79b9_7f4a_7c15;
+    let mut lanes = [K, K ^ 1, K ^ 2, K ^ 3];
+    let mut any = 0u64;
+    let mut chunks = words.chunks_exact(4);
+    for c in &mut chunks {
+        for (lane, &w) in lanes.iter_mut().zip(c) {
+            *lane = (*lane ^ w).wrapping_mul(K).rotate_left(29);
+            any |= w;
+        }
+    }
+    for &w in chunks.remainder() {
+        lanes[0] = (lanes[0] ^ w).wrapping_mul(K).rotate_left(29);
+        any |= w;
+    }
+    let hash = lanes.iter().fold(words.len() as u64, |h, &l| {
+        (h ^ l).wrapping_mul(K).rotate_left(31)
+    });
+    Print {
+        hash,
+        zero: any == 0,
+    }
+}
+
+/// The page's fingerprint, read through the section's own view; a page not
+/// committed holds zeros. `None` where the section has no view of ours.
+fn page_print(section: &Section, index: usize) -> Option<Print> {
+    if index >= section.pages {
+        return None;
+    }
+    let base = section.window_base()?;
+    let bits = section.bits();
+    if bits[index / 64].load(std::sync::atomic::Ordering::Acquire) >> (index % 64) & 1 == 0 {
+        return Some(Print {
+            hash: 0,
+            zero: true,
+        });
+    }
+    // SAFETY: a committed page of the section's view, which the section
+    // holds; 64 KiB on a 64 KiB boundary is aligned for u64s. Others may
+    // write it meanwhile, as on the console: a torn read only makes a
+    // fingerprint that differs, which the counts then call "changed".
+    let words =
+        unsafe { std::slice::from_raw_parts((base + index * PAGE) as *const u64, PAGE / 8) };
+    Some(print(words))
+}
+
+enum State {
+    /// No alias shows it since `at`; its bytes then.
+    Free { print: Print, at: Instant },
+    /// An alias shows it again; its bytes then, whether they were those it
+    /// had when it was freed (and not zero), and whether they had changed.
+    Shown {
+        print: Print,
+        kept: bool,
+        changed: bool,
+    },
+}
+
+#[derive(Default)]
+struct Book {
+    pages: HashMap<(usize, usize), State>,
+}
+
+static BOOK: LazyLock<Mutex<Book>> = LazyLock::new(Default::default);
+
+/// How long a page went without an alias, by bucket.
+const GAPS: [(u128, &str); 6] = [
+    (0, "under 1 ms"),
+    (1, "1-10 ms"),
+    (10, "10-100 ms"),
+    (100, "0.1-1 s"),
+    (1000, "1-10 s"),
+    (10_000, "10 s and over"),
+];
+
+fn gap_class(ms: u128) -> usize {
+    GAPS.iter().rposition(|&(from, _)| ms >= from).unwrap_or(0)
+}
+
+#[derive(Clone, Copy)]
+enum C {
+    /// Last aliases unmapped (pages freed, as it looks).
+    Freed,
+    /// Of those, pages all zero then.
+    FreedZero,
+    /// Pages shown by an alias again after being freed.
+    Again,
+    /// Of those, changed while freed.
+    Changed,
+    /// Unchanged, all zero.
+    SameZero,
+    /// Unchanged, not all zero.
+    Same,
+    /// Of `Same`, still unchanged when that alias went (old bytes used again).
+    Reused,
+    /// Of `Changed`, changed again before that alias went (written while shown).
+    WrittenShown,
+    /// Pages shown by an alias for the first time (none freed before).
+    First,
+    /// DirectStorage writes of pool pages: freed, shown, not yet aliased ever.
+    DsFree,
+    DsShown,
+    DsNever,
+    /// Nanoseconds spent taking fingerprints.
+    Nanos,
+    Prints,
+}
+
+const FIELDS: usize = C::Prints as usize + 1;
+static COUNTS: [AtomicU64; FIELDS] = [const { AtomicU64::new(0) }; FIELDS];
+/// Pages found changed and unchanged (not zero), by how long they were free.
+static CHANGED_GAP: [AtomicU64; GAPS.len()] = [const { AtomicU64::new(0) }; GAPS.len()];
+static SAME_GAP: [AtomicU64; GAPS.len()] = [const { AtomicU64::new(0) }; GAPS.len()];
+
+fn add(c: C, n: u64) {
+    COUNTS[c as usize].fetch_add(n, Relaxed);
+}
+
+fn get(c: C) -> u64 {
+    COUNTS[c as usize].load(Relaxed)
+}
+
+fn timed_print(section: &Section, index: usize) -> Option<Print> {
+    let t = Instant::now();
+    let p = page_print(section, index);
+    add(C::Nanos, t.elapsed().as_nanos() as u64);
+    add(C::Prints, 1);
+    p
+}
+
+/// The last alias of page `index` of `section` was unmapped. Called under
+/// the lock of the views' books.
+pub(super) fn freed(section: &Section, id: usize, index: usize) {
+    let Some(print) = timed_print(section, index) else {
+        return;
+    };
+    let mut book = BOOK.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(State::Shown {
+        print: then,
+        kept,
+        changed,
+    }) = book.pages.get(&(id, index))
+    {
+        if *then == print && *kept {
+            add(C::Reused, 1);
+        } else if *then != print && *changed {
+            add(C::WrittenShown, 1);
+        }
+    }
+    add(C::Freed, 1);
+    if print.zero {
+        add(C::FreedZero, 1);
+    }
+    book.pages.insert(
+        (id, index),
+        State::Free {
+            print,
+            at: Instant::now(),
+        },
+    );
+}
+
+/// An alias shows page `index` of `section` and none did just before.
+/// Called under the lock of the views' books, before the title can write
+/// through the new alias.
+pub(super) fn shown(section: &Section, id: usize, index: usize) {
+    let Some(print) = timed_print(section, index) else {
+        return;
+    };
+    let mut book = BOOK.lock().unwrap_or_else(|e| e.into_inner());
+    let (kept, changed) = match book.pages.get(&(id, index)) {
+        Some(State::Free { print: then, at }) => {
+            add(C::Again, 1);
+            let gap = gap_class(at.elapsed().as_millis());
+            if *then != print {
+                add(C::Changed, 1);
+                CHANGED_GAP[gap].fetch_add(1, Relaxed);
+                (false, true)
+            } else if print.zero {
+                add(C::SameZero, 1);
+                (false, false)
+            } else {
+                add(C::Same, 1);
+                SAME_GAP[gap].fetch_add(1, Relaxed);
+                (true, false)
+            }
+        }
+        // Shown already (another alias came first and our books lost the
+        // order): nothing to say.
+        Some(State::Shown { .. }) => return,
+        None => {
+            add(C::First, 1);
+            (false, false)
+        }
+    };
+    book.pages.insert(
+        (id, index),
+        State::Shown {
+            print,
+            kept,
+            changed,
+        },
+    );
+}
+
+/// DirectStorage writes pages `index..index + n` of `section`.
+pub(super) fn written(section: &Section, id: usize, index: usize, n: usize) {
+    if !checks(section) {
+        return;
+    }
+    let book = BOOK.lock().unwrap_or_else(|e| e.into_inner());
+    for p in index..index + n {
+        match book.pages.get(&(id, p)) {
+            Some(State::Free { .. }) => add(C::DsFree, 1),
+            Some(State::Shown { .. }) => add(C::DsShown, 1),
+            None => add(C::DsNever, 1),
+        }
+    }
+}
+
+/// What the memory line says, if the switch is on.
+pub(super) fn line() -> Option<String> {
+    if !on() {
+        return None;
+    }
+    let free_now = BOOK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .pages
+        .values()
+        .filter(|s| matches!(s, State::Free { .. }))
+        .count();
+    let gaps = |of: &[AtomicU64; GAPS.len()]| {
+        GAPS.iter()
+            .zip(of)
+            .map(|(&(_, name), n)| format!("{name} {}", n.load(Relaxed)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let prints = get(C::Prints).max(1);
+    Some(format!(
+        "memory pools, are pool pages with no alias free (VICTORY_POOL_FREE_CHECK): last aliases unmapped {} pages ({} of them all zero), {} pages ({} MB) without an alias now; \
+         shown again {}: changed while without an alias {}, unchanged all zero {}, unchanged with bytes {}; \
+         of those unchanged with bytes, still unchanged when that alias went (old bytes used again) {}; of those changed, changed again while shown {}; \
+         shown by an alias for the first time {}; \
+         changed, by time without an alias: {}; unchanged with bytes, by time without an alias: {}; \
+         DirectStorage writes of pool pages, by what showed the page: without an alias {}, an alias {}, never aliased yet {}; \
+         fingerprints {} taking {} ms in all ({} us each)",
+        get(C::Freed),
+        get(C::FreedZero),
+        free_now,
+        (free_now * PAGE) >> 20,
+        get(C::Again),
+        get(C::Changed),
+        get(C::SameZero),
+        get(C::Same),
+        get(C::Reused),
+        get(C::WrittenShown),
+        get(C::First),
+        gaps(&CHANGED_GAP),
+        gaps(&SAME_GAP),
+        get(C::DsFree),
+        get(C::DsShown),
+        get(C::DsNever),
+        get(C::Prints),
+        get(C::Nanos) / 1_000_000,
+        get(C::Nanos) / prints / 1000,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fingerprints_tell_pages_apart() {
+        let zeros = vec![0u64; PAGE / 8];
+        let mut one = zeros.clone();
+        one[4097] = 1;
+        let mut other = zeros.clone();
+        other[4098] = 1;
+        let (z, a, b) = (print(&zeros), print(&one), print(&other));
+        assert!(z.zero && !a.zero && !b.zero);
+        assert_ne!(a, b, "the same word at another place differs");
+        assert_ne!(z, a);
+        assert_eq!(a, print(&one.clone()), "the same bytes, the same print");
+        // A remainder past the four lanes counts too.
+        assert_ne!(print(&[0, 0, 0, 0, 1]), print(&[0, 0, 0, 0, 2]));
+        assert!(print(&[]).zero);
+    }
+
+    #[test]
+    fn gaps_are_bucketed() {
+        assert_eq!(GAPS[gap_class(0)].1, "under 1 ms");
+        assert_eq!(GAPS[gap_class(9)].1, "1-10 ms");
+        assert_eq!(GAPS[gap_class(10)].1, "10-100 ms");
+        assert_eq!(GAPS[gap_class(999)].1, "0.1-1 s");
+        assert_eq!(GAPS[gap_class(5000)].1, "1-10 s");
+        assert_eq!(GAPS[gap_class(1 << 40)].1, "10 s and over");
+    }
+}
