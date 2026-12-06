@@ -2910,7 +2910,12 @@ fn unguard(g: &mut Guards, blocks: &[usize]) {
 /// reads into its own memory.
 pub fn writing(at: usize, len: usize) {
     // A pool the runtime commits on first touch: the kernel's write would
-    // fail on a page not committed yet ([`PoolCommit`]).
+    // fail on a page not committed yet ([`PoolCommit`]). A view of it in the
+    // runtime's books alone is made real first, whose pages are then
+    // committed as any.
+    if POOL_COMMIT.get().is_some() {
+        materialize(at, len);
+    }
     pool_commit(at, len);
     // The length is the title's (`fread`'s size times count, saturated).
     let last = at.saturating_add(len).div_ceil(BLOCK);

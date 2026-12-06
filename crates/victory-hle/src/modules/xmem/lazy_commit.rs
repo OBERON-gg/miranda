@@ -328,14 +328,53 @@ enum Stat {
     /// Pages committed for the title's `VirtualProtect` calls, and those calls.
     ProtectPages,
     ProtectCalls,
+    /// Pages committed through the section's own view of ours, by what asked
+    /// ([`By`]), and the pages of the biggest call that committed some ahead.
+    ByWrite,
+    ByPage,
+    ByMap,
+    ByRange,
+    ByView,
+    BiggestRange,
 }
 
-const STATS: usize = 13;
+const STATS: usize = 19;
 
 static COUNTS: [AtomicU64; STATS] = [const { AtomicU64::new(0) }; STATS];
 
 fn add(what: Stat, n: u64) {
     COUNTS[what as usize].fetch_add(n, Ordering::Relaxed);
+}
+
+/// What asked for pages to be committed through the section's own view of
+/// ours, or a view of ours made for a write.
+#[derive(Clone, Copy)]
+pub(super) enum By {
+    /// A DirectStorage write into pages.
+    Write,
+    /// A window on pages for DirectStorage to decode into.
+    Page,
+    /// A view noted in the books alone (nothing is committed for it here).
+    Map,
+    /// A read of the GPU side from such a view (nothing is committed for it here).
+    Read,
+    /// A commit ahead of a touch with no exception, for such a view.
+    Range,
+    /// A view of ours mapped for a write (`View::map`).
+    View,
+}
+
+/// `pages` pages were committed by `who`.
+pub(super) fn note_pages(who: By, pages: u64) {
+    let stat = match who {
+        By::Write => Stat::ByWrite,
+        By::Page => Stat::ByPage,
+        By::Map => Stat::ByMap,
+        By::Read => return,
+        By::Range => Stat::ByRange,
+        By::View => Stat::ByView,
+    };
+    add(stat, pages);
 }
 
 /// What asked for a page to be committed.
@@ -504,16 +543,17 @@ fn commit_pages(at: usize, len: usize, asked: Asked) {
     if !armed() {
         return;
     }
-    let mut any = false;
+    let mut got = 0u64;
     TABLE.each(page_span(at, len), |page, slot, index| {
         let Some(core) = CORES.get(slot).and_then(|c| c.get()) else {
             return;
         };
         if index < core.pages && take_page(core, index, page * PAGE, asked) == Outcome::Committed {
-            any = true;
+            got += 1;
         }
     });
-    if any {
+    if got > 0 {
+        COUNTS[Stat::BiggestRange as usize].fetch_max(got, Ordering::Relaxed);
         add(
             if asked == Asked::Protect {
                 Stat::ProtectCalls
@@ -523,6 +563,9 @@ fn commit_pages(at: usize, len: usize, asked: Asked) {
             1,
         );
     }
+    // Pages of views in the books alone, which have no address of the host's in
+    // the table: through the sections' own views.
+    super::commit_soft(at, len);
 }
 
 /// Whether the page at `at` is noted as a page of a view of a section
@@ -578,6 +621,8 @@ fn text(c: &[u64; STATS], holes: [u64; 3], sections: usize, min_mb: usize) -> St
          {} more ({} MB) ahead of kernel calls and our own views in {} calls, {} found committed already, {} faults at pages no longer mapped, {} refused by the host; \
          {} more ({} MB) in {} calls of the title's VirtualProtect; \
          the guards asked Windows {} times about holes of views, found {} blocks filled, in {:.1} ms; \
+         the pages committed through our own view of the sections: {} MB by DirectStorage writes, {} MB by windows for it to decode into, {} MB ahead of calls for views in the books alone, {} MB by views mapped for writes, {} MB when views were noted (none is meant); \
+         the biggest call that committed pages ahead: {} pages; \
          {:.1} ms in the fault handler in all",
         c[Stat::Pages as usize],
         mb(c[Stat::Pages as usize]),
@@ -598,6 +643,12 @@ fn text(c: &[u64; STATS], holes: [u64; 3], sections: usize, min_mb: usize) -> St
         holes[0],
         holes[1],
         holes[2] as f64 / 1e6,
+        mb(c[Stat::ByWrite as usize]),
+        mb(c[Stat::ByPage as usize]),
+        mb(c[Stat::ByRange as usize]),
+        mb(c[Stat::ByView as usize]),
+        mb(c[Stat::ByMap as usize]),
+        c[Stat::BiggestRange as usize],
         c[Stat::Nanos as usize] as f64 / 1e6,
     )
 }
@@ -753,6 +804,8 @@ mod tests {
         c[Stat::RangeCalls as usize] = 4;
         c[Stat::ProtectPages as usize] = 16;
         c[Stat::ProtectCalls as usize] = 2;
+        c[Stat::ByWrite as usize] = 32;
+        c[Stat::BiggestRange as usize] = 9;
         c[Stat::Nanos as usize] = 2_500_000;
         let line = text(&c, [3, 2, 1_500_000], 1, 1024);
         for part in [
@@ -761,6 +814,8 @@ mod tests {
             "32 more (2 MB) ahead of kernel calls and our own views in 4 calls",
             "16 more (1 MB) in 2 calls of the title's VirtualProtect",
             "the guards asked Windows 3 times about holes of views, found 2 blocks filled, in 1.5 ms",
+            "2 MB by DirectStorage writes",
+            "the biggest call that committed pages ahead: 9 pages",
             "2.5 ms in the fault handler",
         ] {
             assert!(line.contains(part), "{part}: {line}");

@@ -463,10 +463,13 @@ impl Section {
     /// ours (`View::map`) did.
     fn mark_committed(&self, index: usize, n: usize) {
         let bits = self.bits();
+        let mut new = 0;
         for p in index..(index + n).min(self.pages) {
             let was = bits[p / 64].fetch_or(1 << (p % 64), Ordering::AcqRel);
             self.committed_now(was >> (p % 64) & 1 != 0);
+            new += u64::from(was >> (p % 64) & 1 == 0);
         }
+        lazy_commit::note_pages(lazy_commit::By::View, new);
     }
 }
 
@@ -481,12 +484,51 @@ impl Section {
     /// guards asking for the same lock. One view of the section, kept,
     /// costs that once per page.
     /// `VICTORY_SECTION_WINDOW=0`: a view for each write, as before.
-    fn window(&self, index: usize, n: usize) -> Option<usize> {
+    ///
+    /// `who`: what asks, for the counts of a section committed on first
+    /// touch ([`lazy_commit::By`]). `n` of 0 commits nothing (the view alone).
+    fn window(&self, index: usize, n: usize, who: lazy_commit::By) -> Option<usize> {
         use std::sync::atomic::Ordering;
+        if index + n > self.pages {
+            return None;
+        }
+        let base = self.window_base()?;
+        let bits = self.bits();
+        let missing = |page: usize| bits[page / 64].load(Ordering::Acquire) >> (page % 64) & 1 == 0;
+        let mut page = index;
+        while page < index + n {
+            if !missing(page) {
+                page += 1;
+                continue;
+            }
+            let run = (page..index + n).take_while(|&p| missing(p)).count();
+            if run == 0 {
+                continue; // another worker committed it meanwhile
+            }
+            if !commit(base + page * PAGE, run * PAGE) {
+                return None;
+            }
+            let mut new = 0;
+            for p in page..page + run {
+                let was = bits[p / 64].fetch_or(1 << (p % 64), Ordering::AcqRel);
+                self.committed_now(was >> (p % 64) & 1 != 0);
+                new += u64::from(was >> (p % 64) & 1 == 0);
+            }
+            if self.lazy.is_some() {
+                lazy_commit::note_pages(who, new);
+            }
+            page += run;
+        }
+        Some(base + index * PAGE)
+    }
+
+    /// The section's own view of all of it ([`Section::window`]), made when
+    /// first asked for, committing nothing; `None` where it has none.
+    fn window_base(&self) -> Option<usize> {
         use windows_sys::Win32::System::Memory::{FILE_MAP_WRITE, MapViewOfFile};
         static ON: LazyLock<bool> =
             LazyLock::new(|| std::env::var_os("VICTORY_SECTION_WINDOW").is_none_or(|v| v != "0"));
-        if !*ON || index + n > self.pages {
+        if !*ON {
             return None;
         }
         let base = *self.window.get_or_init(|| {
@@ -504,28 +546,46 @@ impl Section {
         if base == 0 {
             return None;
         }
-        let bits = self.bits();
-        let missing = |page: usize| bits[page / 64].load(Ordering::Acquire) >> (page % 64) & 1 == 0;
-        let mut page = index;
-        while page < index + n {
-            if !missing(page) {
-                page += 1;
-                continue;
-            }
-            let run = (page..index + n).take_while(|&p| missing(p)).count();
-            if run == 0 {
-                continue; // another worker committed it meanwhile
-            }
-            if !commit(base + page * PAGE, run * PAGE) {
-                return None;
-            }
-            for p in page..page + run {
-                let was = bits[p / 64].fetch_or(1 << (p % 64), Ordering::AcqRel);
-                self.committed_now(was >> (p % 64) & 1 != 0);
-            }
-            page += run;
+        Some(base)
+    }
+
+    /// Copies `n` bytes from `within` bytes into page `index` on, to `to`,
+    /// of a section committed on first touch, without committing anything:
+    /// a page not committed holds zeros, and is read as zeros (no page of
+    /// the section is committed to be read). Where the section has no
+    /// view of ours ([`Section::window`]), `None`.
+    ///
+    /// # Safety
+    /// `to` holds room for `n` bytes.
+    unsafe fn read_pages(&self, index: usize, within: usize, to: *mut u8, n: usize) -> Option<()> {
+        use std::sync::atomic::Ordering;
+        if index * PAGE + within + n > self.pages * PAGE {
+            return None;
         }
-        Some(base + index * PAGE)
+        let base = self.window_base()?;
+        let bits = self.bits();
+        let set = |page: usize| bits[page / 64].load(Ordering::Acquire) >> (page % 64) & 1 != 0;
+        let (mut at, end) = (within, within + n);
+        while at < end {
+            // The bytes from `at` to the end of the run of pages of one state.
+            let (page, state) = (index + at / PAGE, set(index + at / PAGE));
+            let mut stop = (at / PAGE + 1) * PAGE;
+            while stop < end && set(index + stop / PAGE) == state {
+                stop += PAGE;
+            }
+            let k = stop.min(end) - at;
+            // SAFETY: `k` bytes of `to` are left; a page that is set is
+            // committed, in the section's view.
+            unsafe {
+                if state {
+                    std::ptr::copy_nonoverlapping((base + page * PAGE + at % PAGE) as *const u8, to.add(at - within), k);
+                } else {
+                    std::ptr::write_bytes(to.add(at - within), 0, k);
+                }
+            }
+            at += k;
+        }
+        Some(())
     }
 }
 
@@ -1204,7 +1264,7 @@ pub(crate) fn write_physical(pages: &[usize], offset: usize, data: &[u8]) -> boo
     let (mut within, mut done) = (offset % PAGE, 0);
     for (slice, n) in &runs {
         let k = (n * PAGE - within).min(data.len() - done);
-        if let Some(at) = slice.section.window(slice.index, *n) {
+        if let Some(at) = slice.section.window(slice.index, *n, lazy_commit::By::Write) {
             // SAFETY: committed bytes of the section's view, which `runs`
             // holds; the title's other uses of them race as on the console.
             unsafe { std::ptr::copy_nonoverlapping(data[done..].as_ptr(), (at + within) as *mut u8, k) };
@@ -1257,7 +1317,7 @@ pub(crate) fn page_window(pages: &[usize], offset: usize, len: usize) -> Option<
     let [(slice, n)] = runs.as_slice() else {
         return None;
     };
-    let view = match slice.section.window(slice.index, *n) {
+    let view = match slice.section.window(slice.index, *n, lazy_commit::By::Page) {
         Some(at) => Window::Kept(at, slice.section.clone()),
         None => Window::Own(View::map(slice, *n)?),
     };
@@ -2667,6 +2727,38 @@ fn maybe_lazy(at: usize, len: usize) -> bool {
     last - first >= 16 || last >= LAZY_AT.len() || LAZY_AT[first..=last].iter().any(|n| n.load(Ordering::Acquire) != 0)
 }
 
+/// Commits the pages of `[at, at + len)` that views in our books alone show
+/// of sections committed on first touch, which are not committed yet, through
+/// the sections' own views ([`Section::window`]): such a view has no address
+/// of the host's for [`lazy_commit`]'s table until the title touches it, and
+/// what is about to touch it with no exception (the kernel's writes, the GPU
+/// side's views of the section) needs the pages committed. Not called from
+/// the fault handler: it takes the lock of [`LAZY`].
+fn commit_soft(at: usize, len: usize) {
+    if len == 0 || !maybe_lazy(at, len) {
+        return;
+    }
+    let end = at.saturating_add(len);
+    let hit: Vec<(usize, usize, Slice)> = {
+        let lazy = LAZY.read().unwrap_or_else(|e| e.into_inner());
+        let first = lazy.range(..=at).next_back().filter(|(base, view)| **base + view.0 > at);
+        let rest = lazy.range(at.saturating_add(1)..end.max(at.saturating_add(1)));
+        first
+            .into_iter()
+            .chain(rest)
+            .filter(|(_, (_, slice))| slice.section.lazy.is_some())
+            .map(|(&base, (size, slice))| (base, *size, slice.clone()))
+            .collect()
+    };
+    for (base, size, slice) in hit {
+        let (from, to) = (at.max(base), end.min(base + size));
+        if from < to {
+            let (first, last) = ((from - base) / PAGE, (to - 1 - base) / PAGE);
+            slice.section.window(slice.index + first, last - first + 1, lazy_commit::By::Range);
+        }
+    }
+}
+
 /// What is counted of the views in our books alone, since the start: the
 /// fields of the streaming log's M line after the mapping costs, in this
 /// order (there since the last line), then how many there are now.
@@ -2788,7 +2880,13 @@ fn map_lazy(physical: &mut Physical, base: usize, len: usize, slice: Slice, who:
     // and a page nothing has written yet would fault there. Through the
     // section's view, once a page ([`Section::window`]); without that view
     // (`VICTORY_SECTION_WINDOW=0`) a view of the host's, as before.
-    if slice.section.window(slice.index, len / PAGE).is_none() {
+    // A section committed on first touch commits nothing here: its view of
+    // ours is made, and what reads or writes the pages commits them as it
+    // goes (reads of the GPU side take zeros for pages not committed,
+    // [`soft_read`]; writes and the kernel's calls commit ahead,
+    // [`commit_soft`]).
+    let ahead = if slice.section.lazy.is_some() { 0 } else { len / PAGE };
+    if slice.section.window(slice.index, ahead, lazy_commit::By::Map).is_none() {
         return map(physical, base, len, slice);
     }
     let own = physical.holes.remove(&base) == Some(len);
@@ -2852,10 +2950,22 @@ fn soft_read(at: usize, to: *mut u8, len: usize) -> (bool, usize) {
     };
     let n = (base + size - at).min(len);
     let (first, within) = ((at - base) / PAGE, (at - base) % PAGE);
+    // A section committed on first touch is read as it stands: pages not
+    // committed are zeros, and are not committed to say so.
+    if slice.section.lazy.is_some() {
+        // SAFETY: the caller's `to` holds `n` bytes.
+        if unsafe { slice.section.read_pages(slice.index + first, within, to, n) }.is_none() {
+            materialize_for(at, n, Touch::Asked);
+            return (false, n);
+        }
+        count(Soft::Reads, 1);
+        count(Soft::ReadBytes, n as u64);
+        return (true, n);
+    }
     // Committed, as the view would be when mapped: a page nothing wrote
     // reads as zeros, as it would there. (The section is held: its view
     // stands while the bytes are copied, whatever the title unmaps.)
-    let Some(window) = slice.section.window(slice.index + first, (within + n).div_ceil(PAGE)) else {
+    let Some(window) = slice.section.window(slice.index + first, (within + n).div_ceil(PAGE), lazy_commit::By::Read) else {
         materialize_for(at, n, Touch::Asked);
         return (false, n);
     };
@@ -4312,5 +4422,46 @@ mod tests {
         assert_eq!(host_state(a), MEM_COMMIT);
         assert!(!lazy_commit::noted(a as usize));
         assert_eq!(XMemFreePhysicalPages(2, pages.as_ptr()), 1);
+    }
+
+    /// A section committed on first touch is read as it stands: a page that
+    /// was written reads back its bytes, a page that was not reads as zeros
+    /// and is not committed to say so; a view of its own with no pages
+    /// asked for commits nothing; a read past the section is no read.
+    #[test]
+    fn a_lazy_section_reads_zeros_for_pages_not_committed_and_bytes_for_those_that_are() {
+        let pages = allocate_lazy(3);
+        let section = page_table().pages.get(&pages[0]).cloned().expect("known page").section.clone();
+        let figures = || SectionFigures::of(&section).committed;
+        // The view of ours alone, as a view in the books alone has it.
+        assert!(section.window(0, 0, lazy_commit::By::Map).is_some());
+        assert_eq!(figures(), 0);
+        // Page 1 written (committed through the view), pages 0 and 2 not.
+        assert!(write_physical(&pages[1..], 5, &[7, 8, 9]));
+        assert_eq!(figures(), PAGE as u64);
+
+        let mut out = vec![0xaau8; 3 * PAGE];
+        // SAFETY: `out` holds 3 pages.
+        assert!(unsafe { section.read_pages(0, 0, out.as_mut_ptr(), 3 * PAGE) }.is_some());
+        assert!(out[..PAGE + 5].iter().all(|&b| b == 0), "pages not committed read as zeros");
+        assert_eq!(&out[PAGE + 5..PAGE + 8], &[7, 8, 9], "a page committed reads back what it holds");
+        assert!(out[PAGE + 8..].iter().all(|&b| b == 0));
+        assert_eq!(figures(), PAGE as u64, "nothing was committed to be read");
+
+        // The last 4 bytes of page 0 (not committed), then the first 8 of page 1.
+        let mut out = vec![0xaau8; 12];
+        // SAFETY: room for 12 bytes.
+        assert!(unsafe { section.read_pages(0, PAGE - 4, out.as_mut_ptr(), 12) }.is_some());
+        assert_eq!(out, [0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 8, 9]);
+        let mut out = vec![0xaau8; 4];
+        // SAFETY: room for 4 bytes.
+        assert!(unsafe { section.read_pages(1, 4, out.as_mut_ptr(), 4) }.is_some());
+        assert_eq!(out, [0, 7, 8, 9]);
+        assert_eq!(figures(), PAGE as u64);
+
+        // Past the end of the section: no read.
+        // SAFETY: never written; the read is refused.
+        assert!(unsafe { section.read_pages(2, PAGE, out.as_mut_ptr(), 1) }.is_none());
+        assert_eq!(XMemFreePhysicalPages(3, pages.as_ptr()), 1);
     }
 }
