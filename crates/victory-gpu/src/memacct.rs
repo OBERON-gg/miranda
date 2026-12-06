@@ -617,6 +617,43 @@ pub(crate) fn process_private() -> u64 {
     c.PagefileUsage as u64
 }
 
+/// The system's commit in bytes: the total, the limit and the most it has
+/// been (Windows' own), from `GetPerformanceInfo`. All processes, and the
+/// commit of mapped sections (the title's physical pages) is in it, which
+/// [`process_private`] does not have.
+pub(crate) fn system_commit() -> Option<[u64; 3]> {
+    use windows_sys::Win32::System::ProcessStatus::{K32GetPerformanceInfo, PERFORMANCE_INFORMATION};
+    let mut p = PERFORMANCE_INFORMATION {
+        cb: size_of::<PERFORMANCE_INFORMATION>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: a sized structure the call fills in.
+    if unsafe { K32GetPerformanceInfo(&mut p, p.cb) } == 0 {
+        return None;
+    }
+    let page = p.PageSize as u64;
+    Some([p.CommitTotal as u64 * page, p.CommitLimit as u64 * page, p.CommitPeak as u64 * page])
+}
+
+/// The line about the commit as the system counts it, beside the process's
+/// own figure and what that figure leaves out.
+pub(crate) fn commit_text(system: Option<[u64; 3]>, private: u64) -> String {
+    let theirs = match system {
+        Some([total, limit, peak]) => format!(
+            "the system has {} MB committed of a limit of {} MB, {} MB left, and the most it has had since it started is {} MB (all processes, and the commit of mapped sections, the title's physical pages among them, is in it)",
+            mb(total),
+            mb(limit),
+            mb(limit.saturating_sub(total)),
+            mb(peak)
+        ),
+        None => "the system's commit is not known".to_owned(),
+    };
+    format!(
+        "memory pools, commit: {theirs}; the process's own figure is {} MB (PagefileUsage, as in the line above): it does not count the commit of mapped sections, so a pool's commit shows in the system's figures and not in it",
+        mb(private)
+    )
+}
+
 /// What the PC has left to commit, in bytes (the system's, all processes).
 pub(crate) fn commit_left() -> u64 {
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
@@ -761,7 +798,7 @@ pub(crate) fn totals_text(p: &Process, s: &Snapshot, watch: &Watch) -> String {
         None => "the Rust heap, the title's own memory, the driver's and the runtime's".to_owned(),
     };
     format!(
-        "memory pools (VICTORY_MEMORY_POOLS=1): the process has {} MB committed{peak} and the PC {} MB left to commit{least}; the pools name {} MB of the PC's memory, so {} MB of the process's commit are in no pool ({rest}); {named}",
+        "memory pools (VICTORY_MEMORY_POOLS=1): the process has {} MB committed{peak} (PagefileUsage: the commit of mapped sections is not in it) and the PC {} MB left to commit{least}; the pools name {} MB of the PC's memory, so {} MB of the process's commit are in no pool ({rest}); {named}",
         mb(p.private),
         mb(p.left),
         mb(pc),
@@ -853,6 +890,7 @@ fn log(private: u64, left: u64, watch: &mut Watch) {
             watch
         )
     );
+    tracing::info!("{}", commit_text(system_commit(), private));
     tracing::info!("memory pools, by pool: {}", pools_text(&snapshot));
     let names = SITE_NAMES.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let top: Vec<(String, u64)> = ACCOUNT
@@ -1148,6 +1186,29 @@ mod tests {
         account.command(false, false);
         let s = account.snapshot();
         assert_eq!((s.allocators, s.lists), ([1, 2], [1, 1]));
+    }
+
+    #[test]
+    fn the_commit_line_gives_the_systems_figures_beside_the_process_s() {
+        let line = commit_text(Some([30 << 30, 40 << 30, 35 << 30]), 25 << 30);
+        for part in [
+            "the system has 30720 MB committed of a limit of 40960 MB, 10240 MB left",
+            "the most it has had since it started is 35840 MB",
+            "the process's own figure is 25600 MB (PagefileUsage",
+            "does not count the commit of mapped sections",
+        ] {
+            assert!(line.contains(part), "{part}: {line}");
+        }
+        // Over the limit by a rounding: left is 0, not a wrapped number.
+        assert!(commit_text(Some([5 << 30, 4 << 30, 5 << 30]), 0).contains("0 MB left"));
+        assert!(commit_text(None, 1 << 30).contains("the system's commit is not known"));
+    }
+
+    /// The call works on this PC: some commit, under the limit.
+    #[test]
+    fn the_system_commit_is_there() {
+        let [total, limit, peak] = system_commit().expect("GetPerformanceInfo");
+        assert!(total > 0 && total <= limit && total <= peak.max(total), "{total} {limit} {peak}");
     }
 
     /// The allocator line divides the growth by the makings, and is safe

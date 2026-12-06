@@ -33,6 +33,7 @@ use windows_sys::core::BOOL;
 use crate::{HleModule, hle_export};
 
 mod lazy_commit;
+mod pool_views;
 
 const MIB: usize = 1 << 20;
 
@@ -438,6 +439,10 @@ struct SectionCounts {
     shown_peak: AtomicU64,
     mapped: AtomicU64,
     unmapped: AtomicU64,
+    /// The largest view of the title's noted and the sizes of those unmapped
+    /// ([`pool_views`]).
+    biggest: pool_views::Biggest,
+    unmaps: pool_views::UnmapSizes,
 }
 
 impl Section {
@@ -660,7 +665,11 @@ static SECTIONS: Mutex<Vec<std::sync::Weak<Section>>> = Mutex::new(Vec::new());
 /// `VICTORY_MEMORY_POOLS=1` logs (once).
 fn register_section(section: &Arc<Section>) {
     static LINE: std::sync::Once = std::sync::Once::new();
-    LINE.call_once(|| victory_gpu::use_memory_line(pool_line));
+    LINE.call_once(|| {
+        pool_views::start_clock();
+        victory_gpu::use_memory_line(pool_line);
+        victory_gpu::use_memory_line(pool_views_line);
+    });
     let mut all = SECTIONS.lock().unwrap_or_else(|e| e.into_inner());
     all.retain(|s| s.strong_count() > 0);
     all.push(Arc::downgrade(section));
@@ -747,6 +756,54 @@ pub(crate) fn pool_line() -> Option<String> {
         line.push_str(&lazy);
     }
     Some(line)
+}
+
+/// The memory line about the largest section's pages and the views that show
+/// them ([`pool_views`]; counts only, taken under the lock of [`SHOWN`] for a
+/// moment, every five seconds).
+pub(crate) fn pool_views_line() -> Option<String> {
+    let section = SECTIONS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .filter_map(|s| s.upgrade())
+        .max_by_key(|s| s.pages)?;
+    Some(views_line_of(&section))
+}
+
+/// [`pool_views_line`] for one section.
+fn views_line_of(section: &Arc<Section>) -> String {
+    let id = Arc::as_ptr(section) as usize;
+    let (count, short, long, longest) = {
+        let shown = SHOWN.read().unwrap_or_else(|e| e.into_inner());
+        let ours = |key: &&(usize, usize)| key.0 == id;
+        let short: Vec<usize> = shown
+            .pages
+            .iter()
+            .filter(|(key, _)| ours(key))
+            .flat_map(|(key, at)| std::iter::repeat_n(key.1, at.len()))
+            .collect();
+        let long: Vec<(usize, usize, usize)> =
+            shown.long.iter().filter(|v| v.2 == id).map(|v| (v.3, v.1 / PAGE, v.1)).collect();
+        let longest = long.iter().map(|v| v.2 as u64).max();
+        let count = pool_views::views_per_page(section.pages, short.iter().copied(), long.iter().map(|v| (v.0, v.1)));
+        (count, short.len(), long.len(), longest)
+    };
+    let bits = section.bits();
+    let (committed, shown) = pool_views::bucket_strings(&count, |p| {
+        bits.get(p / 64).is_some_and(|w| w.load(Ordering::Acquire) >> (p % 64) & 1 != 0)
+    });
+    pool_views::text(&pool_views::Facts {
+        size_mb: (section.pages * PAGE) as u64 >> 20,
+        lazy: section.lazy.is_some(),
+        views: [short, long],
+        by: pool_views::shown_by(&count),
+        biggest_now: longest,
+        biggest: &section.counts.biggest,
+        unmaps: &section.counts.unmaps,
+        committed: &committed,
+        shown: &shown,
+    })
 }
 
 /// The line: all sections together, the four largest one by one (the
@@ -905,6 +962,7 @@ impl Shown {
         let shown = counts.shown.fetch_add(len as u64, Ordering::Relaxed) + len as u64;
         counts.shown_peak.fetch_max(shown, Ordering::Relaxed);
         counts.mapped.fetch_add(len as u64, Ordering::Relaxed);
+        counts.biggest.note(len);
         let section = Arc::as_ptr(&slice.section) as usize;
         if len / PAGE > SHORT {
             self.long.push((base, len, section, slice.index));
@@ -919,6 +977,7 @@ impl Shown {
         let counts = &slice.section.counts;
         counts.shown.fetch_sub(len as u64, Ordering::Relaxed);
         counts.unmapped.fetch_add(len as u64, Ordering::Relaxed);
+        counts.unmaps.add(len);
         // No fault there is a first touch of a page of the section any more.
         if slice.section.lazy.is_some() {
             lazy_commit::unregister(base, len);
@@ -4463,5 +4522,38 @@ mod tests {
         // SAFETY: never written; the read is refused.
         assert!(unsafe { section.read_pages(2, PAGE, out.as_mut_ptr(), 1) }.is_none());
         assert_eq!(XMemFreePhysicalPages(3, pages.as_ptr()), 1);
+    }
+
+    /// The line about a section's pages and its views: pages are counted by
+    /// the views that show them now (our own whole-section view is none),
+    /// and an unmapped view leaves the count and enters the sizes.
+    #[test]
+    fn the_views_line_counts_pages_by_the_views_that_show_them() {
+        for lazy in [false, true] {
+            let pages = if lazy { allocate_lazy(4) } else { allocate(4) };
+            let section = page_table().pages.get(&pages[0]).cloned().expect("known page").section.clone();
+            assert!(write_physical(&pages, 0, &[1]), "our own view of the section is made and counts for nothing");
+            let line = views_line_of(&section);
+            assert!(line.contains("pages shown by 0 views 4 (0 MB), by 1 view 0 (0 MB), by 2 or more 0 (0 MB)"), "{line}");
+            let (a, b) = (reserve_pages(4), reserve_pages(2));
+            assert_eq!(XMemMapPhysicalPages(a, 4, pages.as_ptr()), a);
+            assert_eq!(XMemMapPhysicalPages(b, 2, pages.as_ptr()), b);
+            let line = views_line_of(&section);
+            assert!(line.contains("pages shown by 0 views 0 (0 MB), by 1 view 2 (0 MB), by 2 or more 2 (0 MB)"), "{line}");
+            // Four of the 64 parts hold a page each (a part of 1/64 of 4 pages
+            // is a page or none): all four shown; the committed ones are page 0
+            // alone where the section commits on first touch, all four where not.
+            let parts: Vec<&str> = line.rsplit("committed (the books' bits): ").next().unwrap_or("").split("; shown by some view: ").collect();
+            assert_eq!(parts.len(), 2, "{line}");
+            let nines = |s: &str| s.matches('9').count();
+            assert_eq!((parts[0].len(), parts[1].len()), (pool_views::BUCKETS, pool_views::BUCKETS), "{line}");
+            assert_eq!(nines(parts[1]), 4, "{line}");
+            assert_eq!(nines(parts[0]), if lazy { 1 } else { 4 }, "{line}");
+            XMemMapPhysicalPages(a, 4, std::ptr::null());
+            let line = views_line_of(&section);
+            assert!(line.contains("pages shown by 0 views 2 (0 MB), by 1 view 2 (0 MB), by 2 or more 0 (0 MB)"), "{line}");
+            assert!(line.contains("4-15 pages 1 (0 MB)"), "a view of 4 pages was unmapped: {line}");
+            assert_eq!(XMemFreePhysicalPages(4, pages.as_ptr()), 1);
+        }
     }
 }
