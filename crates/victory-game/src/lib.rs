@@ -23,6 +23,30 @@ pub struct KnownBuild {
     /// Where the title keeps its own count of its stream pool, if known
     /// (read for the memory line `VICTORY_MEMORY_POOLS=1` logs).
     pub stream_pool: Option<StreamPoolCounts>,
+    /// The two functions of the title's pager that hand pool memory out and take it back
+    /// (`VICTORY_POOL_HOOK_COUNT=1` counts their calls).
+    pub pool_map_calls: Option<PoolMapCalls>,
+}
+
+/// A function of the title: where it starts, from the image's base, and its first
+/// bytes, which are compared with the image before it is hooked.
+#[derive(Debug, Clone, Copy)]
+pub struct TitleFunction {
+    pub rva: u32,
+    pub expect: &'static [u8],
+}
+
+/// The pager's calls with `(commands, map)`, `map` a resource map: a count of virtual
+/// chunks at +0, of physical chunks at +1, then 24-byte chunks from +16, each
+/// `{source, destination, size}` as u64s. Taken from another review of this build, not
+/// yet checked here: the memory line `VICTORY_POOL_HOOK_COUNT=1` adds says whether what
+/// the calls hand out and take back fits the title's own count of the pool.
+#[derive(Debug, Clone, Copy)]
+pub struct PoolMapCalls {
+    /// Gives each chunk of the map its memory (the destination, written in the map).
+    pub alloc: TitleFunction,
+    /// Takes the map's chunks back.
+    pub free: TitleFunction,
 }
 
 /// Offsets from the image's base of the title's pause flags: a byte each for the
@@ -68,6 +92,11 @@ pub const KNOWN_BUILDS: &[KnownBuild] = &[KnownBuild {
     label: "Xbox Series master",
     blake3: "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93",
     stream_pool: Some(StreamPoolCounts { used: 0x98d_26d8, budget: 0x9c3_e060, peak: 0x75d_db98 }),
+    // Both begin with pushes: four (r14, rsi, rdi, rbx) and three (r15, r14, r13).
+    pool_map_calls: Some(PoolMapCalls {
+        alloc: TitleFunction { rva: 0x14_c640, expect: &[0x41, 0x56, 0x56, 0x57, 0x53] },
+        free: TitleFunction { rva: 0x4f8_ed40, expect: &[0x41, 0x57, 0x41, 0x56, 0x41, 0x55] },
+    }),
     // The title picks its upscaler by console: on a Series S with the
     // FidelityFX upscaler's capability, FSR 4 (type 7), else its own
     // (type 6, as on a Series X). Both functions that make the choice
@@ -131,6 +160,13 @@ mod tests {
                 for at in [pool.used, pool.budget, pool.peak] {
                     assert_eq!(at % 8, 0, "a counter of 8 bytes lies on 8");
                 }
+            }
+            if let Some(calls) = build.pool_map_calls {
+                for f in [calls.alloc, calls.free] {
+                    // Whole instructions of five bytes or more, the most a hook can displace.
+                    assert!((5..=19).contains(&f.expect.len()), "{:#x}", f.rva);
+                }
+                assert_ne!(calls.alloc.rva, calls.free.rva);
             }
             for patch in build.patches {
                 assert!(!patch.write.is_empty(), "{}", patch.name);

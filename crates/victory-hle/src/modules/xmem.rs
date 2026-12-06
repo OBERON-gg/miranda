@@ -33,7 +33,10 @@ use windows_sys::core::BOOL;
 use crate::{HleModule, hle_export};
 
 mod lazy_commit;
+mod pool_hook;
 mod pool_views;
+
+pub use pool_hook::{install as count_pool_map_calls, on as pool_hook_on};
 
 const MIB: usize = 1 << 20;
 
@@ -758,6 +761,12 @@ pub(crate) fn pool_line() -> Option<String> {
     Some(line)
 }
 
+/// The memory line of the title's own pool map calls ([`pool_hook`]), beside the
+/// title's own count of the pool.
+pub(crate) fn pool_hook_line() -> Option<String> {
+    pool_hook::line(title_pool().map(|p| p.used))
+}
+
 /// The memory line about the largest section's pages and the views that show
 /// them ([`pool_views`]; counts only, taken under the lock of [`SHOWN`] for a
 /// moment, every five seconds).
@@ -963,6 +972,9 @@ impl Shown {
         counts.shown_peak.fetch_max(shown, Ordering::Relaxed);
         counts.mapped.fetch_add(len as u64, Ordering::Relaxed);
         counts.biggest.note(len);
+        if len >= pool_hook::POOL_VIEW_FROM {
+            pool_hook::pool_view(base, len);
+        }
         let section = Arc::as_ptr(&slice.section) as usize;
         if len / PAGE > SHORT {
             self.long.push((base, len, section, slice.index));

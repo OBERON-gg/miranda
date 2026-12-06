@@ -241,9 +241,31 @@ pub fn run(
     if let Some(pool) = build.and_then(|b| b.stream_pool) {
         victory_hle::modules::xmem::watch_title_pool(image.base(), pool.used, pool.budget, pool.peak);
     }
+    if victory_hle::modules::xmem::pool_hook_on() {
+        // Counts only: the two calls of the title's pager that hand out and take
+        // back pool memory are counted and then made as before.
+        match build.and_then(|b| b.pool_map_calls) {
+            None => println!("pool calls     not counted: no offsets for this build (VICTORY_POOL_HOOK_COUNT=1)"),
+            Some(calls) => {
+                // SAFETY: the image is mapped at its base and no title thread
+                // has run yet; the offsets are checked against its bytes first.
+                let counted = unsafe {
+                    victory_hle::modules::xmem::count_pool_map_calls(
+                        image.base(),
+                        (calls.alloc.rva, calls.alloc.expect),
+                        (calls.free.rva, calls.free.expect),
+                    )
+                };
+                match counted {
+                    Ok(()) => println!("pool calls     the title's pool map calls are counted (VICTORY_POOL_HOOK_COUNT=1, counts only)"),
+                    Err(e) => println!("pool calls     {e}"),
+                }
+            }
+        }
+    }
     victory_hle::runtime::set_image_path(image.base(), exe);
     println!(
-        "mapped at      {:#x} (preferred {:#x})",
+        "mapped at     {:#x} (preferred {:#x})",
         image.base(),
         image.info().image_base
     );
