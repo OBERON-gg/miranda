@@ -345,8 +345,7 @@ pub(crate) fn a_device_id() -> [u8; 32] {
 impl Device {
     fn new(index: usize) -> Device {
         let mut id = [0; 32];
-        // Kept as the project's first name until a new one is tested in the game: the title reads this id.
-        id[..7].copy_from_slice(b"victory");
+        id[..7].copy_from_slice(b"miranda");
         id[31] = index as u8 + 1;
         let info = DeviceInfo {
             size: size_of::<DeviceInfo>() as u32,

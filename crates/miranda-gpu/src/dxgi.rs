@@ -146,8 +146,7 @@ extern "system" fn adapter_description(_: This, out: *mut AdapterDescription) ->
         return E_INVALIDARG;
     }
     let mut name = [0; 128];
-    // The adapter's name keeps the project's first name until a new one is tested in the game (the title sees it).
-    for (slot, unit) in name.iter_mut().zip("VIctory console GPU".encode_utf16()) {
+    for (slot, unit) in name.iter_mut().zip("Miranda console GPU".encode_utf16()) {
         *slot = unit;
     }
     // shortcut: memory sizes are the title's split (GPU-optimal, standard),
