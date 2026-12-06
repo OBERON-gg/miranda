@@ -198,6 +198,13 @@ pub use watch::{
     title_memory_written, use_lazy_views, use_soft_views, writing as kernel_will_write,
 };
 
+/// The run ends: writes the summary of `VICTORY_BENCH_WINDOW` if one is asked for and not yet
+/// written (`bench.rs`).
+#[cfg(windows)]
+pub fn bench_finish() {
+    bench::finish();
+}
+
 /// Before the process ends: drops what retired objects wait for that
 /// (`VICTORY_BURY_ASIDE`), for two seconds at most.
 #[cfg(windows)]
