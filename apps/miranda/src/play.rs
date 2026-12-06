@@ -132,7 +132,7 @@ const SETTINGS: &[(&str, &str)] = &[
     ("MIRANDA_LEAVE_OUT", "02384a60fda6f2d0,731a39171b568298"),
     // Pipelines the title makes are written down, for `miranda warm`
     ("MIRANDA_PIPELINE_BOOK", "1"),
-    // Memory stack (skornuta): texture slots left unused are given back, old command allocators
+    // Memory stack (another fork): texture slots left unused are given back, old command allocators
     // are taken anew, small buffers share card memory (off since .8; on again 2026-11-28)
     ("MIRANDA_SLOT_EVICT", "1"),
     ("MIRANDA_ALLOCATOR_TRIM", "1"),
@@ -981,7 +981,7 @@ pub(crate) fn prepare(o: &Play) -> Result<Ready> {
     }
     let streamline = streamline_dir(&here);
     let (mut s, series_s) = settings(o, &menu, streamline.as_deref());
-    // Mouse and keyboard (F1, MOUSE AND KEYBOARD; ItsMK1/VIctory-MnK-patches, GPL-3.0): the
+    // Mouse and keyboard (F1, MOUSE AND KEYBOARD; another fork, GPL-3.0): the
     // bindings in `bindings.ini` here, written with the defaults the first time; a
     // MIRANDA_MNK_BINDINGS already set (--set) names another file.
     if s.get("MIRANDA_MNK").is_some_and(|v| v == "1") && !s.contains_key("MIRANDA_MNK_BINDINGS") {

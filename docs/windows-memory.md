@@ -107,8 +107,8 @@ That does not empty the queue on this card. About 19,500 slots waited either
 way, "in use" ran about 500 MB above the DXGI budget (3,516 MB against
 3,015 MB, 143 MB free), and the frame took 272 ms on the GPU at 5,060 draws,
 about 2.3 frames a second. Late in the run, sunlit surfaces washed out to
-white, as in the 8 GB session on
-[report #609](https://github.com/trustno1-coder/VIctory-NVIDIA/issues/609).
+white, as in the 8 GB session of
+upstream report #609.
 The two runs saw different scenes, so their pictures are not an A/B of the
 reserve; the room lines are.
 

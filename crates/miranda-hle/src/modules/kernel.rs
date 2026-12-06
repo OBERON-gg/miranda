@@ -449,7 +449,7 @@ pub struct GroupAffinity {
 /// The title pins its threads as on the console: told to the GPU side
 /// (`miranda_gpu::title_affinity`), which can keep our own threads off those
 /// processors (`MIRANDA_PLACE_APART`, `MIRANDA_PLACE_LANE`); the call itself
-/// is the host's. Biskwit/VIctory-reloaded's (commit d923220,
+/// is the host's. Another fork's (commit d923220,
 /// GPL-3.0-or-later, as this).
 pub extern "system" fn SetThreadGroupAffinity(
     thread: *mut c_void,

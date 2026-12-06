@@ -1509,7 +1509,7 @@ mod tests {
 
     #[test]
     fn render_xor_water_matches_both_consoles_with_padded_rows() {
-        // Golden FNV-1a digests of every tiled byte from XCL 85e3826's
+        // Golden FNV-1a digests of every tiled byte from another project's commit 85e3826's
         // independent GFX10 tiler. Each texel stores its own linear index.
         let desc = Desc { dimension: Dimension::Tex2d, width: 256, height: 256,
             depth: 1, mips: 1, element_bytes: 4, block: 1, samples: 1,

@@ -18,7 +18,7 @@
 //! their own ([`screen_budget`]): the title fills its lighting tables with
 //! such draws once, at the world's first frame, and behind a world's worth of
 //! pipelines they were dropped; that run had no lamps and no diffuse light to
-//! its end (run textures-d2, the first after a new translation; Belobug
+//! its end (run textures-d2, the first after a new translation; another fork's commit
 //! 18e57db8 found the same).
 
 use std::collections::VecDeque;
@@ -231,7 +231,7 @@ fn leave_out() -> &'static [String] {
 /// branches taken wave-wide). In that form they leave whole tiles of open water dark, around
 /// boats, along shores and under bridges, and take about 15 ms of the card a frame (RTX 5070,
 /// runs r_water1 and r_water3 of 2026-11-26: 25 fps with them, 30 without, the blocks gone;
-/// fxceless/victory-fork's README of 2026-11-27 names the same two programs and form). Left
+/// another fork's README of 2026-11-27 names the same two programs and form). Left
 /// out there, the water has no light of its own depth (darker, bluer) and no blocks.
 /// A later fix made the blocks work (64-lane programs on 32-lane waves:
 /// `MIRANDA_LOOPS_WAVE`, `MIRANDA_LDS_FIRST_INIT`), so they run now unless
@@ -290,7 +290,7 @@ fn left_out(shaders: &[Arc<Shader>], dead_rt: DeadRtPolicy) -> Option<&'static s
 /// map, which the title dispatches once: a dispatch dropped while its pipeline
 /// was still being made left the faces without their skin, eyes and teeth
 /// floating (the pipeline was made 29.8 s after its first bind on an RTX 4090,
-/// TaynanGT/Vice-Tay#372; avatarmanz/VIctory-7900XTX#166). Made at creation it
+/// another fork's #372; another fork's #166). Made at creation it
 /// was ready 48 s before that bind there.
 fn scene_input(shaders: &[Arc<Shader>]) -> bool {
     scene_input_with(shaders, protect_luts())

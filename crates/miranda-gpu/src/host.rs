@@ -241,7 +241,7 @@ fn wait_resident() -> bool {
 /// `MIRANDA_WAIT_RESIDENT=textures` waits for texture blocks and textures
 /// only: the device losses above lay in texture blocks, and the waits for
 /// buffers are most of them (an RTX 4090 run: 59,000 waits, 18.1 s, the
-/// longest 1.2 s; on an RTX 3080, 212,000 waits, 60.8 s, Belobug issue #346).
+/// longest 1.2 s; on an RTX 3080, 212,000 waits, 60.8 s, another fork's issue #346).
 fn wait_resident_buffers() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("MIRANDA_WAIT_RESIDENT").is_none_or(|v| v != "0" && v != "textures"))
@@ -1670,7 +1670,7 @@ fn lazy_prelude() -> bool {
     *ON.get_or_init(|| std::env::var_os("MIRANDA_LAZY_PRELUDE").is_none_or(|v| v != "0"))
 }
 
-// Allocator trim: memory stack by skornuta (skornuta/victory-memory-stack 57fb136, GPL-3.0),
+// Allocator trim: memory stack by another fork (commit 57fb136, GPL-3.0),
 // patches 13 and 17.
 
 /// Whether host command allocators are taken anew now and then
@@ -2225,7 +2225,7 @@ fn card_budget() -> bool {
     *ON.get_or_init(|| std::env::var_os("MIRANDA_INDIRECT_CARD_BUDGET").is_none_or(|v| v != "0"))
 }
 
-// Indirect budgets packed: memory stack by skornuta (skornuta/victory-memory-stack 57fb136,
+// Indirect budgets packed: memory stack by another fork (commit 57fb136,
 // GPL-3.0), patch 23.
 
 /// Whether host lists' indirect-work budgets in memory the CPU maps share
@@ -2470,8 +2470,8 @@ struct Spare<T> {
     kept: Vec<(T, u64)>,
     bytes: u64,
     /// The fewest bytes kept since the last [`Spare::trim`]: kept all that
-    /// while and never asked for (memory stack by skornuta,
-    /// skornuta/victory-memory-stack 57fb136, GPL-3.0).
+    /// while and never asked for (memory stack by another fork,
+    /// commit 57fb136, GPL-3.0).
     low: u64,
 }
 
@@ -2600,8 +2600,8 @@ fn give_chunks(chunks: Vec<(Chunk, u64)>) {
         }
     }
     // With `MIRANDA_ALLOCATOR_TRIM=1`, every ten seconds: the chunks kept all
-    // that while and never taken go too (memory stack by skornuta,
-    // skornuta/victory-memory-stack 57fb136, GPL-3.0). No list holds them.
+    // that while and never taken go too (memory stack by another fork,
+    // commit 57fb136, GPL-3.0). No list holds them.
     if allocator_trim().is_some() {
         static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let now = now_ms();
@@ -3864,7 +3864,7 @@ fn stale_of(
 /// host as one (`MIRANDA_JOIN_PARTS=<n>`; off by default, 1; `MIRANDA_JOIN_LISTS`,
 /// 48).
 ///
-/// The idea is fxceless/victory-fork's, commit 39731795 (GPL-3.0-or-later, as
+/// The idea is another fork's, commit 39731795 (GPL-3.0-or-later, as
 /// this): the title's lists wait for memory values, which cuts a frame into
 /// some 29 parts, each prepared on its own: the write watch asked, the heaps'
 /// records, the title's bytes under the flights' writes, a list that sends
@@ -4121,7 +4121,7 @@ fn lands_before_remap() -> bool {
 /// addresses too). `MIRANDA_LAND_BEFORE_REMAP=0` turns it off
 /// ([`lands_before_remap`]).
 ///
-/// Ported from Steenax6/VIctory-NVID 20315a5. From a thread of the title's
+/// Ported from another fork's commit 20315a5. From a thread of the title's
 /// that holds none of our locks, as [`settle_for_fence`] is called; never
 /// from the thread that lands flights, which it waits for.
 pub(crate) fn land_before_remap(address: u64, len: u64) {
@@ -7532,7 +7532,7 @@ impl HostList {
         } else {
             // (`MIRANDA_ALLOCATOR_TRIM=1`: an old allocator is taken anew
             // here, where it holds nothing that runs; memory stack by
-            // skornuta, skornuta/victory-memory-stack 57fb136, GPL-3.0.)
+            // another fork, commit 57fb136, GPL-3.0.)
             let mut allocator = self.allocator.lock().unwrap_or_else(|e| e.into_inner());
             let (allocator, made) = &mut *allocator;
             let fresh = allocator_refresh(allocator, made, &ALLOCATOR_TRIMS[0]);
@@ -7973,7 +7973,7 @@ impl HostList {
     /// from the other, if a list submitted earlier left it behind. Title
     /// textures whose upload is decided at submission (`uploads`,
     /// `crate::texture::prelude_uploads`) are copied into their host copies
-    /// here, right before the list runs (Belobug/VIctory-Belobug-AMD
+    /// here, right before the list runs (another fork's commit
     /// 5d6bd84).
     fn prelude(&self, uploads: &[(crate::texture::PreludeUpload, bool)], submission: u64) -> Option<ID3D12CommandList> {
         const COPY_DEST: u32 = 0x400;
@@ -8101,8 +8101,8 @@ impl HostList {
             fail(format_args!("no host list for a state prelude"));
         };
         // (`MIRANDA_ALLOCATOR_TRIM=1`: an old allocator is taken anew here,
-        // before the prelude records again; memory stack by skornuta,
-        // skornuta/victory-memory-stack 57fb136, GPL-3.0.)
+        // before the prelude records again; memory stack by another fork,
+        // commit 57fb136, GPL-3.0.)
         let fresh = allocator_refresh(allocator, made, &ALLOCATOR_TRIMS[1]);
         let (allocator, list) = (&*allocator, &*list);
         // SAFETY: the prelude is not executing (every submission is waited
@@ -8460,8 +8460,8 @@ impl HostList {
     /// The host address of the list's indirect-work budget, zeroed at each
     /// submission of the list from the first use after a reset on.
     pub(crate) fn budget(&self) -> Option<u64> {
-        // (`MIRANDA_BUDGET_PACK=1`: a slot of a shared buffer; memory stack by skornuta,
-        // skornuta/victory-memory-stack 57fb136, GPL-3.0.)
+        // (`MIRANDA_BUDGET_PACK=1`: a slot of a shared buffer; memory stack by another fork,
+        // commit 57fb136, GPL-3.0.)
         let budget = self.budget.get_or_init(Budget::new).as_ref()?;
         let (buffer, offset) = budget.place();
         let data = budget.data();
@@ -8773,7 +8773,7 @@ impl HostList {
     /// prelude records, each with whether it is the first upload into its
     /// host copy. Their staging buffers are refreshed first (those the
     /// submission's steps left pending). Ported from
-    /// Belobug/VIctory-Belobug-AMD 5d6bd84.
+    /// another fork's commit 5d6bd84.
     fn prelude_uploads(&self, batch: &mut Batch) -> Vec<(crate::texture::PreludeUpload, bool)> {
         if !self.has_prelude_uploads.load(Ordering::Relaxed) {
             return Vec::new();
@@ -12606,7 +12606,7 @@ mod spare {
     }
 
     /// A trim frees only what stayed kept through the whole window since the
-    /// last one (memory stack by skornuta, skornuta/victory-memory-stack
+    /// last one (memory stack by another fork, commit
     /// 57fb136, GPL-3.0).
     #[test]
     fn a_trim_frees_only_what_was_never_asked_for_since_the_last() {

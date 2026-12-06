@@ -104,7 +104,7 @@ pub(crate) fn lower(parts: &Parts) -> Result<Lowered, ShaderError> {
 }
 
 /// `MIRANDA_NAN_SCRUB=1` (off by default): see `Lower::scrub_nan`. Ported
-/// from rorodev6's victory-nvidia-megafork.
+/// from another fork.
 pub(crate) fn nan_scrub() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("MIRANDA_NAN_SCRUB").is_some_and(|v| v == "1"))
@@ -401,7 +401,7 @@ struct Lower<'a> {
     /// A program with console lanes in a group of several host waves (not `halves`): the LDS
     /// dword of `wave_base`'s counter. A host need not give a host wave a wave-aligned run of
     /// flat thread ids (NVIDIA fills 2-D groups from 16 x 2 tiles), so the waves take their
-    /// console threads from a counter as with `halves` (fxceless issue #1243, Vice-Tay c125c0c).
+    /// console threads from a counter as with `halves` (another fork's issue #1243, another fork's commit c125c0c).
     ticket: Option<u32>,
     wave_base: Option<V>,
     /// With `wave_base`: this thread's place among the active lanes of its host wave.
@@ -1476,7 +1476,7 @@ fn accumulator_identity(name: &str) -> Option<u32> {
 /// or `ds_write2_b32` of one constant at a constant address, and every atomic on which
 /// accumulates with that constant as identity (at least one).
 ///
-/// Ported from `fxceless/victory-fork` commit `a918163` (GPL-3.0): tile compute programs have
+/// Ported from another fork's commit `a918163` (GPL-3.0): tile compute programs have
 /// thread 0 store starting min/max after per-pixel early returns before every thread runs
 /// `ds_min_u32`/`ds_max_u32`. When thread 0 returns early, atomics combine with uninitialised
 /// LDS (causing flickering dark patches in water tiles). Hoisting those constant stores to
@@ -2175,7 +2175,7 @@ fn has_memory_or_export_side_effect(inst: &Inst) -> bool {
 }
 
 /// Whether a program's changes of the FP16 rounding mode are followed into its f32-to-f16
-/// conversions (upstream 1a81b72, from Marvisak/VIctory#2886; `MIRANDA_FP16_ROUND_MODES=1`).
+/// conversions (upstream 1a81b72, from another fork's #2886; `MIRANDA_FP16_ROUND_MODES=1`).
 /// Off: they round as before, to nearest even (`MIRANDA_F16_NEAREST`) or the legacy way. Off
 /// while hard bands on walls and faces are looked into; not shown to be their cause: one run
 /// with it on was banded (GR1) and two without were not (BS2, BS3), but the bands then came back
@@ -4859,7 +4859,7 @@ impl<'a> Lower<'a> {
                 let v = inst.read(Reg::V(reg)).ok_or("an unread operand")?;
                 self.i32_of(v)
             }
-            // src_scc: SCC as 0 or 1 (VIctory upstream 0b35b7f, as the dot
+            // src_scc: SCC as 0 or 1 (upstream commit 0b35b7f, as the dot
             // products and packed multiply-adds below).
             Operand::Const(253) => {
                 let bit = self.scc_in(inst)?;
@@ -7452,7 +7452,7 @@ impl<'a> Lower<'a> {
         // built from its leaves up): what one wrote before its atomic is
         // seen by the thread that comes after it. The console's program
         // waits for its writes there, and those waits are not in the code
-        // here (after beloooo's 72e748ea, VIctory-Belobug-AMD).
+        // here (after another fork's commit 72e748ea).
         let ordered = (name.starts_with("buffer_atomic") || name.starts_with("global_atomic"))
             && crate::spill::is_spilled(self.x.native)
             && super::builder_fences();
@@ -12860,7 +12860,7 @@ impl<'a> Lower<'a> {
                     let mut f = half(self, h)?.ok_or("a packed input half no element holds")?;
                     if let Fields::Valu(v) = &inst.fields {
                         // omod, then clamp, before the one rounding to 16 bits; op_sel[3]
-                        // picks the destination half (VIctory e29391f: the low half was
+                        // picks the destination half (upstream commit e29391f: the low half was
                         // always written, the high one's value never arrived).
                         let (omod, clamp) = (v.omod, v.clamp);
                         if omod != 0 {
@@ -13633,7 +13633,7 @@ impl<'a> Lower<'a> {
                     let texels = self.s.m.bin(c, Bin::Mul, longer, width);
                     // DXIL's logarithm is the one to base 2 (it was taken for
                     // the natural one: every level came out 1.44 times too
-                    // high; DexNom/VIctory 921d8d3b). A length of 0 gives
+                    // high; another fork's commit 921d8d3b). A length of 0 gives
                     // minus infinity, which the sampler clamps to level 0.
                     // SampleLevel takes no clamp: the instruction's least
                     // level is applied here.
@@ -14273,7 +14273,7 @@ impl<'a> Lower<'a> {
             if d16 {
                 // d16 data is taken as f16, widened for the 32-bit float
                 // store; through a view of an integer format it is a 16-bit
-                // integer, zero- or sign-extended (VIctory 4243a96a: the face
+                // integer, zero- or sign-extended (upstream commit 4243a96a: the face
                 // network keeps its halves in UINT views; its output was
                 // noise). Both `ResourceHeap` (`SLOT_STRIDES`) and `Table`
                 // (`SLOT_TABLE_STRIDES`, dynamic table snapshots included)

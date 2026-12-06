@@ -92,7 +92,7 @@ after it was given them as an unordered access view.
 | variable | does |
 |---|---|
 | `MIRANDA_BVH_BUILDER=1` | the builder's stages run |
-| `MIRANDA_BVH_FENCES=0` | no fences around the builder's buffer atomics (beloooo's 72e748ea has them too) |
+| `MIRANDA_BVH_FENCES=0` | no fences around the builder's buffer atomics (another fork's 72e748ea has them too) |
 | `MIRANDA_BVH_SIZES_WAIT=1` | submissions that ask for structures' sizes are waited for (off: no help, slow) |
 | `MIRANDA_BVH_BOUNDS=0` | the builder's accesses are not bounded |
 | `MIRANDA_BVH_TRACE=1` | logs what sizes are asked, when they came, and the copies (diagnostics); every 600 frames a line "bvh trace summary" counts, for the whole run, the copies made while the size's place held another value and the copies that land on another |
@@ -179,7 +179,7 @@ directional value; each pixel takes it between the points by depth, with its
 normal and a shade in creases. So level and tint follow the hour, the room and
 its lamps. What the program left counts up to four times the estimate.
 
-Where it can be put, and the crease shade, are beloooo's (VIctory-Belobug-AMD
+Where it can be put, and the crease shade, are another fork's (commits
 06031237, 4f45ab88, cd9f78ce); `MIRANDA_AMBIENT=constant:<level>` is that
 fork's constant.
 

@@ -1,6 +1,6 @@
 //! Which processors our own threads run on, where a processor has two kinds
 //! of cores, and the whole process where it has two sizes of last-level cache
-//! (`MIRANDA_CACHE_CORES`). `cpu_sets` and `keep_on_fast_cores` are fxceless/victory-fork's
+//! (`MIRANDA_CACHE_CORES`). `cpu_sets` and `keep_on_fast_cores` are another fork's
 //! (`framelog.rs`, commit 0b0074e0, GPL-3.0-or-later, as this).
 
 /// The system's processor sets of group 0: each one's id, its efficiency
@@ -389,7 +389,7 @@ fn sets() -> &'static (Vec<(u32, u8, u8, u8)>, Vec<u32>) {
 /// Of the sets of the logical processors the title asked none of its threads
 /// to run on (`asked`, a bit each): the fast ones (`Some(true)`), the slow
 /// ones (`Some(false)`) or all. Empty if the title asked for nothing yet.
-/// Biskwit/VIctory-reloaded's (commit d923220, GPL-3.0-or-later, as this).
+/// Another fork's (commit d923220, GPL-3.0-or-later, as this).
 fn left_of(sets: &[(u32, u8, u8, u8)], asked: u64, fast: Option<bool>) -> Vec<u32> {
     if asked == 0 {
         return Vec::new();
@@ -450,7 +450,7 @@ fn placing_switch(name: &str, at: &'static std::sync::OnceLock<bool>) -> bool {
 /// likes, as before).
 ///
 /// The title's threads run where it asks, as on the console: on an
-/// i9-12900K (Biskwit's measurements, d923220) its eight busy workers on
+/// i9-12900K (another fork's measurements, d923220) its eight busy workers on
 /// logical processors 0-7, its main thread and ten others on 8-12; the slow
 /// cores ran nothing of the title's. The threads that translate lists are the
 /// most work of ours, and nothing waits for one of them alone: there, about

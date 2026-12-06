@@ -261,7 +261,7 @@ fn card_limits() -> (u64, u64) {
             env_mb("MIRANDA_CARD_BUFFERS_MIN_MB"),
             env_mb("MIRANDA_CARD_BUFFERS_MB"),
         );
-        // `MIRANDA_CARD_BUFFERS_MIN_KB` (after fxceless c36971b2) says the
+        // `MIRANDA_CARD_BUFFERS_MIN_KB` (after another fork's commit c36971b2) says the
         // least size in KiB, so that it can go under 1 MiB: 64 is every title
         // buffer. Copies under 1 MiB are nearly all there are and few bytes;
         // in the PC's memory every load, store and atomic a shader does on
@@ -2715,7 +2715,7 @@ mod wide_tests {
 /// `runs` takes the runs of the stretch (offsets into `title`, lengths)
 /// whose bytes are the GPU's and differ from the title's as read: only
 /// those are to be written, so a title write that lands between the read
-/// and the write elsewhere in the stretch stays (upstream VIctory #2009).
+/// and the write elsewhere in the stretch stays (upstream #2009).
 /// `mask` is scratch.
 fn back_piece(
     host: &mut [u8],
@@ -2748,7 +2748,7 @@ fn back_piece(
     // the title's stays: the shader computed its byte from the copy's older
     // data (one cleared a bit of a record the title had already replaced,
     // and copying it back broke the title's object: an access violation
-    // through 0xffffffff00000000; PalmVIDev e0b70476, VIctory f39c6c2).
+    // through 0xffffffff00000000; another fork's commit e0b70476, upstream commit f39c6c2).
     mask.clear();
     mask.resize(n, 0);
     let mut differs = 0u8;
@@ -3291,7 +3291,7 @@ mod merge_tests {
     /// A byte the shader and the title both changed while the GPU ran keeps
     /// the title's (the shader computed it from the copy's older data); a
     /// byte only the shader changed goes back, and only such bytes are in
-    /// the runs to write (PalmVIDev e0b70476, upstream #2009).
+    /// the runs to write (another fork's commit e0b70476, upstream #2009).
     #[test]
     fn a_byte_both_changed_keeps_the_titles_and_only_gpu_bytes_are_written() {
         let old = vec![1u8, 2, 3, 4, 5, 6];
@@ -3579,7 +3579,7 @@ mod piece_tests {
 /// at `written` alone, so a page of a range shaders may be writing that the
 /// copy never took, and the title had not written lately, was neither
 /// merged nor a reason to settle; the refresh leaves such ranges alone, and
-/// shaders read zeros there (fxceless/victory-fork#206: missing geometry
+/// shaders read zeros there (another fork's #206: missing geometry
 /// with `MIRANDA_LATE_WAIT`/`MIRANDA_RELAY`).
 #[cfg(test)]
 fn stale_pages_in(base: usize, copied: &[u64], a: usize, e: usize, written: &[(usize, u64)]) -> Vec<usize> {
@@ -5466,7 +5466,7 @@ impl Shadow {
     /// The bytes of the copy the card's hashes cover: the title buffer's own,
     /// rounded up to the hash's 16-byte step. The card's buffer is the title
     /// buffer rounded up to 64 KiB, of which a title buffer of 288 bytes can
-    /// give nothing back but those (after fxceless c36971b2).
+    /// give nothing back but those (after another fork's commit c36971b2).
     /// `MIRANDA_CARD_HASH_LEN=0`: the whole buffer.
     pub(crate) fn card_hash_size(&self) -> u64 {
         static OWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -7114,7 +7114,7 @@ fn trim_exact_pool(pressured: bool) {
 /// view starts at any address, and the title places views at ring
 /// positions inside its big GPU heap. Such a view was refused and its slot
 /// read zeros ("buffer view not on an element of its host copy", in every
-/// run; upstream VIctory 86a5ed6 found its meshlet culling constants and
+/// run; upstream commit 86a5ed6 found its meshlet culling constants and
 /// colour-bake parameter blocks among them and gives each a copy of its
 /// own bytes, as here).
 ///

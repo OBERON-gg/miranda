@@ -55,7 +55,7 @@ thread_local! {
 /// With the structure builder off, ray-traced passes still run and walk
 /// unrehydrated packed memory. Answering no hit lets every ray leave on its
 /// first node test without loading `SLOT_MEMORY` or touching `SLOT_FAULTS`.
-/// Ported from `fxceless/victory-fork`.
+/// Ported from another fork.
 fn no_hit() -> bool {
     // Unit tests opt in via `TEST_NO_HIT` so existing traversal tests keep
     // running the full node test without environment mutation.
@@ -92,7 +92,7 @@ struct Ray {
 /// `MIRANDA_BVH_MISS=1`: the node test misses every node. While the title's
 /// structure builder is off its structures are never built, and a walk of
 /// what lies in their memory brings back garbage light (purple/magenta on
-/// plants). Ported from rorodev6's victory-nvidia-megafork. Lowered as
+/// plants). Ported from another fork. Lowered as
 /// [`no_hit`] is: a box returns no child, anything else the triangle miss,
 /// and nothing is read, so a walk ends at its first node.
 fn bvh_miss() -> bool {

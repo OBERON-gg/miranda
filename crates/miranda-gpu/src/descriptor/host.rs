@@ -16,8 +16,8 @@ use crate::host::host;
 
 /// Bound dynamic raw views to their host buffer. Set MIRANDA_RAW_VIEW_CLAMP=0
 /// to use the requested range without querying the host width. From
-/// fxceless/victory-fork pull request 1266 by lichenlang89 (dd5e8c9e), as
-/// carried in CuteBooty/victory-8gb.
+/// another fork's pull request 1266 (dd5e8c9e), as
+/// carried in another fork.
 fn raw_view_clamp() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("MIRANDA_RAW_VIEW_CLAMP").is_none_or(|v| v != "0"))
@@ -276,7 +276,7 @@ pub(crate) static SPANS_QUICK: [std::sync::atomic::AtomicU64; 2] = [const { std:
 /// when the slot is not in it ([`HostHeap::spanned`]; `MIRANDA_SPANS_QUICK=1`;
 /// off by default: its lock is taken for every write, as before).
 ///
-/// Ported from Belobug/VIctory-Belobug-AMD a284ca7 (on by default there).
+/// Ported from another fork's commit a284ca7 (on by default there).
 /// Every record the pass over records copied as bytes mirrors went by that
 /// one lock of the heap, from six threads, with the title's own threads and
 /// the texture passes: 4 of the 16 ms a frame the submitting thread waited
@@ -375,7 +375,7 @@ pub(crate) fn show_after() -> bool {
 /// (`MIRANDA_SHOW_NEW_LATER=1`; off: at once, as before). Also an A/B switch
 /// in diag builds (`MIRANDA_AB`).
 ///
-/// Ported from Belobug/VIctory-Belobug-AMD 4cd2d13 and 91018a5, where it is
+/// Ported from another fork's commit 4cd2d13 and 91018a5, where it is
 /// on by default: [`show_after`] leaves out slots made "at once" from a
 /// draw's table, the texture pass's paths that are no upload of theirs, and
 /// the heap's own look at buffer views; that fork's device losses with the
@@ -1014,7 +1014,7 @@ pub(crate) fn remapped(at: usize, len: usize) {
     ranges.push((start, end));
 }
 
-/// Ranges of memory, those that touch made one (DexNom/VIctory 921d8d3b:
+/// Ranges of memory, those that touch made one (another fork's commit 921d8d3b:
 /// several threads map and write, some 5,000 ranges a frame, the same
 /// textures' over and over, and each was looked up).
 fn join(ranges: &mut Vec<(u64, u64)>) {
@@ -1055,8 +1055,8 @@ const TABLED_READ: u32 = 1 << 31;
 /// `cutoff`, seen from frame `frame`. A stamp without [`TABLED_READ`] counts
 /// too (a table showed the slot; whether the shader read it then is not
 /// known): the answer errs toward "used". For slot eviction
-/// (`crate::resource::slot_evict`; memory stack by skornuta,
-/// skornuta/victory-memory-stack 57fb136, GPL-3.0).
+/// (`crate::resource::slot_evict`; memory stack by another fork,
+/// commit 57fb136, GPL-3.0).
 pub(crate) fn seen_since(stamp: u32, cutoff: u64, frame: u64) -> bool {
     let stamp = stamp & !TABLED_READ;
     if stamp == 0 {
@@ -3737,7 +3737,7 @@ impl HostHeap {
     }
 
     /// For `crate::resource::slot_evict` (`MIRANDA_SLOT_EVICT=1`; memory
-    /// stack by skornuta, skornuta/victory-memory-stack 57fb136, GPL-3.0):
+    /// stack by another fork, commit 57fb136, GPL-3.0):
     /// every slot (title or dynamic) showing one of the host textures `raws`
     /// (raw pointers), as (index, raw, whether letting it go is safe, whether
     /// a draw's table showed it after frame `cutoff`). Safe: a title slot a
@@ -3785,8 +3785,8 @@ impl HostHeap {
     }
 
     /// Title slot `index` goes back to null at once, its host copy about to
-    /// be let go by `crate::resource::slot_evict` (memory stack by skornuta,
-    /// skornuta/victory-memory-stack 57fb136, GPL-3.0): as
+    /// be let go by `crate::resource::slot_evict` (memory stack by another fork,
+    /// commit 57fb136, GPL-3.0): as
     /// [`HostHeap::texture_slot_gone`] without its wait, for the copy is
     /// there and goes now. True if the slot was made; `None` if another
     /// thread holds the slot's lock, and nothing was done.

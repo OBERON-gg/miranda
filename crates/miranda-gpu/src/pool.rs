@@ -765,7 +765,7 @@ unsafe extern "system" fn release(this: *mut c_void) -> u32 {
 /// their block, where the host allows it (as before; `MIRANDA_POOL_SMALL=0`:
 /// at multiples of 64 KiB, as every other texture).
 ///
-/// Ported from Belobug/VIctory-Belobug-AMD c278f0d, where 64 KiB multiples
+/// Ported from another fork's commit c278f0d, where 64 KiB multiples
 /// are the default: the two device losses of the night of 2026-11-25 with
 /// the pool in that fork's report (runs steps-ab2 and start-3) faulted in
 /// the same kind of texture: 256x256, block-compressed, 7 levels, placed at
@@ -790,7 +790,7 @@ fn small_placement() -> bool {
 /// descriptor bases less their pieces' starts (a texture's first level may
 /// lie past its piece's start, never before it); a texture whose first level
 /// the card would read from past its piece's end is said loudly. (Ported
-/// from Belobug/VIctory-Belobug-AMD c278f0d.)
+/// from another fork's commit c278f0d.)
 #[cfg(feature = "diagnostics")]
 fn where_the_card_reads(heap: &ID3D12Heap, texture: &ID3D12Resource, piece: Piece) {
     static BLOCKS: Mutex<Vec<(usize, u64)>> = Mutex::new(Vec::new());
@@ -894,7 +894,7 @@ fn made_now(texture: &ID3D12Resource) {
 /// Pooled textures made while submissions begun before them may still run:
 /// the submissions begun when each was made (with
 /// `crate::descriptor::host::show_new_later` only). Ported from
-/// Belobug/VIctory-Belobug-AMD 4cd2d13.
+/// another fork's commit 4cd2d13.
 static UNSEEN: std::sync::LazyLock<Mutex<std::collections::HashMap<usize, u64>>> = std::sync::LazyLock::new(Default::default);
 /// The newest of those numbers (nothing to look up once it has finished).
 static NEWEST_BEGUN: AtomicU64 = AtomicU64::new(0);
@@ -909,7 +909,7 @@ fn any_unseen() -> bool {
 /// those may still be on the card: lists already sent then must not find it
 /// in a slot they read by index (`crate::descriptor::host::show_new_later`).
 /// Every device loss with the pool in the report of
-/// Belobug/VIctory-Belobug-AMD (runs n08, n11, n15, steps-ab2, start-3 and a
+/// another fork (runs n08, n11, n15, steps-ab2, start-3 and a
 /// user's play-1125-2107) was a page fault at the first byte of a texture
 /// made that very millisecond, its title slot changed "at once" while lists
 /// sent before it read that slot by index.

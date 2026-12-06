@@ -22,9 +22,9 @@
 //! a movie is being shown. Only the first Bink DLL's export address can be
 //! wrapped; a second one is reported and left alone.
 //!
-//! Written by C-GDev (fork PR 613, 75fe122c; the idea from XCL PR #1053,
-//! code written anew for Miranda's loader), as carried in
-//! CuteBooty/victory-8gb; moved under `modules` for this tree.
+//! Written by another contributor (another fork's PR 613, commit 75fe122c; the idea from
+//! another project's PR #1053, code written anew for Miranda's loader), as carried in
+//! another fork; moved under `modules` for this tree.
 
 use std::collections::HashMap;
 use std::ffi::OsStr;

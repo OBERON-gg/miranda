@@ -1392,7 +1392,7 @@ pub(crate) fn held_only() -> bool {
 }
 
 /// The first level a placed texture's view shows: of views of one 2D
-/// texture (the others show whole textures). After victory-amd 4436f8f1.
+/// texture (the others show whole textures). After another fork's commit 4436f8f1.
 pub(crate) fn first_mip(view: &[u32]) -> u32 {
     const TEXTURE_2D_VIEW: u32 = 4;
     match *view {
@@ -1548,8 +1548,8 @@ pub(crate) fn texture_alive(this: This) -> bool {
 }
 
 /// A title texture held alive by an owned reference ([`alias_of`]); the
-/// reference is let go when this is dropped. Fork PR #1336 (CwWwWwW,
-/// f8fab6fb), as carried in CuteBooty/victory-8gb.
+/// reference is let go when this is dropped. Another fork's PR #1336 (commit
+/// f8fab6fb), as carried in another fork.
 #[cfg(windows)]
 pub(crate) struct Held(This);
 
@@ -1601,7 +1601,7 @@ static TARGETS_AT: std::sync::Mutex<std::collections::BTreeMap<u64, usize>> =
 /// the lock is let go the title can drop its last reference, and the
 /// caller's alias copy still needs it (use-after-free, or a copy from the
 /// next texture at the same address). One already being released is not
-/// returned. Fork PR #1336 (CwWwWwW, f8fab6fb).
+/// returned. Another fork's PR #1336 (commit f8fab6fb).
 #[cfg(windows)]
 pub(crate) fn alias_of(this: This) -> Option<Held> {
     alias_with(this, |other| crate::object::add_ref_alive(other).then(|| Held(other))).flatten()
@@ -1947,8 +1947,8 @@ fn hosted(this: This, make: bool) -> Option<Made> {
         // are made before the next submission runs.
         crate::descriptor::texture_made(this as usize);
         // Let go by `slot_evict` (`MIRANDA_SLOT_EVICT=1`) and back: counted,
-        // and not taken so again for a while (memory stack by skornuta,
-        // skornuta/victory-memory-stack 57fb136, GPL-3.0).
+        // and not taken so again for a while (memory stack by another fork,
+        // commit 57fb136, GPL-3.0).
         let evicted = r.host.slot_evicted.swap(0, Relaxed);
         if evicted != 0 {
             let now = crate::host::moment();
@@ -2983,7 +2983,7 @@ pub(crate) fn let_go_idle() {
     SWEPT_US[0].fetch_add(1, Relaxed);
     SWEPT_US[1].fetch_add(began.elapsed().as_micros() as u64, Relaxed);
     SWEPT_US[2].fetch_max(began.elapsed().as_micros() as u64, Relaxed);
-    // Memory stack by skornuta (skornuta/victory-memory-stack 57fb136,
+    // Memory stack by another fork (commit 57fb136,
     // GPL-3.0): `MIRANDA_SLOT_EVICT=1`; without it, nothing.
     let slot_idle_ms = if flush != 0 { flush_idle_ms(flush).1 } else { idle_ms };
     let (slot_went, slot_bytes) = slot_evict(memory, slot_idle_ms, IDLE_FRAMES, flush);
@@ -3022,7 +3022,7 @@ pub(crate) fn let_go_idle() {
     }
 }
 
-// Slot eviction: memory stack by skornuta (skornuta/victory-memory-stack 57fb136, GPL-3.0),
+// Slot eviction: memory stack by another fork (commit 57fb136, GPL-3.0),
 // patches 06 and 07 and the slot eviction of their base.
 
 /// Counts of [`slot_evict`]: textures let go though slots showed them,
@@ -4587,7 +4587,7 @@ mod tests {
     use super::*;
     use crate::object::slot;
 
-    // Slot eviction's tests: memory stack by skornuta (skornuta/victory-memory-stack 57fb136,
+    // Slot eviction's tests: memory stack by another fork (commit 57fb136,
     // GPL-3.0).
 
     /// Between the lines nothing starts; over the high one eviction starts
@@ -6347,7 +6347,7 @@ float4 lit() : SV_Target { return 1.0; }
         );
     }
 
-    /// Fork PR #1336 (CwWwWwW, f8fab6fb): the source a placed view aliases
+    /// Another fork's PR #1336 (commit f8fab6fb): the source a placed view aliases
     /// is held while the caller copies it: the title may let go of its own
     /// reference between the lookup and the copy (or a recording thread
     /// may), and the copy still needs it.

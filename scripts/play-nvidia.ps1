@@ -111,7 +111,7 @@ $settings = @{
     # finish them before the world (38-46 s, not 170 s). Intro cutscene 18.5 -> 26-27 FPS, no half-second stalls.
     # The wait stays at 500 ms: at 50 ms a pass a face needs is dropped.
     MIRANDA_PIPELINE_LOWEST = '0'; MIRANDA_PIPELINE_WORKERS = '12'; MIRANDA_PIPELINE_SLOW = '0'
-    # Memory stack (skornuta): unused texture slots given back, old allocators taken anew, small buffers packed
+    # Memory stack (another fork): unused texture slots given back, old allocators taken anew, small buffers packed
     MIRANDA_SLOT_EVICT = '1'
     MIRANDA_ALLOCATOR_TRIM = '1'
     MIRANDA_BUDGET_PACK = '1'
@@ -121,11 +121,11 @@ $settings = @{
     # helpers woken at each submission's start, the layer's threads a frame waits for above normal priority
     # (cutscene worst second 74.8 -> 63.8 ms)
     MIRANDA_TEXSPK_PASS_MS = '8'; MIRANDA_PASSES_HOT = '1'; MIRANDA_HELPER_PRIORITY = '1'
-    # As play-framegen.ps1 sets it (Vice-Tay): fills behind a title copy at its place in a list kept in
+    # As play-framegen.ps1 sets it (another fork): fills behind a title copy at its place in a list kept in
     # order on the card, not refused and waited for (host/card_steps.rs, placed_order)
     MIRANDA_PLACED_ORDER = '1'
 }
-# Worker pools for 16/24+ logical CPUs, as play-framegen.ps1 sets them (AnyXboxX, RTX 4070 SUPER: heavy
+# Worker pools for 16/24+ logical CPUs, as play-framegen.ps1 sets them (another fork, RTX 4070 SUPER: heavy
 # scenes +22-29 %); the defaults are sized for 8 threads.
 $cpus = [Environment]::ProcessorCount
 if ($cpus -ge 16) {

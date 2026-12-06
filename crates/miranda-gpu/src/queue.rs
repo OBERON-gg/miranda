@@ -1280,7 +1280,7 @@ const PAGE: u64 = 64 << 10;
 /// just before such a copy may still stand in the line ([`behind`], with
 /// `MIRANDA_ASYNC_SUBMIT=1` or `MIRANDA_THIN=1`) when the pages are mapped.
 ///
-/// Ported from Steenax6/VIctory-NVID 9e7edae, df2c40c and b63c115, where it
+/// Ported from another fork's commit 9e7edae, df2c40c and b63c115, where it
 /// was a stop-gap for a day for the host device lost at the open world's
 /// entry, where the title maps pages by the thousand (removal reason: hung):
 /// 34 of 115 entries lost without it, 1 of about 65 with it. Why it helped is
@@ -1302,7 +1302,7 @@ const PAGE: u64 = 64 << 10;
 /// That fork, after the line, also lands the flights in the air whose
 /// shaders may write the pages before it maps them, and every count above
 /// was taken with that. Here too ([`crate::host::land_before_remap`], from
-/// Steenax6/VIctory-NVID 20315a5), with or without this switch, unless
+/// another fork's commit 20315a5), with or without this switch, unless
 /// `MIRANDA_LAND_BEFORE_REMAP=0`: so what the line sends here lands before
 /// the remap if its shaders may write the pages. Neither is run in the game
 /// here; what the switch does here is not measured.
@@ -1323,7 +1323,7 @@ fn remap_sync() -> bool {
 /// first).
 /// shortcut: a submission a queue still holds behind a wait that is not
 /// met runs after the remap, where the console runs it before when it was
-/// sent first (fxceless/victory-fork #1131).
+/// sent first (another fork's #1131).
 extern "system" fn copy_page_mappings(
     _: This,
     count: u32,

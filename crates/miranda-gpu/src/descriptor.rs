@@ -417,7 +417,7 @@ pub(crate) fn begin_sync_heaps() -> SyncedHeaps {
 /// [`begin_sync_heaps`] for a submission that needs round `mark` (one that
 /// began after what it reads was written, `crate::heap_marks`): asked for if
 /// it has not been. 0: as [`begin_sync_heaps`]. Ported from
-/// Belobug/VIctory-Belobug-AMD 673be0e and a609a2f.
+/// another fork's commit 673be0e and a609a2f.
 #[cfg(windows)]
 pub(crate) fn begin_sync_heaps_after(mark: u64) -> SyncedHeaps {
     if mark == 0 || !sync_aside() {
@@ -507,7 +507,7 @@ impl Drop for SyncedHeaps {
 /// to `Create*View` are already mirrored by [`mirror`]; raw CPU copies leave
 /// only write-watch pages to reveal which slots changed.
 ///
-/// Upstream VIctory 86a5ed6 does the same and counts 1,300 to 14,400 such
+/// Upstream commit 86a5ed6 does the same and counts 1,300 to 14,400 such
 /// slots a frame in the world of the title this fork works on, against a
 /// few hundred views made by calls; without it those host slots stayed
 /// null, or went on showing what they showed before.
@@ -733,7 +733,7 @@ static SYNC_SHORT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 /// a time (`MIRANDA_SYNC_IN_PLACE=1`; off by default: into a copy of the page
 /// first, through the kernel, then compared, as before).
 ///
-/// Ported from Belobug/VIctory-Belobug-AMD 15ab94e (measured there: the copy
+/// Ported from another fork's commit 15ab94e (measured there: the copy
 /// and the compare were each a pass over all of the page, 7.4 and 5.3 ms a
 /// frame of the six threads for 35 MB, run heapsync-ab1; on by default there
 /// since 8822ed4). Here the round's "reading and comparing" was 2.6-3.1 ms a
@@ -791,7 +791,7 @@ const SYNC_AT_A_TIME_FINE: usize = 64;
 /// (`MIRANDA_SYNC_FINE=1`: [`SYNC_PAGES_FINE`] and [`SYNC_AT_A_TIME_FINE`];
 /// off by default: [`SYNC_PAGES`] and [`SYNC_AT_A_TIME`], as before).
 ///
-/// Ported from Belobug/VIctory-Belobug-AMD a284ca7: a round for a submission
+/// Ported from another fork's commit a284ca7: a round for a submission
 /// finds a dozen pages or so; by eight a job that was two jobs, on two of the
 /// six threads, while the submission waited for the round (2 to 3.4 ms at a
 /// time, their run city4).
@@ -1731,7 +1731,7 @@ pub(crate) fn make_waiting() {
 }
 
 // Slot eviction (`MIRANDA_SLOT_EVICT=1`, `crate::resource::slot_evict`): memory stack by
-// skornuta (skornuta/victory-memory-stack 57fb136, GPL-3.0), patch 06 and its base.
+// another fork (commit 57fb136, GPL-3.0), patch 06 and its base.
 
 /// For `crate::resource::slot_evict`: of the host textures `raws` (raw
 /// pointer to title texture), those shown only by title slots a draw makes
