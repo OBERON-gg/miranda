@@ -1,0 +1,62 @@
+name: Release
+
+# Builds miranda.exe the way builds given out are built (the `dist` profile in Cargo.toml:
+# link-time optimisation) and attaches it, with its SHA-256, to a GitHub release.
+#   - Push a tag named `miranda-<anything>` (for example `miranda-v2026.12.06.1`): the release of
+#     that tag is made if it is not there yet, and the files are put on it.
+#   - Or start it by hand (Actions, Release, Run workflow) and give the tag: the same, built from
+#     the branch or tag picked there.
+on:
+  push:
+    tags: ['miranda-*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to attach the build to (for example miranda-v2026.12.06.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      # The version and components pinned in rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo build --profile dist --locked -p miranda
+      - name: Checksum
+        shell: pwsh
+        run: |
+          $exe = 'target\dist\miranda.exe'
+          if (-not (Test-Path $exe)) { throw "$exe was not built" }
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          # The format of `sha256sum`: the hash, two spaces, the file's name.
+          [IO.File]::WriteAllText("$PWD\target\dist\miranda.exe.sha256", "$hash  miranda.exe`n")
+          "SHA-256 of miranda.exe: ``$hash``" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "HASH=$hash" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Release
+        shell: pwsh
+        run: |
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:TAG --target $env:GITHUB_SHA --title $env:TAG --notes "SHA-256 of miranda.exe: ``$env:HASH``"
+            if ($LASTEXITCODE -ne 0) { throw "could not create the release $env:TAG" }
+          }
+          gh release upload $env:TAG target\dist\miranda.exe target\dist\miranda.exe.sha256 --clobber
+          if ($LASTEXITCODE -ne 0) { throw "could not upload to the release $env:TAG" }
