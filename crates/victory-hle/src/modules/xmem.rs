@@ -1013,7 +1013,13 @@ impl Shown {
                 if at.is_empty() {
                     self.pages.remove(&key);
                     if free_check::checks(&slice.section) {
-                        free_check::freed(&slice.section, section, key.1);
+                        let still: Vec<usize> = self
+                            .long
+                            .iter()
+                            .filter(|v| v.2 == section && (v.3..v.3 + v.1 / PAGE).contains(&key.1))
+                            .map(|v| v.0 + (key.1 - v.3) * PAGE)
+                            .collect();
+                        free_check::freed(&slice.section, section, key.1, &still);
                     }
                 }
             }

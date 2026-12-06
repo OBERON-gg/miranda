@@ -35,6 +35,15 @@ pub(super) fn on() -> bool {
     *ON
 }
 
+/// Whether freed pages are zeroed, as a page given back and committed
+/// again would be (`VICTORY_POOL_FREE_ZERO=1`, with the check on; a picture
+/// test, not a fix: what used a freed page's old bytes now sees zeros).
+pub(super) fn zeroing() -> bool {
+    static ON: LazyLock<bool> =
+        LazyLock::new(|| std::env::var_os("VICTORY_POOL_FREE_ZERO").is_some_and(|v| v == "1"));
+    on() && *ON
+}
+
 /// Whether a section is checked: the switch is on and it is the pool's size.
 pub(super) fn checks(section: &Section) -> bool {
     on() && section.pages * PAGE >= 1 << 30
@@ -100,11 +109,13 @@ enum State {
     /// No alias shows it since `at`; its bytes then.
     Free { print: Print, at: Instant },
     /// An alias shows it again; its bytes then, whether they were those it
-    /// had when it was freed (and not zero), and whether they had changed.
+    /// had when it was freed (and not zero), whether they had changed, and
+    /// whether DirectStorage wrote it since.
     Shown {
         print: Print,
         kept: bool,
         changed: bool,
+        ds: bool,
     },
 }
 
@@ -162,8 +173,13 @@ enum C {
     SameZero,
     /// Unchanged, not all zero.
     Same,
-    /// Of `Same`, still unchanged when that alias went (old bytes used again).
+    /// Of `Same`, still unchanged when that alias went: with a DirectStorage
+    /// write meanwhile (the same bytes loaded again), and without one (old
+    /// bytes used again, or the page never used).
     Reused,
+    ReusedNoDs,
+    /// Pages zeroed when freed (`VICTORY_POOL_FREE_ZERO=1`).
+    Zeroed,
     /// Of `Changed`, changed again before that alias went (written while shown).
     WrittenShown,
     /// Pages shown by an alias for the first time (none freed before).
@@ -202,8 +218,11 @@ fn timed_print(section: &Section, index: usize) -> Option<Print> {
 
 /// The last alias of page `index` of `section` was unmapped. Called under
 /// the lock of the views' books.
-pub(super) fn freed(section: &Section, id: usize, index: usize) {
-    let Some(print) = timed_print(section, index) else {
+///
+/// `shown_at`: the addresses that still show it (the title's whole-pool
+/// view), told of the write when pages are zeroed.
+pub(super) fn freed(section: &Section, id: usize, index: usize, shown_at: &[usize]) {
+    let Some(mut print) = timed_print(section, index) else {
         return;
     };
     let mut book = BOOK.lock().unwrap_or_else(|e| e.into_inner());
@@ -211,10 +230,11 @@ pub(super) fn freed(section: &Section, id: usize, index: usize) {
         print: then,
         kept,
         changed,
+        ds,
     }) = book.pages.get(&(id, index))
     {
         if *then == print && *kept {
-            add(C::Reused, 1);
+            add(if *ds { C::Reused } else { C::ReusedNoDs }, 1);
         } else if *then != print && *changed {
             add(C::WrittenShown, 1);
         }
@@ -222,6 +242,12 @@ pub(super) fn freed(section: &Section, id: usize, index: usize) {
     add(C::Freed, 1);
     if print.zero {
         add(C::FreedZero, 1);
+    } else if zeroing() && zero_page(section, index) {
+        add(C::Zeroed, 1);
+        print = timed_print(section, index).unwrap_or(print);
+        TELL.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .extend_from_slice(shown_at);
     }
     book.pages.insert(
         (id, index),
@@ -230,6 +256,25 @@ pub(super) fn freed(section: &Section, id: usize, index: usize) {
             at: Instant::now(),
         },
     );
+}
+
+/// Addresses of zeroed pages the GPU side is to be told of, outside the
+/// views' lock (it must not be called under it): told at the next line,
+/// every five seconds; a freed page is not shown again for 30 s and more.
+static TELL: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+
+/// Zeroes a committed page through the section's own view.
+fn zero_page(section: &Section, index: usize) -> bool {
+    let Some(base) = section.window_base() else {
+        return false;
+    };
+    let bits = section.bits();
+    if bits[index / 64].load(std::sync::atomic::Ordering::Acquire) >> (index % 64) & 1 == 0 {
+        return false;
+    }
+    // SAFETY: a committed page of the section's view, which the section holds.
+    unsafe { std::ptr::write_bytes((base + index * PAGE) as *mut u8, 0, PAGE) };
+    true
 }
 
 /// An alias shows page `index` of `section` and none did just before.
@@ -271,6 +316,7 @@ pub(super) fn shown(section: &Section, id: usize, index: usize) {
             print,
             kept,
             changed,
+            ds: false,
         },
     );
 }
@@ -280,11 +326,14 @@ pub(super) fn written(section: &Section, id: usize, index: usize, n: usize) {
     if !checks(section) {
         return;
     }
-    let book = BOOK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut book = BOOK.lock().unwrap_or_else(|e| e.into_inner());
     for p in index..index + n {
-        match book.pages.get(&(id, p)) {
+        match book.pages.get_mut(&(id, p)) {
             Some(State::Free { .. }) => add(C::DsFree, 1),
-            Some(State::Shown { .. }) => add(C::DsShown, 1),
+            Some(State::Shown { ds, .. }) => {
+                *ds = true;
+                add(C::DsShown, 1);
+            }
             None => add(C::DsNever, 1),
         }
     }
@@ -294,6 +343,10 @@ pub(super) fn written(section: &Section, id: usize, index: usize, n: usize) {
 pub(super) fn line() -> Option<String> {
     if !on() {
         return None;
+    }
+    let tell = std::mem::take(&mut *TELL.lock().unwrap_or_else(|e| e.into_inner()));
+    for at in tell {
+        victory_gpu::title_memory_written(at, PAGE, true);
     }
     // A page is free here when its last alias went and none shows it yet;
     // one never aliased is not (it may be about to be).
@@ -322,7 +375,7 @@ pub(super) fn line() -> Option<String> {
     Some(format!(
         "memory pools, are pool pages with no alias free (VICTORY_POOL_FREE_CHECK): last aliases unmapped {} pages ({} of them all zero), {} pages ({} MB) without an alias now, in wholly free chunks of {chunks}; \
          shown again {}: changed while without an alias {}, unchanged all zero {}, unchanged with bytes {}; \
-         of those unchanged with bytes, still unchanged when that alias went (old bytes used again) {}; of those changed, changed again while shown {}; \
+         of those unchanged with bytes, still unchanged when that alias went: with a DirectStorage write meanwhile (the same bytes loaded again) {}, without one (old bytes used again, or never used) {}; zeroed when freed {}; of those changed, changed again while shown {}; \
          shown by an alias for the first time {}; \
          changed, by time without an alias: {}; unchanged with bytes, by time without an alias: {}; \
          DirectStorage writes of pool pages, by what showed the page: without an alias {}, an alias {}, never aliased yet {}; \
@@ -336,6 +389,8 @@ pub(super) fn line() -> Option<String> {
         get(C::SameZero),
         get(C::Same),
         get(C::Reused),
+        get(C::ReusedNoDs),
+        get(C::Zeroed),
         get(C::WrittenShown),
         get(C::First),
         gaps(&CHANGED_GAP),
