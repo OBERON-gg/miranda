@@ -497,7 +497,10 @@ pub(super) fn sample() -> Option<PadState> {
     unsafe { wm::GetWindowThreadProcessId(hwnd, &mut pid) };
     if hwnd.is_null() || pid != std::process::id() {
         *m = Mouse::default();
-        return Some(PadState::default());
+        // Out of focus the player's keys press nothing, but the scripted ones still do, as
+        // they did with or without focus before MOUSE AND KEYBOARD (the bench run's Enter).
+        let buttons = b.buttons.iter().filter(|(vk, _)| scripted.contains(vk)).fold(0, |v, (_, bit)| v | bit);
+        return Some(PadState { buttons, ..PadState::default() });
     }
     if m.window != hwnd as usize {
         *m = Mouse {
