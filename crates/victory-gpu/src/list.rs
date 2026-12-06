@@ -2130,6 +2130,10 @@ pub(crate) struct ValueWait {
     comparison: u32,
     reference: u64,
     wide: bool,
+    /// The bits of a 32-bit value compared (the title's mask, applied with
+    /// AND to the memory value before the comparison); all ones unless
+    /// `VICTORY_WAIT_MASK=1` keeps the title's ([`wait_mask`]).
+    mask: u32,
 }
 
 impl ValueWait {
@@ -2194,7 +2198,7 @@ impl ValueWait {
         let (value, reference) = if self.wide {
             (value, self.reference)
         } else {
-            (value & 0xFFFF_FFFF, self.reference & 0xFFFF_FFFF)
+            (value & u64::from(self.mask), self.reference & 0xFFFF_FFFF)
         };
         match self.comparison {
             1 => false,
@@ -2253,12 +2257,47 @@ pub(crate) fn waits_by_list(lists: &[This]) -> Vec<Vec<ValueWait>> {
     by
 }
 
-fn wait_for(this: This, address: u64, comparison: u32, reference: u64, wide: bool) {
+/// `VICTORY_WAIT_MASK=1` (off by default): a 32-bit wait compares only
+/// the bits of the memory value its mask keeps, as the console does (the
+/// mask is ANDed with the value before the comparison). Off, every bit is
+/// compared, as before. Whether the title ever passes a mask other than all
+/// ones is counted either way ([`count_mask`]).
+fn wait_mask() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_WAIT_MASK").is_some_and(|v| v == "1"))
+}
+
+/// 32-bit waits the title recorded with a mask other than all ones.
+static PARTIAL_MASKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Counts a 32-bit wait's `mask`, and logs the first dozen that are not all
+/// ones and then every thousandth, so a run tells whether the mask matters.
+fn count_mask(address: u64, comparison: u32, reference: u64, mask: u32, flags: u32) {
+    if mask == u32::MAX {
+        return;
+    }
+    let n = PARTIAL_MASKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    if n <= 12 || n.is_multiple_of(1000) {
+        tracing::info!(
+            address = format_args!("{address:#x}"),
+            comparison,
+            reference = format_args!("{:#x}", reference & 0xFFFF_FFFF),
+            mask = format_args!("{mask:#x}"),
+            flags,
+            so_far = n,
+            kept = wait_mask(),
+            "a list waits for some bits of a memory value (VICTORY_WAIT_MASK=1 compares only those)"
+        );
+    }
+}
+
+fn wait_for(this: This, address: u64, comparison: u32, reference: u64, wide: bool, mask: u32) {
     let wait = ValueWait {
         address,
         comparison,
         reference,
         wide,
+        mask: if wait_mask() { mask } else { u32::MAX },
     };
     static SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     if SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 12 {
@@ -2291,11 +2330,15 @@ fn wait_for(this: This, address: u64, comparison: u32, reference: u64, wide: boo
         .unwrap_or_else(|e| e.into_inner())
         .push((this as usize, wait));
 }
-extern "system" fn wait_value(this: This, address: u64, comparison: u32, reference: u64) {
-    wait_for(this, address, comparison, reference, false);
+/// `Wait32BitValueX`: address, comparison, reference, mask and flags (the
+/// engine that waits; the host has one, so they are only logged).
+extern "system" fn wait_value(this: This, address: u64, comparison: u32, reference: u64, mask: u32, flags: u32) {
+    count_mask(address, comparison, reference, mask, flags);
+    wait_for(this, address, comparison, reference, false, mask);
 }
-extern "system" fn wait_value64(this: This, address: u64, comparison: u32, reference: u64) {
-    wait_for(this, address, comparison, reference, true);
+/// `Wait64BitValueX`: address, comparison, reference and flags.
+extern "system" fn wait_value64(this: This, address: u64, comparison: u32, reference: u64, _flags: u32) {
+    wait_for(this, address, comparison, reference, true, u32::MAX);
 }
 
 /// One of the title's barrier groups, laid out as the PC's
@@ -2672,6 +2715,24 @@ static NEWER_THIN_FUNCTIONS: Table<160> = Table(thin::table(true));
 mod tests {
     use super::*;
     use crate::object::slot;
+
+    /// A 32-bit wait with a mask compares only the bits the mask keeps
+    /// (`Wait32BitValueX`: the mask is ANDed with the memory value); the
+    /// reference is compared whole, and a 64-bit wait ignores the mask.
+    #[test]
+    fn a_masked_wait_compares_only_the_kept_bits() {
+        let wait = |comparison, reference, wide, mask| ValueWait { address: 0x1000, comparison, reference, wide, mask };
+        // Equal (3) on the low byte: the high bits of memory are ignored.
+        assert!(wait(3, 0x42, false, 0xFF).holds_for(0xABCD_0042));
+        assert!(!wait(3, 0x42, false, u32::MAX).holds_for(0xABCD_0042));
+        // Greater or equal (7) against a masked counter.
+        assert!(!wait(7, 0x10, false, 0x0F).holds_for(0x1F));
+        assert!(wait(7, 0x10, false, 0xFF).holds_for(0x1F));
+        // Bits above 32 of a 32-bit wait never count, nor of its reference.
+        assert!(wait(3, 0xFFFF_FFFF_0000_0001, false, u32::MAX).holds_for(0x1234_5678_0000_0001));
+        // A 64-bit wait compares every bit whatever its mask.
+        assert!(!wait(3, 1, true, 0xFF).holds_for(0x100_0000_0001));
+    }
 
     /// Only the oldest idle lists, those past the age, are stale (memory
     /// stack by skornuta, skornuta/victory-memory-stack 57fb136, GPL-3.0).

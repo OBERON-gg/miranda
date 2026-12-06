@@ -1886,6 +1886,41 @@ fn read_into(request: &Request, out: &mut [u8]) -> Result<(), HRESULT> {
     result
 }
 
+/// Reads that failed while filling a destination (since the start): the
+/// title never reads a request's result, so what it gets is whatever the
+/// destination holds, part new bytes and part old. In 291 logs up to
+/// 2026-12-05 no read of the file failed at all.
+static FAILED_FILLS: AtomicU64 = AtomicU64::new(0);
+
+/// A read into `request`'s destination (`what`) failed with `hr`: counted,
+/// and the first 20 named.
+fn failed_fill(request: &Request, len: usize, what: &str, hr: HRESULT) {
+    let n = FAILED_FILLS.fetch_add(1, Ordering::Relaxed) + 1;
+    if n <= 20 {
+        tracing::warn!(
+            destination = format_args!("{:p}", request.destination),
+            offset = request.offset,
+            len,
+            error = format_args!("{:#x}", hr),
+            so_far = n,
+            no_mark = no_mark_on_error(),
+            "dstorage: a read into {what} failed; it is marked written all the same unless VICTORY_DSTORAGE_ERROR_NO_MARK=1"
+        );
+    }
+}
+
+/// `VICTORY_DSTORAGE_ERROR_NO_MARK=1` (off by default): a destination whose
+/// read failed is not marked written. Expected worse, not better: the
+/// kernel may have written part of it before the error, and unmarked that
+/// part stays out of the GPU side's copies, so the CPU and the GPU would
+/// see different bytes; marked (the default), both see the same half-new
+/// bytes. It exists to tell the two apart if a fault ever follows a failed
+/// read; the title is not told of the failure either way.
+fn no_mark_on_error() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_DSTORAGE_ERROR_NO_MARK").is_some_and(|v| v == "1"))
+}
+
 /// Runs `fill` on the destination's first `len` bytes; `fill` returns how
 /// many it produced. GPU-visible destinations are host memory like the
 /// rest (GPU address = CPU address), so an address is written in place;
@@ -1906,6 +1941,12 @@ fn into_destination(
         let out = unsafe { std::slice::from_raw_parts_mut(request.destination.cast::<u8>(), len) };
         let filled = fill(out).map(drop);
         drop(writing);
+        if let Err(hr) = filled {
+            failed_fill(request, len, "title memory", hr);
+            if no_mark_on_error() {
+                return filled;
+            }
+        }
         // Again now that the bytes are there: a texture looked at in between
         // was uploaded without them (`xmem::pages_written`).
         if super::xmem::stream_notice() {
@@ -1952,6 +1993,13 @@ fn into_pages(
     // place through one view.
     if let Some(mut window) = super::xmem::page_window(pages, offset, len) {
         let filled = fill(window.bytes()).map(drop);
+        if let Err(hr) = filled {
+            FAILED_FILLS.fetch_add(1, Ordering::Relaxed);
+            tracing::warn!(offset, len, error = format_args!("{:#x}", hr), "dstorage: a read into physical pages failed; the pages are marked written all the same");
+            if no_mark_on_error() {
+                return filled;
+            }
+        }
         super::xmem::pages_written(pages, offset, len);
         return filled;
     }
@@ -2396,6 +2444,24 @@ mod tests {
                 xmem::page_window(&[page], 0, PAGE).unwrap().bytes().fill(0);
             }
         }
+    }
+
+    /// A read that fails while filling a destination is counted and its
+    /// error handed back (the title is told nothing either way).
+    #[test]
+    fn a_failed_fill_is_counted_and_its_error_kept() {
+        let mut out = vec![0u8; 256];
+        let r = request(0, out.as_mut_ptr().cast(), out.len(), std::ptr::null(), 0, out.len());
+        let before = FAILED_FILLS.load(Ordering::Relaxed);
+        let fill = into_destination(&r, out.len(), |dst| {
+            dst[..16].fill(7);
+            Err(E_NOTIMPL)
+        });
+        assert_eq!(fill, Err(E_NOTIMPL));
+        assert!(FAILED_FILLS.load(Ordering::Relaxed) > before);
+        assert!(out[..16].iter().all(|&b| b == 7), "the part the read wrote stays");
+        let ok = into_destination(&r, out.len(), |dst| Ok(dst.len()));
+        assert_eq!(ok, Ok(()));
     }
 
     #[test]

@@ -1224,6 +1224,7 @@ fn create() -> anyhow::Result<Host> {
                 ..Default::default()
             })
             .context("CreateDescriptorHeap(RTV)")?;
+        crate::memacct::descriptors(&rtvs);
         let rtv_size = device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
         let dsvs: ID3D12DescriptorHeap = device
             .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
@@ -1232,11 +1233,13 @@ fn create() -> anyhow::Result<Host> {
                 ..Default::default()
             })
             .context("CreateDescriptorHeap(DSV)")?;
+        crate::memacct::descriptors(&dsvs);
         let dsv_size = device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
         let adapter = CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))
             .and_then(|factory| factory.EnumAdapterByLuid::<IDXGIAdapter3>(device.GetAdapterLuid()))
             .ok();
         tracing::info!("host D3D12 device ready");
+        crate::memacct::start();
         crate::texture::log_plane_settings();
         crate::bury::log_setting();
         crate::descriptor::host::log_table_batch();
@@ -1718,10 +1721,12 @@ fn allocator_refresh(allocator: &mut ID3D12CommandAllocator, made: &mut u64, cou
         return false;
     };
     // SAFETY: plain object creation.
-    let fresh: windows::core::Result<ID3D12CommandAllocator> =
-        unsafe { host.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT) };
+    let fresh: windows::core::Result<ID3D12CommandAllocator> = crate::memacct::measured(|| unsafe {
+        host.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)
+    });
     match fresh {
         Ok(fresh) => {
+            crate::memacct::allocator(&fresh);
             retire(std::mem::replace(allocator, fresh));
             *made = now;
             count.fetch_add(1, Ordering::Relaxed);
@@ -1841,6 +1846,7 @@ fn plane_views(
             Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
             NodeMask: 0,
         })?;
+        crate::memacct::descriptors(&heap);
         let mut cpu = heap.GetCPUDescriptorHandleForHeapStart();
         for slot in 0..count {
             let view = D3D12_SHADER_RESOURCE_VIEW_DESC {
@@ -5003,17 +5009,19 @@ impl Host {
     /// An allocator and a closed list for a prelude.
     fn make_prelude(&self) -> Option<Prelude> {
         // SAFETY: plain object creation.
-        let made: windows::core::Result<Prelude> = unsafe {
+        let made: windows::core::Result<Prelude> = crate::memacct::measured(|| unsafe {
             (|| {
                 let allocator: ID3D12CommandAllocator =
                     self.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
+                crate::memacct::allocator(&allocator);
                 let list: ID3D12GraphicsCommandList =
                     self.device
                         .CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None)?;
+                crate::memacct::list(&list);
                 list.Close()?;
                 Ok((allocator, list))
             })()
-        };
+        });
         LISTS[1].fetch_add(1, Ordering::Relaxed);
         match made {
             Ok(prelude) => {
@@ -5030,15 +5038,20 @@ impl Host {
     fn make_list(&self) -> windows::core::Result<HostList> {
         // SAFETY: plain object creation.
         unsafe {
-            let allocator: ID3D12CommandAllocator = self
-                .device
-                .CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
-            let list: ID3D12GraphicsCommandList = self.device.CreateCommandList(
-                0,
-                D3D12_COMMAND_LIST_TYPE_DIRECT,
-                &allocator,
-                None,
-            )?;
+            let (allocator, list) = crate::memacct::measured(|| -> windows::core::Result<_> {
+                let allocator: ID3D12CommandAllocator = self
+                    .device
+                    .CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
+                crate::memacct::allocator(&allocator);
+                let list: ID3D12GraphicsCommandList = self.device.CreateCommandList(
+                    0,
+                    D3D12_COMMAND_LIST_TYPE_DIRECT,
+                    &allocator,
+                    None,
+                )?;
+                crate::memacct::list(&list);
+                Ok((allocator, list))
+            })?;
             let prelude = Mutex::new(None);
             if !lazy_prelude() {
                 *prelude.lock().unwrap_or_else(|e| e.into_inner()) = self.make_prelude().map(|p| (p, now_ms()));
@@ -10270,6 +10283,7 @@ impl Host {
     /// A buffer in the upload heap, mapped for writing.
     /// A buffer of `size` bytes the card writes and we read (a read back),
     /// in the state copies into it need.
+    #[track_caller]
     pub(crate) fn read_back_buffer(&self, size: u64) -> Option<ID3D12Resource> {
         let heap = D3D12_HEAP_PROPERTIES {
             Type: D3D12_HEAP_TYPE_READBACK,
@@ -10301,7 +10315,12 @@ impl Host {
             )
         };
         match made {
-            Ok(()) => buffer,
+            Ok(()) => {
+                if let Some(b) = &buffer {
+                    crate::memacct::committed(b, &heap, &desc);
+                }
+                buffer
+            }
             Err(e) => {
                 tracing::warn!(error = %e, size, "no read-back buffer");
                 None
@@ -10309,6 +10328,7 @@ impl Host {
         }
     }
 
+    #[track_caller]
     pub(crate) fn upload_buffer(&self, size: u64) -> Option<(ID3D12Resource, *mut u8)> {
         // (cut from a block, if it is small enough: `crate::pool::cpu_buffer`)
         if let Some(cut) = crate::pool::cpu_buffer(&self.device, crate::pool::CpuBuffer::Upload, size) {
@@ -10318,6 +10338,7 @@ impl Host {
     }
 
     /// [`Host::upload_buffer`] as an allocation of its own.
+    #[track_caller]
     pub(crate) fn upload_buffer_own(&self, size: u64) -> Option<(ID3D12Resource, *mut u8)> {
         MADE[0].fetch_add(1, Ordering::Relaxed);
         MADE[1].fetch_add(size, Ordering::Relaxed);
@@ -10363,6 +10384,11 @@ impl Host {
         {
             crate::book::made(b, || "an upload buffer".into());
         }
+        if made.is_ok()
+            && let Some(b) = &buffer
+        {
+            crate::memacct::committed(b, &heap, &desc);
+        }
         match made {
             Ok(()) => Some((buffer?, data.cast())),
             Err(e) => {
@@ -10382,6 +10408,7 @@ impl Host {
     /// Does not trigger [`crate::residency::allocation_error`] on failure so
     /// callers can cleanly fall back to [`Host::upload_buffer`] without pausing
     /// staging uploads globally.
+    #[track_caller]
     pub(crate) fn writeback_upload_buffer(&self, size: u64) -> windows::core::Result<(ID3D12Resource, *mut u8)> {
         let heap = D3D12_HEAP_PROPERTIES {
             Type: D3D12_HEAP_TYPE_CUSTOM,
@@ -10428,6 +10455,11 @@ impl Host {
         {
             crate::book::made(b, || "a write-back upload buffer".into());
         }
+        if made.is_ok()
+            && let Some(b) = &buffer
+        {
+            crate::memacct::committed(b, &heap, &desc);
+        }
         match made {
             Ok(()) => {
                 MADE[0].fetch_add(1, Ordering::Relaxed);
@@ -10445,6 +10477,7 @@ impl Host {
     /// driver supports it, otherwise falls back cleanly to [`Host::upload_buffer`].
     /// Latches write-back off after a non-OOM driver error so unsupported
     /// adapters do not retry on every chunk. Returns `(buffer, ptr, is_wb)`.
+    #[track_caller]
     pub(crate) fn upload_buffer_maybe_wb(&self, size: u64, wb: bool) -> Option<(ID3D12Resource, *mut u8, bool)> {
         static WB_OK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
         if wb && WB_OK.load(Ordering::Relaxed) {
@@ -10643,8 +10676,13 @@ impl Meter {
             self.copy_stats_frames += 1;
         }
         let now = std::time::Instant::now();
-        self.intervals.push((now - self.last).as_secs_f32() * 1000.0);
+        let interval_ms = (now - self.last).as_secs_f32() * 1000.0;
+        self.intervals.push(interval_ms);
         self.last = now;
+        // The repeatable-run switches (bench.rs): nothing more than a flag read when none is set.
+        if crate::bench::enabled() {
+            crate::bench::frame(now, interval_ms, crate::list::draws_ever());
+        }
         let elapsed = self.since.elapsed();
         if elapsed < std::time::Duration::from_secs(1) {
             return;
@@ -11863,6 +11901,7 @@ impl Host {
     /// it is fast too) and shaders read and write: for host copies of title
     /// memory that shaders write, which upload memory cannot be. Starts in
     /// the common state (buffers move out of it implicitly).
+    #[track_caller]
     pub(crate) fn shared_buffer(&self, size: u64) -> Option<(ID3D12Resource, *mut u8)> {
         // (one made ahead, if it is of that size and one is in store: `crate::ahead`)
         if size == crate::ahead::SIZE
@@ -11874,6 +11913,7 @@ impl Host {
     }
 
     /// [`Host::shared_buffer`], made now.
+    #[track_caller]
     pub(crate) fn shared_buffer_now(&self, size: u64) -> Option<(ID3D12Resource, *mut u8)> {
         // (cut from a block, if it is small enough: `crate::pool::cpu_buffer`)
         if let Some(cut) = crate::pool::cpu_buffer(&self.device, crate::pool::CpuBuffer::Shared, size) {
@@ -11883,6 +11923,7 @@ impl Host {
     }
 
     /// [`Host::shared_buffer_now`] as an allocation of its own.
+    #[track_caller]
     pub(crate) fn shared_buffer_own(&self, size: u64) -> Option<(ID3D12Resource, *mut u8)> {
         MADE[2].fetch_add(1, Ordering::Relaxed);
         MADE[3].fetch_add(size, Ordering::Relaxed);
@@ -11932,6 +11973,11 @@ impl Host {
         {
             crate::book::made(b, || "a shared buffer".into());
         }
+        if made.is_ok()
+            && let Some(b) = &buffer
+        {
+            crate::memacct::committed(b, &heap, &desc);
+        }
         match made {
             Ok(()) => Some((buffer?, data.cast())),
             Err(e) => {
@@ -11967,6 +12013,7 @@ impl Host {
     /// A buffer in the card's own memory that the CPU maps, shaders read and
     /// (with `written`) may write. The CPU should only write it: a read of the
     /// mapping crosses the bus a few bytes at a time.
+    #[track_caller]
     pub(crate) fn mapped_card_buffer(&self, size: u64, written: bool) -> Option<(ID3D12Resource, *mut u8)> {
         if !self.mapped_card_memory() {
             return None;
@@ -12015,6 +12062,11 @@ impl Host {
                     b.Map(0, None, Some(&mut data))
                 })
         };
+        if made.is_ok()
+            && let Some(b) = &buffer
+        {
+            crate::memacct::committed(b, &heap, &desc);
+        }
         match made {
             Ok(()) => Some((buffer?, data.cast())),
             Err(e) => {
@@ -12026,6 +12078,7 @@ impl Host {
 
     /// A device-local buffer shaders may write (unordered access) and indirect
     /// execution may read, starting in the common state.
+    #[track_caller]
     pub(crate) fn uav_buffer(&self, size: u64) -> Option<ID3D12Resource> {
         MADE[4].fetch_add(1, Ordering::Relaxed);
         MADE[5].fetch_add(size, Ordering::Relaxed);
@@ -12062,6 +12115,11 @@ impl Host {
         #[cfg(feature = "diagnostics")]
         if let Some(b) = &buffer {
             crate::book::made(b, || "an unordered access buffer".into());
+        }
+        if made.is_ok()
+            && let Some(b) = &buffer
+        {
+            crate::memacct::committed(b, &heap, &desc);
         }
         let made = made.and_then(|()| buffer.as_ref().map_or(Ok(()), |b| buffer_resident(&self.device, b))).and_then(|()| buffer_mapped(&self.device));
         match made {

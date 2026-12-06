@@ -37,6 +37,9 @@ pub(crate) struct Pending {
     queue_state: AtomicU8,
     /// Taken by a worker from [`Queue::slow`].
     was_slow: AtomicBool,
+    /// A draw's thread tried to load it from the library ([`loaded_here`]):
+    /// once, as every draw asks again until it is made.
+    loaded_here_tried: AtomicBool,
     made: OnceLock<Option<HostPipeline>>,
     /// What identifies it across runs (shader containers and state), and
     /// whether a draw or dispatch has requested it yet.
@@ -290,6 +293,11 @@ fn left_out(shaders: &[Arc<Shader>], dead_rt: DeadRtPolicy) -> Option<&'static s
 /// TaynanGT/Vice-Tay#372; avatarmanz/VIctory-7900XTX#166). Made at creation it
 /// was ready 48 s before that bind there.
 fn scene_input(shaders: &[Arc<Shader>]) -> bool {
+    scene_input_with(shaders, protect_luts())
+}
+
+/// [`scene_input`], with [`LIGHTING_TABLES`] among them if `luts`.
+fn scene_input_with(shaders: &[Arc<Shader>], luts: bool) -> bool {
     shaders.iter().any(|s| {
         matches!(
             s.hash.as_str(),
@@ -301,7 +309,33 @@ fn scene_input(shaders: &[Arc<Shader>]) -> bool {
                 | "369cbe906ea72764"
                 | HEAD_BLEND_SHAPE_MAP
         ) || crate::draw::BAKE_PIXEL_SHADERS.contains(&s.hash.as_str())
+            || (luts && LIGHTING_TABLES.contains(&s.hash.as_str()))
     })
+}
+
+/// The pixel shaders that fill the title's lighting tables once, when the
+/// world is entered: the environment's reflectance table, the area lights'
+/// and the hair's phase table. What they leave is read for as long as the
+/// world lasts, so a draw of theirs dropped while its pipeline was being
+/// made is never drawn again: another layer of the same upstream saw black
+/// skin, dark lighting and broken hair from it with a short wait budget.
+/// Here every run translates and makes all six about a second after the
+/// start (the logs of 2026-12-05), so they are usually made before their
+/// one draw; with `VICTORY_PROTECT_LUTS=1` (off by default) they are made at
+/// creation and waited for with the screen passes' budget, like the bakes.
+const LIGHTING_TABLES: [&str; 6] = [
+    "a467d848ace5810d",
+    "8992ac65c3b6b5eb",
+    "f9b6e2728e0628b0",
+    "1b86ffadd1d70850",
+    "8919e24c5ce2816a",
+    "2a0d503ba0532798",
+];
+
+/// `VICTORY_PROTECT_LUTS=1`: [`LIGHTING_TABLES`] are scene inputs.
+fn protect_luts() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_PROTECT_LUTS").is_some_and(|v| v == "1"))
 }
 
 /// The compute program that builds the heads' blend-shape map ([`scene_input`]).
@@ -342,6 +376,7 @@ impl Pending {
             graphics,
             queue_state: AtomicU8::new(NOT_QUEUED),
             was_slow: AtomicBool::new(false),
+            loaded_here_tried: AtomicBool::new(false),
             asked_frame: AtomicU64::new(0),
             waited: Default::default(),
             made: OnceLock::new(),
@@ -479,6 +514,9 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     if p.made.get().is_none() {
         let frame = crate::frame::current();
         p.asked_frame.store(frame, Ordering::Relaxed);
+        if p.graphics.is_some() && load_here() && loaded_here(p) {
+            return p.made.get()?.as_ref();
+        }
         start(p, REQUESTED);
         if p.graphics.is_none() && compute_waits() && compute_room(frame) {
             // Made here, or waited for while a worker makes it.
@@ -490,6 +528,71 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
         }
     }
     p.made.get()?.as_ref()
+}
+
+/// `VICTORY_PIPELINE_LOAD_HERE=1` (off by default): a draw whose graphics
+/// pipeline is not made and that no worker has taken yet takes it from the
+/// queue and loads it from the library on its own thread, never compiling
+/// there ([`loaded_here`]); one not in the library goes back to the queue and
+/// the draw waits for it or is dropped as before. A load is a few
+/// milliseconds; behind a queue of compiles, the same pipeline waited for a
+/// worker for 150 ms on average in the long runs of 2026-12-05 (43 such
+/// waits). With `VICTORY_LIBRARY_STATIC_SAMPLERS=primed` that is also the
+/// way most pipelines with static samplers come.
+fn load_here() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_PIPELINE_LOAD_HERE").is_some_and(|v| v == "1"))
+}
+
+/// Since the start: pipelines [`loaded_here`] loaded and the microseconds
+/// that took, and those it found not in the library (for the lines when
+/// the pipelines are all made and when the library is saved).
+pub(crate) static LOADED_HERE: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+/// Takes `p` from the queue if no worker has it and its shaders are
+/// translated, and loads it from the library on this thread; whether it is
+/// made now. Not in the library: back in the queue as it was, and `false`.
+/// Tried once for each pipeline: its draws ask again in every frame until it
+/// is made, and a miss costs a root signature and a failed load.
+fn loaded_here(p: &Arc<Pending>) -> bool {
+    if p.loaded_here_tried.load(Ordering::Relaxed) || !p.shaders.iter().all(|s| s.is_translated()) {
+        return false;
+    }
+    let Some(was) = QUEUE.lock().unwrap_or_else(|e| e.into_inner()).claim(p) else {
+        return false;
+    };
+    p.loaded_here_tried.store(true, Ordering::Relaxed);
+    let began = Instant::now();
+    let (made, missed) = super::library::load_only(|| HostPipeline::new(&p.shaders, p.graphics.as_deref()));
+    let took = began.elapsed();
+    match made {
+        Some(made) => {
+            p.make_with(|| Some(made));
+            LOADED_HERE[0].fetch_add(1, Ordering::Relaxed);
+            LOADED_HERE[1].fetch_add(took.as_micros() as u64, Ordering::Relaxed);
+            if took > Duration::from_millis(16) {
+                tracing::info!(ms = took.as_millis() as u64, shaders = %p.shaders_text(), "a draw's pipeline loaded from the library on its thread took long");
+            }
+            if was != NOT_QUEUED && WAITING.fetch_sub(1, Ordering::Relaxed) == 1 {
+                drained();
+            }
+            true
+        }
+        None => {
+            if missed {
+                LOADED_HERE[2].fetch_add(1, Ordering::Relaxed);
+            }
+            put_back(p, was);
+            false
+        }
+    }
+}
+
+/// `p`, which [`Queue::claim`] took when it was `was`, was not made: back as
+/// it was, a queued one as if made early, so that `start` puts it with the
+/// requested ones without counting it again.
+fn put_back(p: &Pending, was: u8) {
+    p.queue_state.store(if was == NOT_QUEUED { NOT_QUEUED } else { EARLY }, Ordering::Relaxed);
 }
 
 /// The host pipeline if it is made; otherwise queues it (on first use) and
@@ -742,6 +845,20 @@ impl Queue {
         Some(prev == NOT_QUEUED)
     }
 
+    /// Takes `p` for this thread to make, out of every list it is in, unless
+    /// a worker has it: its state before, or `None`.
+    fn claim(&mut self, p: &Arc<Pending>) -> Option<u8> {
+        let was = p.queue_state.load(Ordering::Relaxed);
+        if was >= MAKING {
+            return None;
+        }
+        for list in [&mut self.screen, &mut self.early, &mut self.slow, &mut self.requested] {
+            list.retain(|q| !Arc::ptr_eq(q, p));
+        }
+        p.queue_state.store(MAKING, Ordering::Relaxed);
+        Some(was)
+    }
+
     fn pop(&mut self, screens_only: bool, slow_limit: usize) -> Option<Arc<Pending>> {
         // An early entry can have been promoted and claimed already.
         let unclaimed = |list: &mut VecDeque<Arc<Pending>>| {
@@ -910,6 +1027,9 @@ fn drained() {
             made = MADE.load(Ordering::Relaxed),
             loaded = LOADED.load(Ordering::Relaxed),
             started_early = EARLY.load(Ordering::Relaxed),
+            loaded_on_draw_threads = LOADED_HERE[0].load(Ordering::Relaxed),
+            loaded_on_draw_threads_ms = LOADED_HERE[1].load(Ordering::Relaxed) / 1000,
+            not_in_library_on_draw_threads = LOADED_HERE[2].load(Ordering::Relaxed),
             "host pipelines all made"
         );
     }
@@ -1016,6 +1136,34 @@ mod tests {
         assert!(!other.scene_input && !other.screen);
     }
 
+    /// The lighting tables' pixel shaders are scene inputs only with
+    /// `VICTORY_PROTECT_LUTS=1` ([`LIGHTING_TABLES`]).
+    #[test]
+    fn lighting_tables_are_scene_inputs_only_when_protected() {
+        let shader = |stage: &'static str, hash: &str| {
+            Arc::new(Shader {
+                stage,
+                hash: hash.to_owned(),
+                container: Vec::new(),
+                #[cfg(windows)]
+                ambient: None,
+                #[cfg(windows)]
+                translated: OnceLock::new(),
+                #[cfg(windows)]
+                masked: false,
+                #[cfg(windows)]
+                masked_twin: OnceLock::new(),
+            })
+        };
+        for hash in LIGHTING_TABLES {
+            let shaders = [shader("vertex", "ce57291b5a1750ca"), shader("pixel", hash)];
+            assert!(scene_input_with(&shaders, true), "{hash} protected");
+            assert!(!scene_input_with(&shaders, false), "{hash} not protected when off");
+        }
+        let other = [shader("vertex", "ce57291b5a1750ca"), shader("pixel", "0123456789abcdef")];
+        assert!(!scene_input_with(&other, true));
+    }
+
     #[test]
     fn pending_pipeline_is_recorded_for_the_next_launch() {
         let mut p = Pending::new(Vec::new(), None);
@@ -1055,6 +1203,38 @@ mod tests {
         assert!(Arc::ptr_eq(&queue.pop(false, 1).unwrap(), &promoted));
         assert_eq!(queue.push(&promoted, REQUESTED), None);
         assert!(Arc::ptr_eq(&queue.pop(false, 1).unwrap(), &earlier));
+        assert!(queue.pop(false, 1).is_none());
+    }
+
+    /// A draw's thread takes a queued pipeline out of the queue (no worker
+    /// gets it), and one not made goes back once, counted once.
+    #[test]
+    fn a_draw_claims_a_queued_pipeline_and_puts_it_back() {
+        let early = Arc::new(Pending::new(Vec::new(), None));
+        let requested = Arc::new(Pending::new(Vec::new(), None));
+        let unqueued = Arc::new(Pending::new(Vec::new(), None));
+        let mut queue = Queue::new();
+        assert_eq!(queue.push(&early, EARLY), Some(true));
+        assert_eq!(queue.push(&requested, REQUESTED), Some(true));
+
+        assert_eq!(queue.claim(&early), Some(EARLY));
+        assert_eq!(queue.claim(&requested), Some(REQUESTED));
+        assert_eq!(queue.claim(&unqueued), Some(NOT_QUEUED));
+        // Taken: no worker finds them, and no second thread takes them.
+        assert!(queue.pop(false, 1).is_none());
+        assert_eq!(queue.claim(&early), None);
+
+        // Not made: a queued one comes back to the requested ones without
+        // being counted as new; one never queued is new when queued.
+        put_back(&early, EARLY);
+        put_back(&requested, REQUESTED);
+        put_back(&unqueued, NOT_QUEUED);
+        assert_eq!(queue.push(&early, REQUESTED), Some(false));
+        assert_eq!(queue.push(&requested, REQUESTED), Some(false));
+        assert_eq!(queue.push(&unqueued, REQUESTED), Some(true));
+        assert!(Arc::ptr_eq(&queue.pop(false, 1).unwrap(), &early));
+        assert!(Arc::ptr_eq(&queue.pop(false, 1).unwrap(), &requested));
+        assert!(Arc::ptr_eq(&queue.pop(false, 1).unwrap(), &unqueued));
         assert!(queue.pop(false, 1).is_none());
     }
 

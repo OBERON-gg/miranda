@@ -620,9 +620,20 @@ impl HostPipeline {
                 return None;
             }
         };
-        // Not from the library if it has static samplers (their places in the
-        // driver's table differ between runs: `library::with_static_samplers`).
-        let _samplers = super::library::with_static_samplers(!samplers.is_empty());
+        // Not from the library if it has static samplers whose places in the
+        // driver's table may differ between runs; those `samplers::prime`
+        // made hold theirs (`library::with_static_samplers`).
+        let places = if samplers.is_empty() {
+            None
+        } else {
+            let all: Vec<_> = stages
+                .iter()
+                .filter_map(|(s, _)| s.translated())
+                .flat_map(|t| t.host.static_samplers.iter().copied())
+                .collect();
+            super::samplers::primed_places(&all, aniso_point_mip_supported)
+        };
+        let _samplers = super::library::with_static_samplers(!samplers.is_empty(), places);
         let code = |i: usize| {
             stages.get(i).and_then(|(s, _)| s.translated()).map_or(
                 D3D12_SHADER_BYTECODE::default(),
@@ -650,8 +661,10 @@ impl HostPipeline {
             let pso = match made {
                 Ok(pso) => pso,
                 Err(e) => {
-                    tracing::warn!(error = %e, ?shaders, "host pipeline refused");
-                    host.log_messages();
+                    if !super::library::load_only_missed() {
+                        tracing::warn!(error = %e, ?shaders, "host pipeline refused");
+                        host.log_messages();
+                    }
                     return None;
                 }
             };
@@ -729,8 +742,10 @@ impl HostPipeline {
             let pso = match mesh_pipeline(&host.device, &root, ms, ps, g, depth_bounds, &name) {
                 Ok(pso) => pso,
                 Err(e) => {
-                    tracing::warn!(error = %e, ?shaders, "host mesh pipeline refused");
-                    host.log_messages();
+                    if !super::library::load_only_missed() {
+                        tracing::warn!(error = %e, ?shaders, "host mesh pipeline refused");
+                        host.log_messages();
+                    }
                     return None;
                 }
             };
@@ -824,7 +839,7 @@ impl HostPipeline {
             )
         };
         let mut made = make(&desc, &name(rect_gs.as_ref()));
-        if made.is_err() && rect_gs.is_some() {
+        if made.is_err() && rect_gs.is_some() && !super::library::load_only_missed() {
             // The host refused the geometry stage: once more without it.
             tracing::warn!(?shaders, "host pipeline refused with the rectangle geometry stage");
             host.log_messages();
@@ -835,8 +850,10 @@ impl HostPipeline {
         let pso = match made {
             Ok(pso) => pso,
             Err(e) => {
-                tracing::warn!(error = %e, ?shaders, "host pipeline refused");
-                host.log_messages();
+                if !super::library::load_only_missed() {
+                    tracing::warn!(error = %e, ?shaders, "host pipeline refused");
+                    host.log_messages();
+                }
                 return None;
             }
         };

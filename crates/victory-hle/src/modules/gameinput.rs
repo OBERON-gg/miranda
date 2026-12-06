@@ -1518,12 +1518,81 @@ mod host {
         })
     }
 
+    /// A key `VICTORY_KEYS_UNTIL_WORLD` presses over and over: `vk`, held for [`PRESS`] every
+    /// `every`, the first press `first` after input starts.
+    #[derive(Debug, PartialEq)]
+    struct Repeat {
+        vk: u8,
+        every: Duration,
+        first: Duration,
+    }
+
+    /// How long a press of `VICTORY_KEYS_UNTIL_WORLD` is held.
+    const PRESS: Duration = Duration::from_millis(200);
+
+    /// `VICTORY_KEYS_UNTIL_WORLD=<key>:<every ms>[:<first ms>][,...]`: each key is held 0.2 s
+    /// every `every` ms (500 or more), from `first` ms after input starts (`every` unless
+    /// given), until the world is drawn (see [`until_world`]). Keys as [`key_code`] names them,
+    /// in any case: `enter:3000` presses Enter (the stand-in pad's A) every 3 s, through the
+    /// title's start screen and menus to the save's world. Entries that say nothing of the kind
+    /// are left out, and said so.
+    fn parse_repeats(list: &str) -> Vec<Repeat> {
+        let mut repeats = Vec::new();
+        for entry in list.split(',').filter(|e| !e.trim().is_empty()) {
+            let mut parts = entry.split(':');
+            let name = parts.next().unwrap_or_default().trim();
+            // The names key_code knows start with a capital: Enter, Esc, Up ...; a letter is upper.
+            let mut chars = name.chars();
+            let name: String = chars
+                .next()
+                .map(|c| c.to_ascii_uppercase().to_string() + &chars.as_str().to_ascii_lowercase())
+                .unwrap_or_default();
+            let ms = |part: Option<&str>| part.and_then(|p| p.trim().parse::<u64>().ok()).map(Duration::from_millis);
+            let every = ms(parts.next()).filter(|e| *e >= Duration::from_millis(500));
+            let first = parts.next().map_or(every, |p| ms(Some(p)));
+            match (key_code(&name), every, first, parts.next()) {
+                (Some(vk), Some(every), Some(first), None) => repeats.push(Repeat { vk, every, first }),
+                _ => tracing::warn!(entry, "VICTORY_KEYS_UNTIL_WORLD: not <key>:<every ms, 500 or more>[:<first ms>]; left out"),
+            }
+        }
+        repeats
+    }
+
+    /// The keys of `repeats` held `since` input started.
+    fn repeats_down(repeats: &[Repeat], since: Duration) -> Vec<u8> {
+        repeats
+            .iter()
+            .filter(|r| since >= r.first && (since - r.first).as_nanos() % r.every.as_nanos() < PRESS.as_nanos())
+            .map(|r| r.vk)
+            .collect()
+    }
+
+    /// The keys `VICTORY_KEYS_UNTIL_WORLD` holds now, `since` input started: none once the
+    /// world is drawn (`victory_gpu::WORLD_DRAWN`, crates/victory-gpu/src/bench.rs), so that a
+    /// player standing in the world is left alone ("A kept pressed in the world skips scenes
+    /// and talks to people"). The key held at that moment is let go with it.
+    fn until_world(repeats: &[Repeat], since: Duration) -> Vec<u8> {
+        if repeats.is_empty() || victory_gpu::WORLD_DRAWN.load(Ordering::Acquire) {
+            return Vec::new();
+        }
+        repeats_down(repeats, since)
+    }
+
     /// Debugging aid: `VICTORY_KEYS=<seconds>:<key>,...` holds each key for
     /// 0.2 s that long after input starts (`<from>-<to>:<key>`: all that
     /// time), with or without focus. Keys as [`key_code`] names them (the
     /// stand-in pad's table maps them to buttons). Also the keys of
-    /// [`live`] (`VICTORY_KEYS_FILE`).
+    /// [`live`] (`VICTORY_KEYS_FILE`) and of [`parse_repeats`]
+    /// (`VICTORY_KEYS_UNTIL_WORLD`).
     fn scripted() -> Vec<u8> {
+        static UNTIL_WORLD: LazyLock<Vec<Repeat>> = LazyLock::new(|| {
+            let list = std::env::var("VICTORY_KEYS_UNTIL_WORLD").unwrap_or_default();
+            let repeats = parse_repeats(&list);
+            if !repeats.is_empty() {
+                tracing::info!(?repeats, "keys are pressed until the world is drawn, then no more (VICTORY_KEYS_UNTIL_WORLD)");
+            }
+            repeats
+        });
         static SCRIPT: LazyLock<(Instant, Vec<(Duration, Duration, u8)>)> = LazyLock::new(|| {
             let list = std::env::var("VICTORY_KEYS").unwrap_or_default();
             let keys = list.split(',').filter_map(|entry| {
@@ -1545,7 +1614,7 @@ mod host {
             .filter(|&&(from, to, _)| (from..to).contains(&now))
             .map(|&(_, _, vk)| vk)
             .collect();
-        for vk in live() {
+        for vk in live().into_iter().chain(until_world(&UNTIL_WORLD, now)) {
             if !down.contains(&vk) {
                 down.push(vk);
             }
@@ -1625,6 +1694,55 @@ mod host {
         let mut keys = KEYS.lock().unwrap_or_else(|e| e.into_inner());
         keys.retain(|k| now < k.from + k.hold);
         keys.iter().filter(|k| k.from <= now).map(|k| k.vk).collect()
+    }
+
+    #[test]
+    fn repeated_keys_until_the_world() {
+        let enter = Repeat { vk: 0x0D, every: Duration::from_secs(3), first: Duration::from_secs(3) };
+        assert_eq!(parse_repeats("enter:3000"), vec![enter]);
+        // A first press of its own, other cases of the names, a letter, several keys.
+        assert_eq!(
+            parse_repeats(" ENTER:3000:10000 , a:1000, Down:500:0"),
+            vec![
+                Repeat { vk: 0x0D, every: Duration::from_secs(3), first: Duration::from_secs(10) },
+                Repeat { vk: b'A', every: Duration::from_secs(1), first: Duration::from_secs(1) },
+                Repeat { vk: 0x28, every: Duration::from_millis(500), first: Duration::ZERO },
+            ]
+        );
+        // Not understood: unknown key, no or bad times, too fast, too many parts, empty.
+        for bad in ["shift:3000", "enter", "enter:soon", "enter:100", "enter:3000:x", "enter:3000:1000:5", ""] {
+            assert!(parse_repeats(bad).is_empty(), "{bad}");
+        }
+        // One bad entry does not take the others with it.
+        assert_eq!(parse_repeats("shift:3000,enter:2000").len(), 1);
+    }
+
+    #[test]
+    fn repeated_keys_are_held_briefly_on_the_beat() {
+        let at = |ms: u64| Duration::from_millis(ms);
+        let repeats = parse_repeats("enter:3000,tab:1000:500");
+        // Nothing before the first press; Enter 3.0-3.2 s, 6.0-6.2 s ...; Tab 0.5-0.7, 1.5-1.7 ...
+        assert_eq!(repeats_down(&repeats, at(0)), Vec::<u8>::new());
+        assert_eq!(repeats_down(&repeats, at(499)), Vec::<u8>::new());
+        assert_eq!(repeats_down(&repeats, at(500)), vec![0x09]);
+        assert_eq!(repeats_down(&repeats, at(699)), vec![0x09]);
+        assert_eq!(repeats_down(&repeats, at(700)), Vec::<u8>::new());
+        assert_eq!(repeats_down(&repeats, at(1500)), vec![0x09]);
+        assert_eq!(repeats_down(&repeats, at(3000)), vec![0x0D]);
+        assert_eq!(repeats_down(&repeats, at(3500)), vec![0x09]);
+        assert_eq!(repeats_down(&repeats, at(6100)), vec![0x0D]);
+        assert_eq!(repeats_down(&repeats, at(6200)), Vec::<u8>::new());
+    }
+
+    #[test]
+    fn no_repeated_key_once_the_world_is_drawn() {
+        let repeats = parse_repeats("enter:3000");
+        let on_the_beat = Duration::from_millis(3050);
+        victory_gpu::WORLD_DRAWN.store(false, Ordering::Release);
+        assert_eq!(until_world(&repeats, on_the_beat), vec![0x0D]);
+        victory_gpu::WORLD_DRAWN.store(true, Ordering::Release);
+        assert_eq!(until_world(&repeats, on_the_beat), Vec::<u8>::new());
+        victory_gpu::WORLD_DRAWN.store(false, Ordering::Release);
     }
 
     #[test]

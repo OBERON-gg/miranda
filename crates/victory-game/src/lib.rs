@@ -20,6 +20,9 @@ pub struct KnownBuild {
     pub key_prompts: prompts::HookOffsets,
     /// Where the title keeps its pause flags (read only, for MOUSE AND KEYBOARD).
     pub pause: PauseOffsets,
+    /// Where the title keeps its own count of its stream pool, if known
+    /// (read for the memory line `VICTORY_MEMORY_POOLS=1` logs).
+    pub stream_pool: Option<StreamPoolCounts>,
 }
 
 /// Offsets from the image's base of the title's pause flags: a byte each for the
@@ -32,6 +35,18 @@ pub struct PauseOffsets {
     pub system_pause: u32,
     pub extra_pause: u32,
     pub local_player: u32,
+}
+
+/// Offsets from the image base of three 8-byte counters of the title's
+/// stream pool (the pool its pager hands texture and mesh pages out of):
+/// bytes used, its budget, and the most used. Taken from another review of
+/// this build's data, not yet checked here: the memory line prints the raw
+/// values and says when they look wrong.
+#[derive(Debug, Clone, Copy)]
+pub struct StreamPoolCounts {
+    pub used: u32,
+    pub budget: u32,
+    pub peak: u32,
 }
 
 /// A change to title code: at `rva`, the bytes `expect` (a short signature
@@ -52,6 +67,7 @@ const UPSCALER_6: &[u8] = &[0xb8, 0x06, 0x00, 0x00, 0x00, 0xc3];
 pub const KNOWN_BUILDS: &[KnownBuild] = &[KnownBuild {
     label: "Xbox Series master",
     blake3: "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93",
+    stream_pool: Some(StreamPoolCounts { used: 0x98d_26d8, budget: 0x9c3_e060, peak: 0x75d_db98 }),
     // The title picks its upscaler by console: on a Series S with the
     // FidelityFX upscaler's capability, FSR 4 (type 7), else its own
     // (type 6, as on a Series X). Both functions that make the choice
@@ -111,6 +127,11 @@ mod tests {
                 identify(&build.blake3.to_uppercase()).map(|b| b.label),
                 Some(build.label)
             );
+            if let Some(pool) = build.stream_pool {
+                for at in [pool.used, pool.budget, pool.peak] {
+                    assert_eq!(at % 8, 0, "a counter of 8 bytes lies on 8");
+                }
+            }
             for patch in build.patches {
                 assert!(!patch.write.is_empty(), "{}", patch.name);
                 assert_eq!(patch.expect.len(), patch.write.len(), "{}", patch.name);
