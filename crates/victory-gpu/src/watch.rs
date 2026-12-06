@@ -2485,10 +2485,14 @@ fn guard(start: usize, end: usize) -> Option<Vec<usize>> {
     };
     let mut came: Vec<(usize, bool)> = Vec::new();
     let mut uncommitted_until = first;
+    // What this costs where pools are committed on first touch, whose pages
+    // are holes until touched (`VICTORY_POOL_LAZY_COMMIT`): counted then only.
+    let asked_at = POOL_COMMIT.get().filter(|_| !unsure.is_empty()).map(|_| std::time::Instant::now());
     for block in unsure {
         // One question for the blocks of a region.
         if block >= uncommitted_until {
             uncommitted_until = uncommitted_end(block);
+            HOLE_ASKS[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             #[cfg(feature = "diagnostics")]
             tally(9, 1);
         }
@@ -2497,6 +2501,10 @@ fn guard(start: usize, end: usize) -> Option<Vec<usize>> {
             // title's heap's, or code's, now: not ours to guard.
             came.push((block, is_view(block * BLOCK, (block + 1) * BLOCK)));
         }
+    }
+    if let Some(began) = asked_at {
+        HOLE_ASKS[1].fetch_add(came.len() as u64, std::sync::atomic::Ordering::Relaxed);
+        HOLE_ASKS[2].fetch_add(began.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
     }
     let rest = rest();
     let mut g = guards_timed();
@@ -2901,6 +2909,14 @@ fn unguard(g: &mut Guards, blocks: &[usize]) {
 /// The runtime calls it (as `kernel_will_write`) before the title's kernel
 /// reads into its own memory.
 pub fn writing(at: usize, len: usize) {
+    // A pool the runtime commits on first touch: the kernel's write would
+    // fail on a page not committed yet ([`PoolCommit`]). A view of it in the
+    // runtime's books alone is made real first, whose pages are then
+    // committed as any.
+    if POOL_COMMIT.get().is_some() {
+        materialize(at, len);
+    }
+    pool_commit(at, len);
     // The length is the title's (`fread`'s size times count, saturated).
     let last = at.saturating_add(len).div_ceil(BLOCK);
     if !light() || PROTECTED.any(at / BLOCK, last) {
@@ -2930,6 +2946,7 @@ pub struct KernelWrite(usize, usize);
 pub fn kernel_writing(at: usize, len: usize) -> KernelWrite {
     // The kernel's write does not fault into the handler.
     materialize(at, len);
+    pool_commit(at, len);
     let (first, last) = (at / BLOCK, at.saturating_add(len).div_ceil(BLOCK));
     {
         let mut g = guards_timed();
@@ -3208,6 +3225,14 @@ static MET: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 /// Memory that is not there with no change under way is not waited for.
 fn came_back(at: usize, write: bool) -> bool {
     let there = || {
+        // A page of a pool committed on first touch that was no view for the
+        // moment of the change (its addresses were not noted as the pool's)
+        // is one again, reserved: its first touch, now.
+        if let Some(pool) = POOL_COMMIT.get()
+            && (pool.fault)(at, 0, u32::from(write) * POOL_FAULT_WRITE)
+        {
+            return true;
+        }
         if !write {
             return readable_view(at);
         }
@@ -3495,6 +3520,64 @@ pub(crate) fn soft() -> Option<&'static SoftViews> {
     SOFT_VIEWS.get()
 }
 
+/// What the runtime gives for the pools of physical pages it commits only
+/// when something first touches them (`xmem`, `VICTORY_POOL_LAZY_COMMIT=1`):
+/// views of such a pool show pages that are reserved, not committed, until
+/// then, and an access to one raises an access violation that nothing else
+/// can tell from a wild pointer.
+pub struct PoolCommit {
+    /// `(address, the code's address, how)`: an access to `address` faulted.
+    /// Commits the page if it is a reserved page of such a pool and says
+    /// whether the access can be made again. Called from the fault handler:
+    /// it must neither allocate nor wait for a lock a faulting thread may
+    /// hold. `how` is [`POOL_FAULT_WRITE`] and [`POOL_FAULT_OURS`] as they
+    /// apply.
+    pub fault: fn(usize, usize, u32) -> bool,
+    /// `(address, bytes)`: commits every page of such a pool that the range
+    /// touches and that is not committed yet. Called ahead of a touch that
+    /// raises no exception (the kernel's writes into title memory, a view of
+    /// ours of the pool's pages), which would fail instead.
+    pub commit: fn(usize, usize),
+}
+
+/// The faulting access of [`PoolCommit::fault`] was a write.
+pub const POOL_FAULT_WRITE: u32 = 1;
+/// The faulting access of [`PoolCommit::fault`] was one of our own copies
+/// (`crate::safecopy`), not the title's code.
+pub const POOL_FAULT_OURS: u32 = 2;
+
+static POOL_COMMIT: std::sync::OnceLock<PoolCommit> = std::sync::OnceLock::new();
+
+/// Since the start: questions the guards put to Windows about holes
+/// (blocks noted absent), the blocks they found filled, and the nanoseconds
+/// those questions took while pools were committed on first touch.
+static HOLE_ASKS: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
+
+/// [`HOLE_ASKS`], for the runtime's line about pools committed on first touch.
+pub fn hole_asks() -> [u64; 3] {
+    [0, 1, 2].map(|i| HOLE_ASKS[i].load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// The runtime commits pools on first touch ([`PoolCommit`]). Installs the
+/// fault handler, which asks `hooks.fault` of every access violation before
+/// anything else.
+pub fn use_pool_commit(hooks: PoolCommit) {
+    if POOL_COMMIT.set(hooks).is_ok() {
+        install();
+    }
+}
+
+/// Commits the pages of such a pool that title memory `[at, at + len)`
+/// touches, ahead of a touch the fault handler does not see
+/// ([`PoolCommit::commit`]); nothing without such a pool.
+pub(crate) fn pool_commit(at: usize, len: usize) {
+    if let Some(pool) = POOL_COMMIT.get()
+        && len != 0
+    {
+        (pool.commit)(at, len);
+    }
+}
+
 /// The parts of `[at, at + len)` that views in the runtime's books alone
 /// show ([`SoftViews::runs`]); none without such views.
 pub(crate) fn soft_runs(at: usize, len: usize) -> Vec<(usize, usize)> {
@@ -3568,6 +3651,24 @@ pub(crate) fn install() {
                 Some(soft) => (soft.fault)(r.ExceptionInformation[1], r.ExceptionAddress as usize),
                 None => materialize(r.ExceptionInformation[1], 1),
             }
+        {
+            return EXCEPTION_CONTINUE_EXECUTION;
+        }
+        // A reserved page of a pool the runtime commits when first touched
+        // (`VICTORY_POOL_LAZY_COMMIT=1`): committed, and the access is made
+        // again, whoever made it (the title's, or one of our copies, which
+        // would otherwise read zeros as failed or fail to write). Before the
+        // guards: such a page was never guarded, having no protection to
+        // change. Not a lock taken, nothing allocated, on this path.
+        if r.ExceptionCode == EXCEPTION_ACCESS_VIOLATION as NTSTATUS
+            && r.NumberParameters >= 2
+            && let Some(pool) = POOL_COMMIT.get()
+            && (pool.fault)(
+                r.ExceptionInformation[1],
+                r.ExceptionAddress as usize,
+                (u32::from(r.ExceptionInformation[0] == WRITE) * POOL_FAULT_WRITE)
+                    | (u32::from(ours.is_some()) * POOL_FAULT_OURS),
+            )
         {
             return EXCEPTION_CONTINUE_EXECUTION;
         }
