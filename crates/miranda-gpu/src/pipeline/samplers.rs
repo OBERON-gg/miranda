@@ -27,7 +27,7 @@
 //! later ([`know`]) is added at the end, by one process at a time. The title
 //! has 28 in all (the driver's table holds 2,032).
 //!
-//! `VICTORY_SAMPLER_ORDER=0`: in the order each process makes them, as before.
+//! `MIRANDA_SAMPLER_ORDER=0`: in the order each process makes them, as before.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -66,7 +66,7 @@ static MADE: Mutex<Option<Made>> = Mutex::new(None);
 
 fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_SAMPLER_ORDER").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_SAMPLER_ORDER").is_none_or(|v| v != "0"))
 }
 
 /// The list is kept in `dir` (the pipelines' folder of the cache) from now on.

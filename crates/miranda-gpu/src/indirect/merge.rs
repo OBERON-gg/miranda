@@ -1,4 +1,4 @@
-//! Indirect executions joined (`VICTORY_INDIRECT_MERGE=1`, off by default):
+//! Indirect executions joined (`MIRANDA_INDIRECT_MERGE=1`, off by default):
 //! an execution of one record that comes right after another on the same
 //! host list is recorded with it, as one `ExecuteIndirect` of more records,
 //! when nothing could tell the two apart:
@@ -46,10 +46,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use windows::Win32::Graphics::Direct3D12::*;
 
-/// Whether executions are joined (`VICTORY_INDIRECT_MERGE=1`).
+/// Whether executions are joined (`MIRANDA_INDIRECT_MERGE=1`).
 pub(crate) fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_INDIRECT_MERGE").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_INDIRECT_MERGE").is_some_and(|v| v == "1"))
 }
 
 /// An indirect execution as the joining weighs it.
@@ -67,7 +67,7 @@ pub(crate) struct Call {
     /// One record and no count buffer.
     pub(crate) single: bool,
     /// Kept alone whatever comes before or after it: structure builders,
-    /// and mesh dispatches under `VICTORY_MESH_TEST=scissor` (scissors set
+    /// and mesh dispatches under `MIRANDA_MESH_TEST=scissor` (scissors set
     /// around each).
     pub(crate) alone: bool,
     /// A clamp pass was recorded for its record (its own, a window's or a
@@ -244,7 +244,7 @@ pub(crate) fn line(frames: f64) {
     }
     tracing::info!(
         "indirect executions per frame: {all:.0}, {joins:.0} could join the one before them in one execution \
-         (VICTORY_INDIRECT_MERGE=1 joins them: now {}), {joined:.0} joined; of the others {first:.0} first on their \
+         (MIRANDA_INDIRECT_MERGE=1 joins them: now {}), {joined:.0} joined; of the others {first:.0} first on their \
          list, {between:.0} after a title call that records, {counted:.0} with a count buffer or more records (theirs \
          or the one's before), {alone:.0} kept alone, {differs:.0} of another kind or pipeline, {clamped:.0} clamped \
          by a pass of their own, {rebound:.0} after the title changed their binding, {constants:.0} after it changed \

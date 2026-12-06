@@ -98,13 +98,13 @@ struct Totals {
 pub fn run(paths: Vec<PathBuf>, verbose: bool, disasm: bool) -> Result<()> {
     let paths = crate::default_paths(paths)?;
     let mut t = Totals::default();
-    // `VICTORY_SHADER_ONLY=<hash>,<hash>`: only the containers with these hashes (the 16
-    // digits a run's log names a shader by); `VICTORY_SHADER_SAVE=<folder>`: each one's
+    // `MIRANDA_SHADER_ONLY=<hash>,<hash>`: only the containers with these hashes (the 16
+    // digits a run's log names a shader by); `MIRANDA_SHADER_SAVE=<folder>`: each one's
     // bytes written there as `<hash>.bin`.
-    let only: Option<Vec<String>> = std::env::var("VICTORY_SHADER_ONLY")
+    let only: Option<Vec<String>> = std::env::var("MIRANDA_SHADER_ONLY")
         .ok()
         .map(|v| v.split(',').map(|h| h.trim().to_ascii_lowercase()).filter(|h| !h.is_empty()).collect());
-    let save = std::env::var_os("VICTORY_SHADER_SAVE").map(PathBuf::from);
+    let save = std::env::var_os("MIRANDA_SHADER_SAVE").map(PathBuf::from);
     for root in &paths {
         for entry in walkdir::WalkDir::new(root)
             .into_iter()

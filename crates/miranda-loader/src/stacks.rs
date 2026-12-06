@@ -1,4 +1,4 @@
-//! Where every thread is: `VICTORY_STACKS=<seconds>[,<seconds>...]` prints
+//! Where every thread is: `MIRANDA_STACKS=<seconds>[,<seconds>...]` prints
 //! each thread's unwound stack as `module+rva` that many seconds after
 //! [`dump_stacks_on_schedule`], to find what a title waits on.
 
@@ -21,10 +21,10 @@ use windows_sys::Win32::System::Threading::{
 
 use crate::crash::{MAX_FRAMES, locate, unwind_into};
 
-/// Reads `VICTORY_STACKS` and, if set, starts a thread that prints every
+/// Reads `MIRANDA_STACKS` and, if set, starts a thread that prints every
 /// thread's stack at each listed time (seconds from now).
 pub fn dump_stacks_on_schedule() {
-    let Ok(list) = std::env::var("VICTORY_STACKS") else {
+    let Ok(list) = std::env::var("MIRANDA_STACKS") else {
         return;
     };
     let times = schedule(&list);
@@ -37,7 +37,7 @@ pub fn dump_stacks_on_schedule() {
     });
 }
 
-/// The times in a `VICTORY_STACKS` list (seconds, comma-separated), in
+/// The times in a `MIRANDA_STACKS` list (seconds, comma-separated), in
 /// order. Negative times are now; times no `Duration` holds (`inf`, `NaN`,
 /// `1e20`) are left out instead of panicking the dump thread.
 fn schedule(list: &str) -> Vec<std::time::Duration> {

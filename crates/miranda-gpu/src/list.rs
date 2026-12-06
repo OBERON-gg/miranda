@@ -130,7 +130,7 @@ struct List {
     /// at them before it runs `host`.
     #[cfg(windows)]
     gate: Vec<ValueWait>,
-    /// With `VICTORY_THIN=1`, of a list the title has: what it wrote down
+    /// With `MIRANDA_THIN=1`, of a list the title has: what it wrote down
     /// ([`thin`]; then there is no `host`).
     #[cfg(windows)]
     thin: thin::Front,
@@ -201,7 +201,7 @@ fn with_state_on(
 pub(crate) type External = Box<dyn FnOnce(&crate::host::HostList) -> bool + Send>;
 
 /// Runs `work` at this place of title list `this`: now, or, with
-/// `VICTORY_THIN=1`, when the list's calls are translated (in their order).
+/// `MIRANDA_THIN=1`, when the list's calls are translated (in their order).
 /// False if the list records nowhere.
 #[cfg(windows)]
 pub(crate) fn external(this: This, work: External) -> bool {
@@ -318,7 +318,7 @@ static IDLE: std::sync::Mutex<(Vec<Idle>, u64)> = std::sync::Mutex::new((Vec::ne
 /// their preludes and buffers, 12 % of the submitting thread in the opening,
 /// profile cpu-1), and the most upload memory they may keep
 /// between them (a list keeps scratch chunks over a reset only while lists
-/// do not share them, `VICTORY_SCRATCH_POOL=0`).
+/// do not share them, `MIRANDA_SCRATCH_POOL=0`).
 #[cfg(windows)]
 const IDLE_MOST: (usize, u64) = (512, 256 << 20);
 
@@ -330,15 +330,15 @@ const IDLE_MOST: (usize, u64) = (512, 256 << 20);
 pub(crate) static TRIMMED_LISTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// After how many seconds an idle list nobody took is destroyed, with its
-/// command allocators: `VICTORY_LIST_POOL_IDLE_S=<seconds>`, or with
-/// `VICTORY_ALLOCATOR_TRIM=1` its time (`crate::host::allocator_trim`);
+/// command allocators: `MIRANDA_LIST_POOL_IDLE_S=<seconds>`, or with
+/// `MIRANDA_ALLOCATOR_TRIM=1` its time (`crate::host::allocator_trim`);
 /// neither: never, as before. The pool is last in, first out, so the
 /// oldest entries are the surplus of a spike.
 #[cfg(windows)]
 fn idle_trim() -> Option<u64> {
     static S: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
     *S.get_or_init(|| {
-        std::env::var("VICTORY_LIST_POOL_IDLE_S")
+        std::env::var("MIRANDA_LIST_POOL_IDLE_S")
             .ok()
             .and_then(|v| v.trim().parse().ok())
             .filter(|&s| s > 0)
@@ -354,11 +354,11 @@ fn stale(pushed_at: impl Iterator<Item = u64>, now: u64, max_age: u64) -> usize 
 }
 
 /// Whether host lists that have run are used again (on by default;
-/// `VICTORY_LIST_POOL=0`: each is made new and thrown away, as before).
+/// `MIRANDA_LIST_POOL=0`: each is made new and thrown away, as before).
 #[cfg(windows)]
 fn pools() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_LIST_POOL").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_LIST_POOL").is_none_or(|v| v != "0"))
 }
 
 /// A host list open for recording: one that has run, as a title's list is
@@ -409,7 +409,7 @@ pub(crate) fn recycle(lists: Vec<Detached>, ran: &[usize]) {
             let now = crate::host::now_ms();
             idle.0.push(Idle(host, bytes, now));
             idle.1 += bytes;
-            // With `VICTORY_ALLOCATOR_TRIM=1` (memory stack by skornuta,
+            // With `MIRANDA_ALLOCATOR_TRIM=1` (memory stack by skornuta,
             // skornuta/victory-memory-stack 57fb136, GPL-3.0): lists the
             // frames did not need for that long are destroyed, with their
             // allocators. Their submissions have run, as every idle list's.
@@ -1150,7 +1150,7 @@ extern "system" fn copy_texture_region(
             // title's buffer (`HostList::defer_read_back`).
             // The title reads two tiny float targets back every frame (5x1
             // and 1x1 RGBA32F, 80 and 16 bytes: run 90), and read a buffer
-            // nobody wrote. `VICTORY_READ_BACK=0` leaves them unmade, as
+            // nobody wrote. `MIRANDA_READ_BACK=0` leaves them unmade, as
             // before.
             static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
@@ -1242,7 +1242,7 @@ extern "system" fn copy_texture_region(
         list.twin_use(dst.resource, false, true);
         // The first copy into a texture of the title's: what it does not
         // write is zeros, as in a texture that was an allocation of its own
-        // (`VICTORY_COPY_OVER_TITLE=title`: what title memory holds, which
+        // (`MIRANDA_COPY_OVER_TITLE=title`: what title memory holds, which
         // may be another texture's: specks on the waitress's forehead were
         // left in run n04). (The host
         // copy is cut from a block and held whatever lay there, and no
@@ -1252,7 +1252,7 @@ extern "system" fn copy_texture_region(
         // with other textures' bytes wherever nothing was baked, runs n01 and
         // textures-1.)
         static OVER: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
-        let over = *OVER.get_or_init(|| match std::env::var("VICTORY_COPY_OVER_TITLE").as_deref() {
+        let over = *OVER.get_or_init(|| match std::env::var("MIRANDA_COPY_OVER_TITLE").as_deref() {
             Ok("0") => 0,
             Ok("title") => 1,
             _ => 2,
@@ -1345,7 +1345,7 @@ fn read_back(
     use windows::core::Interface;
     const FOOTPRINT: u32 = 1;
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if !*ON.get_or_init(|| std::env::var_os("VICTORY_READ_BACK").is_none_or(|v| v != "0")) {
+    if !*ON.get_or_init(|| std::env::var_os("MIRANDA_READ_BACK").is_none_or(|v| v != "0")) {
         return Err("switched off");
     }
     if dst.kind != FOOTPRINT || src.kind == FOOTPRINT {
@@ -2132,7 +2132,7 @@ pub(crate) struct ValueWait {
     wide: bool,
     /// The bits of a 32-bit value compared (the title's mask, applied with
     /// AND to the memory value before the comparison); all ones unless
-    /// `VICTORY_WAIT_MASK=1` keeps the title's ([`wait_mask`]).
+    /// `MIRANDA_WAIT_MASK=1` keeps the title's ([`wait_mask`]).
     mask: u32,
 }
 
@@ -2153,7 +2153,7 @@ impl ValueWait {
     /// 1.0-2.2 s of every cutscene frame on the thread that submits (runs
     /// 36-49: "between its submissions ... kernel"; 47 of 110 looks at
     /// that thread in run 49 found it in this question).
-    /// `VICTORY_WAIT_ASK=1` asks first, as before.
+    /// `MIRANDA_WAIT_ASK=1` asks first, as before.
     pub(crate) fn met(&self) -> bool {
         #[cfg(all(windows, feature = "diagnostics"))]
         let started = std::time::Instant::now();
@@ -2173,7 +2173,7 @@ impl ValueWait {
             return true;
         }
         static ASK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *ASK.get_or_init(|| std::env::var_os("VICTORY_WAIT_ASK").is_some_and(|v| v == "1"))
+        if *ASK.get_or_init(|| std::env::var_os("MIRANDA_WAIT_ASK").is_some_and(|v| v == "1"))
             && !crate::texture::committed(self.address as *const u8, bytes)
         {
             return true;
@@ -2257,14 +2257,14 @@ pub(crate) fn waits_by_list(lists: &[This]) -> Vec<Vec<ValueWait>> {
     by
 }
 
-/// `VICTORY_WAIT_MASK=1` (off by default): a 32-bit wait compares only
+/// `MIRANDA_WAIT_MASK=1` (off by default): a 32-bit wait compares only
 /// the bits of the memory value its mask keeps, as the console does (the
 /// mask is ANDed with the value before the comparison). Off, every bit is
 /// compared, as before. Whether the title ever passes a mask other than all
 /// ones is counted either way ([`count_mask`]).
 fn wait_mask() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_WAIT_MASK").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_WAIT_MASK").is_some_and(|v| v == "1"))
 }
 
 /// 32-bit waits the title recorded with a mask other than all ones.
@@ -2286,7 +2286,7 @@ fn count_mask(address: u64, comparison: u32, reference: u64, mask: u32, flags: u
             flags,
             so_far = n,
             kept = wait_mask(),
-            "a list waits for some bits of a memory value (VICTORY_WAIT_MASK=1 compares only those)"
+            "a list waits for some bits of a memory value (MIRANDA_WAIT_MASK=1 compares only those)"
         );
     }
 }
@@ -2411,16 +2411,16 @@ unsafe fn group_writes(groups: *const u8, count: u32) -> GroupWrites {
 }
 
 /// Which of the title's barrier groups record a wait for every earlier
-/// shader write (`VICTORY_GROUP_WAITS`): `all` of them (unset: as it was),
+/// shader write (`MIRANDA_GROUP_WAITS`): `all` of them (unset: as it was),
 /// `named` (the groups that name unordered access, before or after), or
-/// `ended` (only the groups that end one). With `VICTORY_AB` naming the
+/// `ended` (only the groups that end one). With `MIRANDA_AB` naming the
 /// switch (diagnostics builds): `all` in its phases on, `ended` in the others.
 #[cfg(windows)]
 fn group_waits(writes: GroupWrites) -> bool {
     #[cfg(feature = "diagnostics")]
     {
         static BIT: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
-        if let Some(bit) = *BIT.get_or_init(|| crate::ab::bit("VICTORY_GROUP_WAITS")) {
+        if let Some(bit) = *BIT.get_or_init(|| crate::ab::bit("MIRANDA_GROUP_WAITS")) {
             return crate::ab::on(bit) || writes == GroupWrites::Ended;
         }
     }
@@ -2431,11 +2431,11 @@ fn group_waits(writes: GroupWrites) -> bool {
     }
 }
 
-/// `VICTORY_GROUP_WAITS`: 0 unset (`all`), 1 `named`, 2 `ended`.
+/// `MIRANDA_GROUP_WAITS`: 0 unset (`all`), 1 `named`, 2 `ended`.
 #[cfg(windows)]
 fn group_waits_set() -> u8 {
     static SET: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
-    *SET.get_or_init(|| match std::env::var("VICTORY_GROUP_WAITS").as_deref() {
+    *SET.get_or_init(|| match std::env::var("MIRANDA_GROUP_WAITS").as_deref() {
         Ok("named") => 1,
         Ok("ended") => 2,
         _ => 0,
@@ -2449,7 +2449,7 @@ fn group_waits_set() -> u8 {
 /// write (the title's buffer barriers order compute passes).
 extern "system" fn barrier_groups(this: This, count: u32, groups: *const u8) {
     // The groups are read only where what they say is used: in diagnostics
-    // builds, or with `VICTORY_GROUP_WAITS` set. Else every call waits, as
+    // builds, or with `MIRANDA_GROUP_WAITS` set. Else every call waits, as
     // before, and nothing of them is looked at.
     #[cfg(windows)]
     let writes = if cfg!(feature = "diagnostics") || group_waits_set() != 0 {
@@ -2459,7 +2459,7 @@ extern "system" fn barrier_groups(this: This, count: u32, groups: *const u8) {
         GroupWrites::Ended
     };
     // Diagnostics: counted by what they say, and left out under
-    // `VICTORY_BARRIER_TEST=groups`.
+    // `MIRANDA_BARRIER_TEST=groups`.
     #[cfg(all(windows, feature = "diagnostics"))]
     if count > 0 {
         use crate::copystat::C;
@@ -2518,7 +2518,7 @@ extern "system" fn write64(this: This, address: u64, value: u64, _flush: u32, fl
 }
 
 /// The title wrote a value at the bottom of the pipe (not a timestamp, not
-/// a query result): listed (diagnostics), and with `VICTORY_CUT_WRITES=1`
+/// a query result): listed (diagnostics), and with `MIRANDA_CUT_WRITES=1`
 /// the host list is cut right behind it, so that the value is stored when
 /// the card has run the list up to there, as on the console, and not when
 /// the whole list has run. Lists of other queues wait for these values
@@ -2541,7 +2541,7 @@ fn value_written(this: This, address: u64, value: u64) {
             });
         }
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if !*ON.get_or_init(|| std::env::var_os("VICTORY_CUT_WRITES").is_some_and(|v| v == "1"))
+        if !*ON.get_or_init(|| std::env::var_os("MIRANDA_CUT_WRITES").is_some_and(|v| v == "1"))
             || !crate::queue::cuts()
         {
             return;

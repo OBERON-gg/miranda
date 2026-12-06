@@ -11,7 +11,7 @@
 //! copies ([`crate::shadow`]) and lives as long as the process: the directory
 //! of memory by address ([`crate::memory`]) keeps the copy it found at an
 //! address for good, so the same addresses must stay the same copy.
-//! `VICTORY_UPLOAD_LOW=0`: from the process heap, as before.
+//! `MIRANDA_UPLOAD_LOW=0`: from the process heap, as before.
 
 use std::sync::{Mutex, OnceLock};
 
@@ -57,7 +57,7 @@ enum Kind {
 
 fn low() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_UPLOAD_LOW").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_UPLOAD_LOW").is_none_or(|v| v != "0"))
 }
 
 /// The first place of `n` free blocks side by side.
@@ -102,7 +102,7 @@ fn allocate_in_window(len: usize, kind: u32) -> Result<usize, u32> {
 }
 
 /// Pieces of address space in [4 GiB, 2^37), [`EARLY_PIECE`] each, reserved
-/// at the start (`VICTORY_LOW_EARLY_MB`, 3,200 with the structure
+/// at the start (`MIRANDA_LOW_EARLY_MB`, 3,200 with the structure
 /// builder, else 0). [`reserve`] commits a whole one for a request of that
 /// size (an arena of memory by address) before it looks for room.
 ///
@@ -122,8 +122,8 @@ pub(crate) fn reserve_early() {
     use windows_sys::Win32::System::Memory::MEM_RESERVE;
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        let builder = std::env::var_os("VICTORY_BVH_BUILDER").is_some_and(|v| v == "1");
-        let mb = std::env::var("VICTORY_LOW_EARLY_MB")
+        let builder = std::env::var_os("MIRANDA_BVH_BUILDER").is_some_and(|v| v == "1");
+        let mb = std::env::var("MIRANDA_LOW_EARLY_MB")
             .ok()
             .and_then(|v| v.trim().parse::<usize>().ok())
             .unwrap_or(if builder { 3200 } else { 0 });
@@ -137,7 +137,7 @@ pub(crate) fn reserve_early() {
         // The lowest first.
         early.sort_unstable_by(|a, b| b.cmp(a));
         if mb > 0 {
-            tracing::info!(mb, pieces = early.len(), "low memory reserved early (VICTORY_LOW_EARLY_MB)");
+            tracing::info!(mb, pieces = early.len(), "low memory reserved early (MIRANDA_LOW_EARLY_MB)");
         }
     });
 }

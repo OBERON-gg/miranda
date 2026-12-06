@@ -1,5 +1,5 @@
 //! Renderer port #1: the title's 32-bit graphics heap as the card's own
-//! memory (`VICTORY_PORT_CONSTANTS`, off by default).
+//! memory (`MIRANDA_PORT_CONSTANTS`, off by default).
 //!
 //! What the title does (its main executable, the routine at image
 //! +0x1e86440, reached at its start): one `XMemVirtualAlloc` of the five
@@ -68,14 +68,14 @@ const LOW: u64 = 1 << 32;
 /// while the heap stands.
 const MOST: u64 = 512 << 20;
 
-/// `VICTORY_PORT_CONSTANTS`: `1` turns renderer port #1 on (title buffers
+/// `MIRANDA_PORT_CONSTANTS`: `1` turns renderer port #1 on (title buffers
 /// and windows of title memory in the title's 32-bit graphics memory, view
 /// memory that is one stretch of a section, used in place); unset or
 /// anything else: off, everything as before.
 pub(crate) fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     // Read once, here: the switch of renderer port #1.
-    *ON.get_or_init(|| std::env::var("VICTORY_PORT_CONSTANTS").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| std::env::var("MIRANDA_PORT_CONSTANTS").is_ok_and(|v| v.trim() == "1"))
 }
 
 /// A stretch of title memory opened as a heap through a view of ours.
@@ -292,7 +292,7 @@ pub(crate) fn log(frames: f64) {
     let s: Vec<u64> = STATS.iter().map(|s| s.load(Ordering::Relaxed)).collect();
     let per: Vec<f64> = STATS[9..].iter().map(|s| s.swap(0, Ordering::Relaxed) as f64 / frames).collect();
     tracing::info!(
-        "renderer port 1 (VICTORY_PORT_CONSTANTS=1): {} regions of the title's graphics memory in place ({} MB), {} title buffers and windows placed in them \
+        "renderer port 1 (MIRANDA_PORT_CONSTANTS=1): {} regions of the title's graphics memory in place ({} MB), {} title buffers and windows placed in them \
          (no host copy, nothing sent up or fetched back for them); per frame on the CPU: {:.0} fills read out of them ({:.1} KB), {:.1} buffer copies \
          touching them ({:.1} KB); since the start refused: {} not one stretch of a section, {} not committed, {} by the host, {} no buffer; {} regions \
          forgotten (other pages mapped there)",

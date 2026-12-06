@@ -303,7 +303,7 @@ extern "system" fn create_queue_legacy(
 extern "system" fn set_staging_buffer_size(_: Factory, size: u32) -> HRESULT {
     static FLOOR_MB: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     let floor = *FLOOR_MB.get_or_init(|| {
-        std::env::var("VICTORY_DSTORAGE_STAGING_MB")
+        std::env::var("MIRANDA_DSTORAGE_STAGING_MB")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
             .unwrap_or(256)
@@ -350,7 +350,7 @@ struct File {
     files: Files,
 }
 
-/// How files are read (`VICTORY_DSTORAGE_IO`).
+/// How files are read (`MIRANDA_DSTORAGE_IO`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Io {
     /// `one`: all workers through the one handle, as before. The host does
@@ -368,14 +368,14 @@ impl Io {
     fn chosen() -> Io {
         static CHOSEN: OnceLock<Io> = OnceLock::new();
         *CHOSEN.get_or_init(|| {
-            let io = match std::env::var("VICTORY_DSTORAGE_IO").as_deref().map(str::trim) {
+            let io = match std::env::var("MIRANDA_DSTORAGE_IO").as_deref().map(str::trim) {
                 Ok("one") => Io::One,
                 Ok("handles") => Io::Handles,
                 Ok("overlapped") => Io::Overlapped,
                 Ok("direct") => Io::Direct,
                 _ => Io::DEFAULT,
             };
-            tracing::info!(?io, "dstorage: how files are read (VICTORY_DSTORAGE_IO)");
+            tracing::info!(?io, "dstorage: how files are read (MIRANDA_DSTORAGE_IO)");
             io
         })
     }
@@ -721,8 +721,8 @@ fn scheduler() -> Option<&'static Scheduler> {
         .as_ref()?;
     STARTED.call_once(|| {
         // As many workers as processors, those of the half that is not the frame's where the
-        // process was placed (`VICTORY_DSTORAGE_WORKERS=<n>`: that many), below
-        // normal priority (`VICTORY_DSTORAGE_PRIORITY=<-2..2>`, 0: normal, as before
+        // process was placed (`MIRANDA_DSTORAGE_WORKERS=<n>`: that many), below
+        // normal priority (`MIRANDA_DSTORAGE_PRIORITY=<-2..2>`, 0: normal, as before
         // 2026-11-27). While a scene streams in, all of them unpack at once: in a crowded
         // cutscene (timeline tl5, 176 s into a new game, 62 ms a frame) 16 workers ran 10 ms
         // a frame each beside 8 listing threads of 20 ms, and the threads a frame waits for
@@ -731,11 +731,11 @@ fn scheduler() -> Option<&'static Scheduler> {
         // runs above normal (`runtime::ahead_of_other_programs`), so they still come before
         // other programs' threads.
         let number = |name: &str| std::env::var(name).ok().and_then(|v| v.trim().parse::<i32>().ok());
-        let workers = match number("VICTORY_DSTORAGE_WORKERS") {
+        let workers = match number("MIRANDA_DSTORAGE_WORKERS") {
             Some(n) if n > 0 => n as usize,
             _ => miranda_gpu::off_the_frames_cores(),
         };
-        let priority = number("VICTORY_DSTORAGE_PRIORITY").map_or(-1, |p| p.clamp(-2, 2));
+        let priority = number("MIRANDA_DSTORAGE_PRIORITY").map_or(-1, |p| p.clamp(-2, 2));
         let started = (0..workers)
             .filter(|i| {
                 std::thread::Builder::new()
@@ -754,7 +754,7 @@ fn scheduler() -> Option<&'static Scheduler> {
                     .is_ok()
             })
             .count();
-        tracing::info!(workers = started, priority, "dstorage: workers (VICTORY_DSTORAGE_WORKERS, VICTORY_DSTORAGE_PRIORITY)");
+        tracing::info!(workers = started, priority, "dstorage: workers (MIRANDA_DSTORAGE_WORKERS, MIRANDA_DSTORAGE_PRIORITY)");
     });
     Some(scheduler)
 }
@@ -765,14 +765,14 @@ impl Scheduler {
     }
 }
 
-/// The walls trace (`VICTORY_WALLS_TRACE`): 0 or unset: off; 1: a line for
+/// The walls trace (`MIRANDA_WALLS_TRACE`): 0 or unset: off; 1: a line for
 /// every read request that fails, with its file; 2: for every request (the
 /// list of a launch's reads, by file and offset, is what a launch with the
 /// first room's walls and one without are compared by).
 fn walls_trace() -> u8 {
     static ON: OnceLock<u8> = OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var("VICTORY_WALLS_TRACE").ok().and_then(|v| v.trim().parse::<u8>().ok()).unwrap_or(0)
+        std::env::var("MIRANDA_WALLS_TRACE").ok().and_then(|v| v.trim().parse::<u8>().ok()).unwrap_or(0)
     })
 }
 
@@ -811,7 +811,7 @@ fn walls_request(request: &Request, result: &Result<(), HRESULT>, started: std::
     );
 }
 
-/// The streaming log (`VICTORY_DSTORAGE_LOG=<file>`): a line for every
+/// The streaming log (`MIRANDA_DSTORAGE_LOG=<file>`): a line for every
 /// request (`R`: queue, number, file, offset, source bytes, destination
 /// bytes, options, when enqueued, submitted, started, done, result), every
 /// status entry written (`S`: array, number, when enqueued, when written),
@@ -828,7 +828,7 @@ pub(crate) mod stream_log {
     fn log() -> Option<&'static Log> {
         static LOG: OnceLock<Option<Log>> = OnceLock::new();
         LOG.get_or_init(|| {
-            let path = std::env::var_os("VICTORY_DSTORAGE_LOG")?;
+            let path = std::env::var_os("MIRANDA_DSTORAGE_LOG")?;
             let file = std::fs::File::create(&path).ok()?;
             std::thread::spawn(|| {
                 loop {
@@ -848,7 +848,7 @@ pub(crate) mod stream_log {
 
     pub(crate) fn on() -> bool {
         static ON: OnceLock<bool> = OnceLock::new();
-        *ON.get_or_init(|| std::env::var_os("VICTORY_DSTORAGE_LOG").is_some())
+        *ON.get_or_init(|| std::env::var_os("MIRANDA_DSTORAGE_LOG").is_some())
     }
 
     /// Milliseconds since the Unix epoch.
@@ -1222,14 +1222,14 @@ struct Read {
     note: Note,
 }
 
-/// The streaming trace (`VICTORY_DSTORAGE_TRACE`): 0 or unset: off; 1: a
+/// The streaming trace (`MIRANDA_DSTORAGE_TRACE`): 0 or unset: off; 1: a
 /// line for every batch, and for every request whose page list, or whose
 /// pages' mapping, changed when it should not have, or whose bytes another
 /// running request writes too; 2: a line for every request.
 fn trace() -> u8 {
     static ON: OnceLock<u8> = OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var("VICTORY_DSTORAGE_TRACE").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0)
+        std::env::var("MIRANDA_DSTORAGE_TRACE").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0)
     })
 }
 
@@ -1483,7 +1483,7 @@ extern "system" fn enqueue_status(this: QueueRef, array: Array, index: u32) {
 }
 
 /// Whether a queue submits itself once half of it is enqueued
-/// (`VICTORY_DSTORAGE_HALF=1`), as DirectStorage for the PC does and as ours
+/// (`MIRANDA_DSTORAGE_HALF=1`), as DirectStorage for the PC does and as ours
 /// did. The title's batches (up to 4,095 requests, in queues of 4,159) hold
 /// more than half now and then, and it maps the pages they go to and fills
 /// in their page lists in its own submit, after it has enqueued them all
@@ -1495,7 +1495,7 @@ extern "system" fn enqueue_status(this: QueueRef, array: Array, index: u32) {
 /// was for stayed as they were.
 fn half_submits() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_DSTORAGE_HALF").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_DSTORAGE_HALF").is_some_and(|v| v == "1"))
 }
 
 /// Adds a command to the queue; blocks while the queue is full. A queue
@@ -1904,12 +1904,12 @@ fn failed_fill(request: &Request, len: usize, what: &str, hr: HRESULT) {
             error = format_args!("{:#x}", hr),
             so_far = n,
             no_mark = no_mark_on_error(),
-            "dstorage: a read into {what} failed; it is marked written all the same unless VICTORY_DSTORAGE_ERROR_NO_MARK=1"
+            "dstorage: a read into {what} failed; it is marked written all the same unless MIRANDA_DSTORAGE_ERROR_NO_MARK=1"
         );
     }
 }
 
-/// `VICTORY_DSTORAGE_ERROR_NO_MARK=1` (off by default): a destination whose
+/// `MIRANDA_DSTORAGE_ERROR_NO_MARK=1` (off by default): a destination whose
 /// read failed is not marked written. Expected worse, not better: the
 /// kernel may have written part of it before the error, and unmarked that
 /// part stays out of the GPU side's copies, so the CPU and the GPU would
@@ -1918,7 +1918,7 @@ fn failed_fill(request: &Request, len: usize, what: &str, hr: HRESULT) {
 /// read; the title is not told of the failure either way.
 fn no_mark_on_error() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_DSTORAGE_ERROR_NO_MARK").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_DSTORAGE_ERROR_NO_MARK").is_some_and(|v| v == "1"))
 }
 
 /// Runs `fill` on the destination's first `len` bytes; `fill` returns how
@@ -2013,11 +2013,11 @@ fn into_pages(
     let copying = std::time::Instant::now();
     // A page the title has just made, or a view the host refuses for a moment (commit
     // or address space short while a load maps many at once), can come right a little
-    // later: tried again before the request fails (`VICTORY_DSTORAGE_RETRIES`, default 12,
+    // later: tried again before the request fails (`MIRANDA_DSTORAGE_RETRIES`, default 12,
     // about 1.5 s in all).
     static RETRIES: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     let retries = *RETRIES.get_or_init(|| {
-        std::env::var("VICTORY_DSTORAGE_RETRIES").ok().and_then(|v| v.parse().ok()).unwrap_or(12)
+        std::env::var("MIRANDA_DSTORAGE_RETRIES").ok().and_then(|v| v.parse().ok()).unwrap_or(12)
     });
     let mut written = super::xmem::write_physical(pages, offset, &data[..n]);
     let mut tries = 0;
@@ -2505,10 +2505,10 @@ mod tests {
         assert_eq!(unsafe { std::slice::from_raw_parts(at as *const u8, plain.len()) }, plain);
     }
 
-    /// What ways of reading a file give, at `VICTORY_BENCH_FILE` (a file of
+    /// What ways of reading a file give, at `MIRANDA_BENCH_FILE` (a file of
     /// the title's, only read): 24 threads, requests of 48 KiB at random,
     /// first from places nobody read lately, then the same once more.
-    /// `VICTORY_BENCH_FILE=... cargo test --release -p miranda-hle --lib
+    /// `MIRANDA_BENCH_FILE=... cargo test --release -p miranda-hle --lib
     /// read_bench -- --ignored --nocapture`
     #[test]
     #[ignore = "a benchmark"]
@@ -2516,7 +2516,7 @@ mod tests {
         const THREADS: usize = 24;
         const SIZE: usize = 48 << 10;
         const READS: usize = 12_000;
-        let path = std::env::var("VICTORY_BENCH_FILE").expect("VICTORY_BENCH_FILE");
+        let path = std::env::var("MIRANDA_BENCH_FILE").expect("MIRANDA_BENCH_FILE");
         let len = std::fs::metadata(&path).unwrap().len();
         let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64 | 1;
         let mut random = move || {

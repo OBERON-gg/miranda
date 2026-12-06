@@ -1,5 +1,5 @@
 //! Buffers shaders write through views they pick from the heap by an index
-//! they compute (`VICTORY_PICKED_WRITES`; off by default, [`stage`]).
+//! they compute (`MIRANDA_PICKED_WRITES`; off by default, [`stage`]).
 //!
 //! Which views a draw or dispatch writes through is known from its tables
 //! and root parameters, and their ranges are declared: what is written there
@@ -52,12 +52,12 @@ pub(crate) fn on() -> bool {
     stage() > 0
 }
 
-/// `VICTORY_PICKED_WRITES`: 0 (off), 1 (what is found is declared, so that
+/// `MIRANDA_PICKED_WRITES`: 0 (off), 1 (what is found is declared, so that
 /// no refresh sends title memory over it while a flight may write it, and
 /// not landed), 2 (landed too).
 fn stage() -> u8 {
     static STAGE: OnceLock<u8> = OnceLock::new();
-    *STAGE.get_or_init(|| match std::env::var("VICTORY_PICKED_WRITES").as_deref() {
+    *STAGE.get_or_init(|| match std::env::var("MIRANDA_PICKED_WRITES").as_deref() {
         Ok("1") => 1,
         Ok("2") => 2,
         _ => 0,
@@ -69,11 +69,11 @@ pub(crate) fn lands() -> bool {
     stage() > 1
 }
 
-/// Bytes looked at in turn per frame (`VICTORY_PICKED_MB`).
+/// Bytes looked at in turn per frame (`MIRANDA_PICKED_MB`).
 fn slice() -> u64 {
     static SLICE: OnceLock<u64> = OnceLock::new();
     *SLICE.get_or_init(|| {
-        let mb = std::env::var("VICTORY_PICKED_MB").ok().and_then(|v| v.trim().parse::<u64>().ok());
+        let mb = std::env::var("MIRANDA_PICKED_MB").ok().and_then(|v| v.trim().parse::<u64>().ok());
         mb.unwrap_or(32) << 20
     })
 }
@@ -124,7 +124,7 @@ fn ask(shader: Arc<crate::pipeline::Shader>) {
             for shader in asks {
                 let yes = shader.programs().is_none_or(|all| all.iter().any(stores_picked));
                 if yes {
-                    tracing::info!(hash = %shader.hash, "a shader stores through views it picks from the heap (VICTORY_PICKED_WRITES=1)");
+                    tracing::info!(hash = %shader.hash, "a shader stores through views it picks from the heap (MIRANDA_PICKED_WRITES=1)");
                 }
                 if let Some(t) = shader.translated() {
                     t.picks.store(if yes { YES } else { NO }, Relaxed);
@@ -301,7 +301,7 @@ pub(crate) fn found(copy: &Arc<Shadow>, at: usize) {
     if state.get_or_insert_with(State::default).found.insert(copy.id()) {
         let (start, len) = copy.span();
         tracing::info!(
-            "a buffer is written through views picked from the heap: {start:#x}+{len:#x} (first seen at +{at:#x}; VICTORY_PICKED_WRITES=1): \
+            "a buffer is written through views picked from the heap: {start:#x}+{len:#x} (first seen at +{at:#x}; MIRANDA_PICKED_WRITES=1): \
              declared with every submission that may write it from here on"
         );
     }
@@ -319,7 +319,7 @@ pub(crate) fn log(frames: f64) {
     let state = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let (shown, found) = state.as_ref().map_or((0, 0), |s| (s.shown.len(), s.found.len()));
     tracing::info!(
-        "views picked from the heap, per frame (VICTORY_PICKED_WRITES=1): {declared:.1} MB declared for them, {looked:.1} MB \
+        "views picked from the heap, per frame (MIRANDA_PICKED_WRITES=1): {declared:.1} MB declared for them, {looked:.1} MB \
          looked at in turn; unordered views of {shown} buffers on the card, {found} of them found written"
     );
 }

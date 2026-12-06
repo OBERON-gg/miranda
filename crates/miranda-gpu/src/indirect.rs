@@ -18,7 +18,7 @@
 //! common state, which drivers may treat as a full wait.
 //!
 //! The executions of one record without a count buffer (all the title's)
-//! are clamped in batches ([`batch`], `VICTORY_INDIRECT_BATCH`): the rest of
+//! are clamped in batches ([`batch`], `MIRANDA_INDIRECT_BATCH`): the rest of
 //! this is for the others.
 //!
 //! When a count buffer is given, threads at or past `min(max, count)` return
@@ -75,7 +75,7 @@ static const uint GROUPS = 1u << 20;
 // order, and every thread then reads whether its own record fitted. A
 // compare and swap per record, 64 threads racing for one word, cost a
 // round for each record of a window, and in memory the CPU maps (where the
-// budget was, and is with VICTORY_INDIRECT_CARD_BUDGET=0) every atomic
+// budget was, and is with MIRANDA_INDIRECT_CARD_BUDGET=0) every atomic
 // crosses the bus on a card of its own.
 groupshared uint costs[64];
 groupshared uint fits[64];
@@ -263,7 +263,7 @@ fn make_for(device: &ID3D12Device) -> windows::core::Result<Clamp> {
 
 /// The most groups in x that an indirect dispatch runs as the title asks:
 /// 65,535 is the most D3D12 names for a dispatch, 2^20 ([`SOURCE`]'s GROUPS)
-/// what is bounded here anyway (`VICTORY_INDIRECT_WIDE=0`: 65,535; a record
+/// what is bounded here anyway (`MIRANDA_INDIRECT_WIDE=0`: 65,535; a record
 /// that asks for more still runs 65,535).
 ///
 /// The title's tile lists are dispatches of one group per tile, and two of
@@ -275,7 +275,7 @@ fn make_for(device: &ID3D12Device) -> windows::core::Result<Clamp> {
 /// dispatch packets and group numbers are the same; D3D12 does not look at
 /// indirect counts. Other cards stay at 65,535.
 fn widest(amd: bool) -> u32 {
-    let on = std::env::var_os("VICTORY_INDIRECT_WIDE").is_none_or(|v| v != "0");
+    let on = std::env::var_os("MIRANDA_INDIRECT_WIDE").is_none_or(|v| v != "0");
     if amd && on { 1 << 20 } else { 65_535 }
 }
 
@@ -300,10 +300,10 @@ pub(crate) fn vendor(device: &ID3D12Device) -> Option<u32> {
 
 /// Whether a record that does not fit in what is left of its list's budget
 /// takes the rest, so that every record after it runs empty too
-/// (`VICTORY_INDIRECT_REST=1`; off by default so one oversized record takes
+/// (`MIRANDA_INDIRECT_REST=1`; off by default so one oversized record takes
 /// nothing and later valid draws still run).
 fn rest() -> u32 {
-    u32::from(std::env::var("VICTORY_INDIRECT_REST").is_ok_and(|v| v == "1"))
+    u32::from(std::env::var("MIRANDA_INDIRECT_REST").is_ok_and(|v| v == "1"))
 }
 
 /// The clamp compiled from `source` (ours, or in the benchmark the one it
@@ -486,7 +486,7 @@ fn record_clamp_as(
     // transitions `before -> UNORDERED_ACCESS -> INDIRECT_ARGUMENT`. Moving
     // it out of `INDIRECT_ARGUMENT` orders this clamp's writes after every
     // earlier execution's reads of the scratch buffer; nothing else writes it.
-    // Diagnostics: counted; `VICTORY_BARRIER_TEST=indirect` leaves the two
+    // Diagnostics: counted; `MIRANDA_BARRIER_TEST=indirect` leaves the two
     // waits for every earlier shader write out (the state changes stay).
     #[cfg(feature = "diagnostics")]
     crate::copystat::add(crate::copystat::C::IndirectBounded, 1);
@@ -937,7 +937,7 @@ void main() {
 
     /// What the passes over copies in the card's memory cost on the card
     /// (ignored: a measurement): rounds of a few passes of some pieces and a
-    /// wait, as a frame has them. `VICTORY_BENCH_CS=<file>` times another
+    /// wait, as a frame has them. `MIRANDA_BENCH_CS=<file>` times another
     /// source of the shader.
     #[test]
     #[ignore]
@@ -945,7 +945,7 @@ void main() {
         let Some(mut gpu) = WarpHarness::on(false) else {
             return;
         };
-        let other = std::env::var("VICTORY_BENCH_CS").ok().map(|f| std::fs::read_to_string(f).unwrap());
+        let other = std::env::var("MIRANDA_BENCH_CS").ok().map(|f| std::fs::read_to_string(f).unwrap());
         let source: &'static str = other.map_or(crate::host::CARD_COMPARE, |s| Box::leak(s.into_boxed_str()));
         let walked_alone = source.contains("SV_DispatchThreadID");
         let compare = compile_cs(&gpu.device, source).expect("the compare must compile");
@@ -997,7 +997,7 @@ void main() {
     #[test]
     #[ignore]
     fn raw_loads_past_views() {
-        let Some(mut gpu) = WarpHarness::on(std::env::var_os("VICTORY_BENCH_WARP").is_some()) else {
+        let Some(mut gpu) = WarpHarness::on(std::env::var_os("MIRANDA_BENCH_WARP").is_some()) else {
             return;
         };
         const SOURCE: &str = r#"
@@ -1158,7 +1158,7 @@ void main(uint3 id : SV_DispatchThreadID, uint g : SV_GroupIndex) {
     }
 
     /// Whether the card can read a texture's descriptor half written
-    /// (ignored: a measurement of the card, `VICTORY_BENCH_S` seconds a way,
+    /// (ignored: a measurement of the card, `MIRANDA_BENCH_S` seconds a way,
     /// 5). Two slots change between a texture of 64x64 and one of 2048x2048
     /// as fast as a thread can write them, while groups that each load the
     /// descriptor anew ask its size and read its last texel: size and texel
@@ -1167,10 +1167,10 @@ void main(uint3 id : SV_DispatchThreadID, uint g : SV_GroupIndex) {
     #[test]
     #[ignore]
     fn descriptors_written_under_readers() {
-        let Some(mut gpu) = WarpHarness::on(std::env::var_os("VICTORY_BENCH_WARP").is_some()) else {
+        let Some(mut gpu) = WarpHarness::on(std::env::var_os("MIRANDA_BENCH_WARP").is_some()) else {
             return;
         };
-        let seconds = std::env::var("VICTORY_BENCH_S").ok().and_then(|v| v.parse().ok()).unwrap_or(5u64);
+        let seconds = std::env::var("MIRANDA_BENCH_S").ok().and_then(|v| v.parse().ok()).unwrap_or(5u64);
         const SOURCE: &str = r#"
 #define RS "RootConstants(num32BitConstants=1,b0), DescriptorTable(SRV(t0,numDescriptors=2,flags=DESCRIPTORS_VOLATILE)), UAV(u0)"
 cbuffer C : register(b0) { uint odd; }
@@ -1410,7 +1410,7 @@ void main(uint3 g : SV_GroupID, uint i : SV_GroupIndex) {
     #[test]
     #[ignore]
     fn textures_read_in_another_dimension() {
-        let Some(mut gpu) = WarpHarness::on(std::env::var_os("VICTORY_BENCH_WARP").is_some()) else {
+        let Some(mut gpu) = WarpHarness::on(std::env::var_os("MIRANDA_BENCH_WARP").is_some()) else {
             return;
         };
         const SOURCE: &str = r#"
@@ -1572,7 +1572,7 @@ void main(uint3 t : SV_DispatchThreadID) {
     #[test]
     #[ignore]
     fn loads_far_outside_views() {
-        let Some(mut gpu) = WarpHarness::on(std::env::var_os("VICTORY_BENCH_WARP").is_some()) else {
+        let Some(mut gpu) = WarpHarness::on(std::env::var_os("MIRANDA_BENCH_WARP").is_some()) else {
             return;
         };
         const SOURCE: &str = r#"
@@ -1737,18 +1737,18 @@ void main(uint3 t : SV_DispatchThreadID) {
     /// Whether lists on the card may read a texture of a block made after
     /// they were sent, through a slot they read by index (ignored: a
     /// measurement that loses the device, so each way runs in a process of
-    /// its own; `VICTORY_BENCH_S` seconds a way, 30; `VICTORY_BENCH_N` runs of
-    /// each, 3). Threads (`VICTORY_BENCH_THREADS`, 4) make blocks of 64 MiB, a texture in each and its
+    /// its own; `MIRANDA_BENCH_S` seconds a way, 30; `MIRANDA_BENCH_N` runs of
+    /// each, 3). Threads (`MIRANDA_BENCH_THREADS`, 4) make blocks of 64 MiB, a texture in each and its
     /// view, and copies the view into a slot; long dispatches that read all
     /// the slots are always on the card.
     #[test]
     #[ignore]
     fn new_blocks_under_readers() {
-        if let Ok(way) = std::env::var("VICTORY_BLOCK_WAY") {
+        if let Ok(way) = std::env::var("MIRANDA_BLOCK_WAY") {
             return new_blocks(&way);
         }
-        let times: u32 = std::env::var("VICTORY_BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(3);
-        let seconds = std::env::var("VICTORY_BENCH_S").unwrap_or_else(|_| "30".into());
+        let times: u32 = std::env::var("MIRANDA_BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(3);
+        let seconds = std::env::var("MIRANDA_BENCH_S").unwrap_or_else(|_| "30".into());
         // "never": never resident, what must lose the device. "fresh-": no
         // block goes (280 of them, 18 GB), so each has addresses no block had.
         for way in ["fresh-made", "fresh-waited", "fresh-enqueued", "made", "waited", "enqueued", "never"] {
@@ -1756,8 +1756,8 @@ void main(uint3 t : SV_DispatchThreadID) {
             for n in 0..if way == "never" { 1 } else if fresh { times * 5 } else { times } {
                 let out = std::process::Command::new(std::env::current_exe().unwrap())
                     .args(["indirect::tests::new_blocks_under_readers", "--exact", "--ignored", "--nocapture"])
-                    .env("VICTORY_BLOCK_WAY", way)
-                    .env("VICTORY_BENCH_S", if fresh { "3" } else { &seconds })
+                    .env("MIRANDA_BLOCK_WAY", way)
+                    .env("MIRANDA_BENCH_S", if fresh { "3" } else { &seconds })
                     .output()
                     .unwrap();
                 let text = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -1778,7 +1778,7 @@ void main(uint3 t : SV_DispatchThreadID) {
         };
         const SLOTS: usize = 64;
         const BLOCK: u64 = 64 << 20;
-        let seconds = std::env::var("VICTORY_BENCH_S").ok().and_then(|v| v.parse().ok()).unwrap_or(30u64);
+        let seconds = std::env::var("MIRANDA_BENCH_S").ok().and_then(|v| v.parse().ok()).unwrap_or(30u64);
         const SOURCE: &str = r#"
 #define RS "DescriptorTable(SRV(t0,numDescriptors=64,flags=DESCRIPTORS_VOLATILE|DATA_VOLATILE)), UAV(u0)"
 Texture2D<float4> t[64] : register(t0);
@@ -1881,7 +1881,7 @@ void main(uint3 g : SV_GroupID, uint i : SV_GroupIndex) {
         let stop = AtomicBool::new(false);
         // Blocks; microseconds making a block, the longest; waiting, the longest.
         let counts: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
-        let threads: usize = std::env::var("VICTORY_BENCH_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(4);
+        let threads: usize = std::env::var("MIRANDA_BENCH_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(4);
         let started = std::time::Instant::now();
         let lost = std::thread::scope(|scope| {
             for thread in 0..threads {
@@ -2511,7 +2511,7 @@ void main(uint3 g : SV_GroupID, uint i : SV_GroupIndex) {
         );
 
         list.close();
-        // With the debug layer on (`VICTORY_D3D12_DEBUG=1`, diagnostics):
+        // With the debug layer on (`MIRANDA_D3D12_DEBUG=1`, diagnostics):
         // every barrier recorded named the state the buffer was in. Read
         // before the submission, which moves the messages to the log.
         assert_eq!(host.log_messages(), None, "the debug layer found an error");
@@ -2556,7 +2556,7 @@ void main(uint3 g : SV_GroupID, uint i : SV_GroupIndex) {
     }
 
     /// As above where a record that does not fit takes nothing
-    /// (`VICTORY_INDIRECT_REST=0`): those after it that fit run.
+    /// (`MIRANDA_INDIRECT_REST=0`): those after it that fit run.
     #[test]
     fn warp_a_record_that_does_not_fit_may_take_nothing() {
         let Some((left, out)) = four_records_of_a_group(false) else {
@@ -2817,7 +2817,7 @@ void main(uint3 g : SV_GroupID, uint i : SV_GroupIndex) {
     /// through a host list (`bound_ahead`, the list's tracked scratch state,
     /// `Host::execute`), twice: on the first recording the scratch buffer
     /// starts common, on the second (after the reset) it starts common
-    /// again. With the debug layer on (`VICTORY_D3D12_DEBUG=1` in a
+    /// again. With the debug layer on (`MIRANDA_D3D12_DEBUG=1` in a
     /// diagnostics build) no barrier names a state the buffer is not in.
     #[test]
     fn host_list_window_executions_need_no_barrier_of_their_own() {

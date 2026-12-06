@@ -113,10 +113,10 @@ fn os_runtime() -> u32 {
 
 /// Windows' build number (19045 is Windows 10 22H2, 22000 and up Windows
 /// 11), from `RtlGetVersion`, which no compatibility shim changes.
-/// `VICTORY_WINDOWS_BUILD` stands in for it (to try Windows 10's path).
+/// `MIRANDA_WINDOWS_BUILD` stands in for it (to try Windows 10's path).
 #[cfg(windows)]
 pub(crate) fn windows_build() -> Option<u32> {
-    if let Some(build) = std::env::var("VICTORY_WINDOWS_BUILD").ok().and_then(|v| v.trim().parse().ok()) {
+    if let Some(build) = std::env::var("MIRANDA_WINDOWS_BUILD").ok().and_then(|v| v.trim().parse().ok()) {
         return Some(build);
     }
     #[repr(C)]
@@ -258,7 +258,7 @@ enum Command {
     /// translator and report what it cannot handle yet.
     Translate {
         paths: Vec<PathBuf>,
-        /// Check emitted DXIL with dxil.dll's validator (`VICTORY_DXIL`,
+        /// Check emitted DXIL with dxil.dll's validator (`MIRANDA_DXIL`,
         /// else the newest Windows SDK's).
         #[arg(long)]
         validate: bool,
@@ -274,8 +274,8 @@ enum Command {
         /// Warm the run's shader cache: a file of shader hashes (the 16
         /// hex digits a run's log names a shader by, anywhere in a line);
         /// the containers with those hashes are translated into the
-        /// cache and nothing else is done. Set `VICTORY_HOST_WAVE` and
-        /// `VICTORY_VIEW_LIMIT` to what the run's log says of the host.
+        /// cache and nothing else is done. Set `MIRANDA_HOST_WAVE` and
+        /// `MIRANDA_VIEW_LIMIT` to what the run's log says of the host.
         #[arg(long)]
         warm: Option<PathBuf>,
     },
@@ -289,7 +289,7 @@ enum Command {
         jobs: Option<usize>,
     },
     /// Make the host pipelines of every pipeline the title ever created
-    /// (runs with `VICTORY_PIPELINE_BOOK=1` write them down), so that the
+    /// (runs with `MIRANDA_PIPELINE_BOOK=1` write them down), so that the
     /// driver's cache on disk has them before a run needs one: once per change
     /// of the translator or the driver. Goes on where it was stopped.
     #[cfg(windows)]
@@ -321,7 +321,7 @@ enum Command {
         /// The title's folder (default: the configured game folder).
         paths: Vec<PathBuf>,
         /// Threads and processes for each of its steps, to leave the rest of
-        /// the PC free (default: `VICTORY_PRELOAD_JOBS`, else each step's
+        /// the PC free (default: `MIRANDA_PRELOAD_JOBS`, else each step's
         /// own: every core to translate, two thirds of them to make).
         #[arg(long)]
         jobs: Option<usize>,
@@ -385,8 +385,8 @@ enum Command {
     /// Show the resolved configuration and check it.
     Config,
     /// Check NVIDIA Streamline, DLSS and DLSS Frame Generation on this PC
-    /// without the title (`VICTORY_STREAMLINE_DIR`, `VICTORY_DLSS_MODE`,
-    /// `VICTORY_DLSS_PRESET`): what loads and what this GPU supports; with
+    /// without the title (`MIRANDA_STREAMLINE_DIR`, `MIRANDA_DLSS_MODE`,
+    /// `MIRANDA_DLSS_PRESET`): what loads and what this GPU supports; with
     /// --device, the host device handed over and DLSS run three times on
     /// stand-in textures; with --present too, three seconds of presents with
     /// frame generation in a window of ours.
@@ -422,9 +422,9 @@ fn main() -> Result<()> {
     // Before anything else can take the address space it needs.
     #[cfg(windows)]
     miranda_hle::reserve_upload_space();
-    // The audio recorder `run` starts for `VICTORY_AUDIO_CAPTURE`.
+    // The audio recorder `run` starts for `MIRANDA_AUDIO_CAPTURE`.
     #[cfg(all(windows, feature = "diagnostics"))]
-    if std::env::var_os("VICTORY_AUDIO_CAPTURE").is_some() {
+    if std::env::var_os("MIRANDA_AUDIO_CAPTURE").is_some() {
         miranda_core::logging::init("info");
         if miranda_hle::modules::audio::capture::child() {
             return Ok(());
@@ -437,8 +437,8 @@ fn main() -> Result<()> {
     // before anything else is set up.
     #[cfg(windows)]
     if let Command::Play(options) = &cli.command {
-        // (Read before `prepare` clears the `VICTORY_...` variables: the menu's restart sets it.)
-        let preload = options.preload || std::env::var_os("VICTORY_PRELOAD").is_some_and(|v| v == "1");
+        // (Read before `prepare` clears the `MIRANDA_...` variables: the menu's restart sets it.)
+        let preload = options.preload || miranda_core::env_var_os("MIRANDA_PRELOAD").is_some_and(|v| v == "1");
         let done = play::prepare(options).and_then(|ready| {
             if preload {
                 play::preload(&ready.exe);
@@ -483,12 +483,12 @@ fn main() -> Result<()> {
             jobs,
             warm,
         } => {
-            // `VICTORY_VIEW_LIMIT=<null slot>`: translate as on a host whose view heap is capped
-            if let Some(n) = std::env::var("VICTORY_VIEW_LIMIT").ok().and_then(|v| v.parse().ok()) {
+            // `MIRANDA_VIEW_LIMIT=<null slot>`: translate as on a host whose view heap is capped
+            if let Some(n) = std::env::var("MIRANDA_VIEW_LIMIT").ok().and_then(|v| v.parse().ok()) {
                 miranda_shader::emit::set_view_heap_limit(n);
             }
-            // `VICTORY_HOST_WAVE=32`: translate as for a GPU whose waves are at most 32 lanes
-            if let Some(n) = std::env::var("VICTORY_HOST_WAVE").ok().and_then(|v| v.parse().ok()) {
+            // `MIRANDA_HOST_WAVE=32`: translate as for a GPU whose waves are at most 32 lanes
+            if let Some(n) = std::env::var("MIRANDA_HOST_WAVE").ok().and_then(|v| v.parse().ok()) {
                 miranda_shader::emit::set_host_max_wave(n);
             }
             if let Some(file) = warm {
@@ -503,10 +503,10 @@ fn main() -> Result<()> {
         Command::Preload { paths, jobs } => {
             // The launcher and the F1 menu's restart pass it as a switch.
             let jobs = jobs
-                .or_else(|| std::env::var("VICTORY_PRELOAD_JOBS").ok()?.trim().parse().ok())
+                .or_else(|| std::env::var("MIRANDA_PRELOAD_JOBS").ok()?.trim().parse().ok())
                 .filter(|&n| n > 0);
             if let Some(n) = jobs {
-                println!("Preloading on {n} threads at a time (VICTORY_PRELOAD_JOBS / --jobs).");
+                println!("Preloading on {n} threads at a time (MIRANDA_PRELOAD_JOBS / --jobs).");
             }
             play::explain_preload();
             translate::precompile(paths, jobs)?;

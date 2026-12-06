@@ -1,9 +1,9 @@
-//! Diagnostics (`VICTORY_IMAGE_WATCH`; off by default): words of the title's
+//! Diagnostics (`MIRANDA_IMAGE_WATCH`; off by default): words of the title's
 //! image, logged once a second, for what a launch's own counters say (how
 //! much of its streaming memory it uses, whether an allocation failed) where
 //! two launches end up with different pictures.
 //!
-//! `VICTORY_IMAGE_WATCH=used=98d26d8:8,failed=98d26d0:1`: a name, the offset
+//! `MIRANDA_IMAGE_WATCH=used=98d26d8:8,failed=98d26d0:1`: a name, the offset
 //! in the image (hexadecimal) and the bytes (1, 2, 4 or 8).
 
 use std::time::Duration;
@@ -48,7 +48,7 @@ fn read(base: usize, word: &Word) -> Option<u64> {
 
 /// Starts watching the image at `base`, if asked for.
 pub(crate) fn start(base: usize) {
-    let Ok(text) = std::env::var("VICTORY_IMAGE_WATCH") else {
+    let Ok(text) = std::env::var("MIRANDA_IMAGE_WATCH") else {
         return;
     };
     let words = words(&text);

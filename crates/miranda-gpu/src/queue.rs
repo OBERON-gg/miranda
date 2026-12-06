@@ -117,12 +117,12 @@ fn lock<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Whether queues wait for fences. `VICTORY_QUEUE_WAIT=0`: they do not,
+/// Whether queues wait for fences. `MIRANDA_QUEUE_WAIT=0`: they do not,
 /// and every submission runs when it is made (as before).
 #[cfg(windows)]
 fn waits() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_QUEUE_WAIT").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_QUEUE_WAIT").is_none_or(|v| v != "0"))
 }
 
 /// Whether a submission is held list by list: the lists before the first
@@ -136,12 +136,12 @@ fn waits() -> bool {
 /// (runs 27-30: 2.4-2.9 s from the last submission to the present call,
 /// 13-32 ms before waits were honoured; the frame's main graphics
 /// submissions, 88 lists, ran forced, the compute lists before them).
-/// On by default; `VICTORY_SPLIT_WAITS=0` holds whole submissions, as
+/// On by default; `MIRANDA_SPLIT_WAITS=0` holds whole submissions, as
 /// before.
 #[cfg(windows)]
 fn split() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_SPLIT_WAITS").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_SPLIT_WAITS").is_none_or(|v| v != "0"))
 }
 
 /// Whether a list is cut into host lists at its waits for memory values
@@ -156,21 +156,21 @@ fn split() -> bool {
 /// each waited for a write behind the other's wait and only the present
 /// moved them, in the wrong order.
 /// On by default where waits are honoured list by list;
-/// `VICTORY_CUT_WAITS=0` holds whole lists, as before.
+/// `MIRANDA_CUT_WAITS=0` holds whole lists, as before.
 #[cfg(windows)]
 pub(crate) fn cuts() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    waits() && split() && *ON.get_or_init(|| std::env::var_os("VICTORY_CUT_WAITS").is_none_or(|v| v != "0"))
+    waits() && split() && *ON.get_or_init(|| std::env::var_os("MIRANDA_CUT_WAITS").is_none_or(|v| v != "0"))
 }
 
 /// Whether a present runs what queues still hold (on by default: a wait
-/// is not kept across frames). `VICTORY_WAIT_FORCE=0` keeps it held: for
+/// is not kept across frames). `MIRANDA_WAIT_FORCE=0` keeps it held: for
 /// finding out whether the title's waits reach across its presents; a
 /// wait nothing ever meets then stops the title for good.
 #[cfg(windows)]
 fn forces() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_WAIT_FORCE").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_WAIT_FORCE").is_none_or(|v| v != "0"))
 }
 
 /// A submission to a queue whose lists are cut at their waits ([`cuts`]).
@@ -941,7 +941,7 @@ impl Written {
 }
 
 /// What the title's GPU time is made to look like, in ticks
-/// (`VICTORY_GPU_LOAD_MS`; unset: as it is).
+/// (`MIRANDA_GPU_LOAD_MS`; unset: as it is).
 ///
 /// The title asks for four GPU timestamps a frame, in pairs of 16 bytes, the
 /// start in the second eight and the end in the first. All of them are written
@@ -950,7 +950,7 @@ impl Written {
 fn gpu_load() -> u64 {
     static LOAD: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *LOAD.get_or_init(|| {
-        let ms = std::env::var("VICTORY_GPU_LOAD_MS").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
+        let ms = std::env::var("MIRANDA_GPU_LOAD_MS").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
         ms * (TIMESTAMP_FREQUENCY / 1000)
     })
 }
@@ -1054,7 +1054,7 @@ extern "system" fn present(
         if frame >= 256 {
             let (hits, misses) = crate::shader_cache::counts();
             tracing::info!(hits, misses, "shaders from the cache and translated so far");
-            // `VICTORY_EARLY_DEPTH`: what became of the console's early depth
+            // `MIRANDA_EARLY_DEPTH`: what became of the console's early depth
             // test in the pixel programs translated so far.
             let [given, off, exports] = miranda_shader::emit::early_depth_counts();
             if given + off + exports > 0 {
@@ -1062,13 +1062,13 @@ extern "system" fn present(
                     given,
                     off,
                     exports,
-                    "pixel programs translated so far whose console code tests depth before them: given the host's early test (VICTORY_EARLY_DEPTH=1), left with the late test (switch off), left with it as they write depth or stencil"
+                    "pixel programs translated so far whose console code tests depth before them: given the host's early test (MIRANDA_EARLY_DEPTH=1), left with the late test (switch off), left with it as they write depth or stencil"
                 );
             }
         }
     }
-    // With `VICTORY_CAPTURE`, release builds too: F9 saves the frame and the
-    // textures it rendered to (`VICTORY_DUMP_TARGETS=1`), so a fault that the
+    // With `MIRANDA_CAPTURE`, release builds too: F9 saves the frame and the
+    // textures it rendered to (`MIRANDA_DUMP_TARGETS=1`), so a fault that the
     // slower diagnostics build hides can be caught where it shows.
     #[cfg(windows)]
     if crate::capture::folder().is_some() {
@@ -1180,7 +1180,7 @@ fn frame_ends() {
     crate::timeline::presented();
     crate::faultbook::frame();
     crate::ab::presented(|switch, was, will| {
-        if switch == "VICTORY_ASYNC_SUBMIT" && was && !will {
+        if switch == "MIRANDA_ASYNC_SUBMIT" && was && !will {
             behind::leave();
         }
     });
@@ -1205,7 +1205,7 @@ fn show_planes(
     what: Shown,
 ) {
     // A first start's frame that lacks many pipelines still being made: the
-    // window keeps the last frame shown (`VICTORY_FIRST_HOLD`).
+    // window keeps the last frame shown (`MIRANDA_FIRST_HOLD`).
     if crate::pipeline::hold::present_held() {
         return;
     }
@@ -1276,9 +1276,9 @@ const PAGE: u64 = 64 << 10;
 
 /// Whether what the queues' line holds and is free to run is run from the
 /// caller's thread before each of the title's page-mapping copies
-/// (`VICTORY_REMAP_SYNC=1`; off). Without it, a submission the title made
+/// (`MIRANDA_REMAP_SYNC=1`; off). Without it, a submission the title made
 /// just before such a copy may still stand in the line ([`behind`], with
-/// `VICTORY_ASYNC_SUBMIT=1` or `VICTORY_THIN=1`) when the pages are mapped.
+/// `MIRANDA_ASYNC_SUBMIT=1` or `MIRANDA_THIN=1`) when the pages are mapped.
 ///
 /// Ported from Steenax6/VIctory-NVID 9e7edae, df2c40c and b63c115, where it
 /// was a stop-gap for a day for the host device lost at the open world's
@@ -1303,13 +1303,13 @@ const PAGE: u64 = 64 << 10;
 /// shaders may write the pages before it maps them, and every count above
 /// was taken with that. Here too ([`crate::host::land_before_remap`], from
 /// Steenax6/VIctory-NVID 20315a5), with or without this switch, unless
-/// `VICTORY_LAND_BEFORE_REMAP=0`: so what the line sends here lands before
+/// `MIRANDA_LAND_BEFORE_REMAP=0`: so what the line sends here lands before
 /// the remap if its shaders may write the pages. Neither is run in the game
 /// here; what the switch does here is not measured.
 #[cfg(windows)]
 fn remap_sync() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_REMAP_SYNC").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_REMAP_SYNC").is_some_and(|v| v == "1"))
 }
 
 /// `CopyPageMappingsBatchX(count, batches, pool, pool pages, flags)`: maps

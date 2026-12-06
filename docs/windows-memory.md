@@ -38,7 +38,7 @@ F1 preferences can override launcher options.
 .\target\release\miranda.exe play 'D:\Games\MyDump\game_scarlett_master.exe' --series-s --dlss off --no-framegen-ready --fps 30
 ```
 
-On a card with 4 GB or less, also set `VICTORY_CARD_ROOM_FOR_TARGETS_MB=768`:
+On a card with 4 GB or less, also set `MIRANDA_CARD_ROOM_FOR_TARGETS_MB=768`:
 the 3,072 MiB default is never released on Series S, where the targets stay
 under 1.5 GiB (see *On a 4 GB card* below).
 
@@ -49,8 +49,8 @@ reached the menu, then exited while loading the first scene. Windows logged
 event 2004 before the exit. The system commit limit was 32,686 MiB, with no
 active page file. A retry with two pipeline workers reached 32,647 MiB of
 system commit while 7,620 MiB of physical RAM was still available. Its next
-reported failure was a 2,228,240-byte allocation. Turning off `VICTORY_THIN`
-and setting `VICTORY_JOIN_PARTS=1` also reached the commit limit and exited.
+reported failure was a 2,228,240-byte allocation. Turning off `MIRANDA_THIN`
+and setting `MIRANDA_JOIN_PARTS=1` also reached the commit limit and exited.
 The last in-process report before the original exit showed approximately
 1,380 MiB of local GPU memory used against a 7,256 MiB budget.
 
@@ -79,8 +79,8 @@ gave these results during the opening cutscene:
 | DLSS Balanced, with its own cache | Black picture with subtitles despite successful DLSS dispatches |
 | Internal upscaler from #68, default 3,072 MiB target reserve | Black picture with subtitles |
 | Internal upscaler, 1,536 MiB target reserve | Black picture even after the unused target reserve went to zero |
-| Internal upscaler, 1,536 MiB target reserve, `VICTORY_THIN=0`, `VICTORY_JOIN_PARTS=1` | 3D street scene visible, with dark areas and the texture queue still waiting for room |
-| DLSS Balanced, 1,536 MiB target reserve, `VICTORY_THIN=0`, `VICTORY_JOIN_PARTS=1` | Black picture returned. DLSS dispatches continued to succeed |
+| Internal upscaler, 1,536 MiB target reserve, `MIRANDA_THIN=0`, `MIRANDA_JOIN_PARTS=1` | 3D street scene visible, with dark areas and the texture queue still waiting for room |
+| DLSS Balanced, 1,536 MiB target reserve, `MIRANDA_THIN=0`, `MIRANDA_JOIN_PARTS=1` | Black picture returned. DLSS dispatches continued to succeed |
 
 The internal-upscaler runs with the smaller reserve used the same build and
 save, with a cache that warmed between runs. Synchronous recording is a
@@ -99,8 +99,8 @@ setting changed but the two below.
 The targets hold 1,170 to 1,418 MB here, and the release test is
 `targets >= most / 2`. At the 3,072 MiB default half is 1,536 MiB, so the test
 never passes and the reserve stays at 1,654 to 1,902 MB of a 2,624 MB texture
-budget. With `VICTORY_CARD_ROOM_FOR_TARGETS_MB=768` and
-`VICTORY_CARD_ROOM_FOR_TARGETS_SETTLE_MS=8000` it reads 0 MB once the targets
+budget. With `MIRANDA_CARD_ROOM_FOR_TARGETS_MB=768` and
+`MIRANDA_CARD_ROOM_FOR_TARGETS_SETTLE_MS=8000` it reads 0 MB once the targets
 settle, and the line moves to the textures.
 
 That does not empty the queue on this card. About 19,500 slots waited either

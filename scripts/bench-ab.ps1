@@ -30,10 +30,10 @@
 # starts the GAME in a window many times (about 3 to 4 minutes each, the exit time included, plus the
 # load): leave the PC alone meanwhile, and run it from a normal window, not as administrator.
 #
-# Every launch also gets VICTORY_WARMUP_RESTART=0 (a new exe's first start would otherwise end itself and
+# Every launch also gets MIRANDA_WARMUP_RESTART=0 (a new exe's first start would otherwise end itself and
 # start the game again in a new window, which this script cannot follow) and the keys, exit and window
-# switches:  VICTORY_KEYS_UNTIL_WORLD=enter:<KeysEvery>  VICTORY_EXIT_AFTER_WORLD_S=<ExitAfter>
-# VICTORY_BENCH_WINDOW=<Window>.  The save must be the one the title continues from at its first menu.
+# switches:  MIRANDA_KEYS_UNTIL_WORLD=enter:<KeysEvery>  MIRANDA_EXIT_AFTER_WORLD_S=<ExitAfter>
+# MIRANDA_BENCH_WINDOW=<Window>.  The save must be the one the title continues from at its first menu.
 [CmdletBinding()]
 param(
     [string]$Game,
@@ -102,7 +102,7 @@ function Read-Settings([string]$Path) {
     foreach ($line in $lines) {
         $text = $line.Trim()
         if (-not $text -or $text.StartsWith('#')) { continue }
-        if ($text -notmatch '^(VICTORY_[A-Z0-9_]+)\s*=\s*(.*)$') { throw "${Path}: not NAME=value: $line" }
+        if ($text -notmatch '^(MIRANDA_[A-Z0-9_]+)\s*=\s*(.*)$') { throw "${Path}: not NAME=value: $line" }
         '--set'; "$($Matches[1])=$($Matches[2].Trim())"
     }
 }
@@ -136,8 +136,8 @@ if ($SelfTest) {
     Check 'quote plain' (Format-Arg 'a=b') 'a=b'
     Check 'quote space' (Format-Arg 'C:\Program Files\x') '"C:\Program Files\x"'
     $tmp = Join-Path ([IO.Path]::GetTempPath()) "bench-ab-selftest-$PID.txt"
-    "# comment`n`nVICTORY_X=1`n VICTORY_Y = a b " | Set-Content -LiteralPath $tmp
-    Check 'settings' ((Read-Settings $tmp) -join '|') '--set|VICTORY_X=1|--set|VICTORY_Y=a b'
+    "# comment`n`nMIRANDA_X=1`n MIRANDA_Y = a b " | Set-Content -LiteralPath $tmp
+    Check 'settings' ((Read-Settings $tmp) -join '|') '--set|MIRANDA_X=1|--set|MIRANDA_Y=a b'
     Remove-Item -LiteralPath $tmp
     if ($fail) { Write-Host "$fail check(s) failed"; exit 1 }
     Write-Host 'bench-ab self-test: all checks passed'
@@ -171,15 +171,15 @@ $given = @{}
 foreach ($side in 'A', 'B') { $given[$side] = @(Read-Settings $settingsFiles[$side]) }
 if ($DryRun -and -not $Game) { $Game = '<game_scarlett_master.exe>' }
 
-$base = if ($env:VICTORY_HOME) { $env:VICTORY_HOME } else { Join-Path $env:LOCALAPPDATA 'victory' }
+$base = if ($env:MIRANDA_HOME) { $env:MIRANDA_HOME } else { Join-Path $env:LOCALAPPDATA 'victory' }
 $logs = Join-Path $base 'logs'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 if (-not $OutDir) { $OutDir = Join-Path $base "bench\$stamp" }
 
 $schedule = Get-Schedule $Runs $Warmup
 $ours = @(
-    '--set', "VICTORY_WARMUP_RESTART=0", '--set', "VICTORY_KEYS_UNTIL_WORLD=enter:$KeysEvery",
-    '--set', "VICTORY_EXIT_AFTER_WORLD_S=$ExitAfter", '--set', "VICTORY_BENCH_WINDOW=$Window"
+    '--set', "MIRANDA_WARMUP_RESTART=0", '--set', "MIRANDA_KEYS_UNTIL_WORLD=enter:$KeysEvery",
+    '--set', "MIRANDA_EXIT_AFTER_WORLD_S=$ExitAfter", '--set', "MIRANDA_BENCH_WINDOW=$Window"
 )
 function Get-LaunchArgs([string]$Side) {
     # Ours last: nothing in a settings file may take the keys, the exit or the window away.

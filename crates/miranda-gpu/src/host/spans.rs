@@ -1,5 +1,5 @@
 //! Diagnostics: how long the card itself works on our submissions, by its own
-//! timestamps (`VICTORY_CARD_SPANS=1`). The clock of the frame line
+//! timestamps (`MIRANDA_CARD_SPANS=1`). The clock of the frame line
 //! (`card_clock_line`) counts from the call that sends a submission to the
 //! moment a thread of ours wakes behind its last signal: the time the system
 //! takes to hand a submission to the card and to report it done is in it, 40
@@ -89,7 +89,7 @@ impl Sums {
 
 fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_CARD_SPANS").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_CARD_SPANS").is_some_and(|v| v == "1"))
 }
 
 static SPANS_MADE: Mutex<Option<Option<Spans>>> = Mutex::new(None);

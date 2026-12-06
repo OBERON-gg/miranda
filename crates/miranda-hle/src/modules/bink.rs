@@ -1,4 +1,4 @@
-//! Skipping the title's Bink movies (`VICTORY_SKIP_BINK`). The title's own
+//! Skipping the title's Bink movies (`MIRANDA_SKIP_BINK`). The title's own
 //! Bink DLL stays loaded and opens every movie as before, but a movie that is
 //! skipped is put on its last frame before its first one is shown and no
 //! frame of it is decoded, so the title's own end-of-movie check ends it at
@@ -55,7 +55,7 @@ fn parse_mode(value: Option<&OsStr>) -> Mode {
         v => {
             tracing::warn!(
                 value = v,
-                "VICTORY_SKIP_BINK: expected 1 or all; not skipping"
+                "MIRANDA_SKIP_BINK: expected 1 or all; not skipping"
             );
             Mode::Off
         }
@@ -122,7 +122,7 @@ static MOVIES: Mutex<Option<HashMap<usize, bool>>> = Mutex::new(None);
 pub fn wrap(dll: &str, name: &str, address: usize) -> usize {
     static FROM_ENV: OnceLock<Mode> = OnceLock::new();
     let mode = *FROM_ENV.get_or_init(|| {
-        let mode = parse_mode(std::env::var_os("VICTORY_SKIP_BINK").as_deref());
+        let mode = parse_mode(std::env::var_os("MIRANDA_SKIP_BINK").as_deref());
         if mode != Mode::Off {
             tracing::info!(?mode, "Bink movies are skipped");
         }
@@ -232,7 +232,7 @@ macro_rules! wrapper {
                 return $skipped;
             }
             // A movie frame is being shown or worked on: hold frame
-            // generation off, even with VICTORY_SKIP_BINK=0.
+            // generation off, even with MIRANDA_SKIP_BINK=0.
             miranda_gpu::streamline::note_bink_movie();
             forward($i, movie, a, b, c)
         }
@@ -252,7 +252,7 @@ wrapper!(next_frame, 7, 0);
 wrapper!(goto, 8, 0);
 
 /// Resolves through `inner`, binding the title's Bink exports to the
-/// wrappers above when `VICTORY_SKIP_BINK` asks for it.
+/// wrappers above when `MIRANDA_SKIP_BINK` asks for it.
 pub struct SkipMovies<'a> {
     pub inner: &'a dyn ImportResolver,
 }

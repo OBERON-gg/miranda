@@ -23,7 +23,7 @@
 //! ([`views_mapped`]). What we write ourselves is told at one address and
 //! counts at all ([`writing`], [`landed_beside`], [`wrote`]). Not so for a
 //! page shown in more than [`MANY_VIEWS`] places (what the title shows where
-//! it has nothing). `VICTORY_VIEW_GUARD=0`: each address for itself, as
+//! it has nothing). `MIRANDA_VIEW_GUARD=0`: each address for itself, as
 //! before.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,7 +43,7 @@ const PARTS: usize = PAGE / KERNEL_PAGE;
 const WHOLE: u16 = u16::MAX;
 
 /// Whether the parts of a page that the kernel names are kept, and a refresh
-/// copies those (`VICTORY_PAGE_PARTS=0`: the 64 KiB page, as before).
+/// copies those (`MIRANDA_PAGE_PARTS=0`: the 64 KiB page, as before).
 ///
 /// The kernel says which 4 KiB pages were written, and a copy took the 64 KiB
 /// around each: 29 MB a frame written so were most of 114 MB copied, and as
@@ -51,7 +51,7 @@ const WHOLE: u16 = u16::MAX;
 /// cpu-2). What is checked is as before, a page.
 fn parts_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PAGE_PARTS").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PAGE_PARTS").is_none_or(|v| v != "0"))
 }
 
 impl Journal {
@@ -114,11 +114,11 @@ fn next_asking() -> u64 {
 static OWNED: RwLock<Vec<(usize, usize)>> = RwLock::new(Vec::new());
 
 /// Whether memory of ours is taken out of the kernel's askings when its
-/// owner tells its writes (`VICTORY_MEMORY_OWNED=0`: asked of the kernel, as
+/// owner tells its writes (`MIRANDA_MEMORY_OWNED=0`: asked of the kernel, as
 /// before).
 fn owned_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_MEMORY_OWNED").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_MEMORY_OWNED").is_none_or(|v| v != "0"))
 }
 
 /// `[start, start + len)` (whole pages) is written by its owner alone from
@@ -420,7 +420,7 @@ pub(crate) fn lock_waits(frames: f64) -> String {
     format!(
         "ranges held {}, journal read {}, journal noted in {}, guards {}; write faults opened under the guards' lock {locked:.0} \
          ({:.2} ms waiting for it, {:.2} ms holding it), without it {unlocked:.0} ({:.2} ms), going the locked way after all \
-         {fell:.0} (VICTORY_FAULT_UNLOCKED)",
+         {fell:.0} (MIRANDA_FAULT_UNLOCKED)",
         of(0),
         of(1),
         of(2),
@@ -475,7 +475,7 @@ impl Drop for Asking {
 
 /// Whether a submission's askings ([`ask_ahead`], [`ask_rest`]) hold only
 /// the pages they ask about ([`Askings`]). On by default;
-/// `VICTORY_ASK_HOLD_ALL=1`: they hold all memory, as before.
+/// `MIRANDA_ASK_HOLD_ALL=1`: they hold all memory, as before.
 ///
 /// Holding all memory, each waited for every other asking to end and made
 /// every other wait for it: the descriptor heaps' thread, which holds a
@@ -486,7 +486,7 @@ impl Drop for Asking {
 /// pages more often than before: only about others, at the same time.
 fn hold_pages() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_ASK_HOLD_ALL").is_none_or(|v| v != "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_ASK_HOLD_ALL").is_none_or(|v| v != "1"))
 }
 
 /// Page ranges held in [`ASKING`] together until dropped: all of them or
@@ -708,7 +708,7 @@ pub(crate) fn slow_asks() -> [u64; 3] {
 }
 
 /// Whether a thread asks, between a submission's askings, about the memory
-/// they found written (`VICTORY_ASK_EARLY=<ms>` between its rounds; off
+/// they found written (`MIRANDA_ASK_EARLY=<ms>` between its rounds; off
 /// unless given: in run cpu-2 the submissions' own askings were none the
 /// cheaper for its 650 a frame, 12 to 18 ms where 9 were).
 ///
@@ -726,7 +726,7 @@ pub(crate) fn slow_asks() -> [u64; 3] {
 fn early() -> Option<std::time::Duration> {
     static EVERY: std::sync::OnceLock<Option<std::time::Duration>> = std::sync::OnceLock::new();
     *EVERY.get_or_init(|| {
-        let ms = match std::env::var("VICTORY_ASK_EARLY") {
+        let ms = match std::env::var("MIRANDA_ASK_EARLY") {
             Ok(v) => v.trim().parse::<f64>().unwrap_or(2.0),
             Err(_) => 0.0,
         };
@@ -827,7 +827,7 @@ pub(crate) fn ask_ahead_done() {
 }
 
 /// Whether a submission asks the kernel once, before its first refresh,
-/// about every range its lists refresh (`VICTORY_ASK_ONCE=1`; off by
+/// about every range its lists refresh (`MIRANDA_ASK_ONCE=1`; off by
 /// default).
 ///
 /// A submission's refreshes are done in groups, between the title's own
@@ -846,8 +846,8 @@ pub(crate) fn once() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     // On by default since run 81 (with card buffers: 375-450 ms a frame
     // against 573-647, the picture unchanged over four minutes);
-    // `VICTORY_ASK_ONCE=0` asks per range, as before.
-    *ON.get_or_init(|| std::env::var_os("VICTORY_ASK_ONCE").is_none_or(|v| v != "0"))
+    // `MIRANDA_ASK_ONCE=0` asks per range, as before.
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_ASK_ONCE").is_none_or(|v| v != "0"))
 }
 
 /// With [`once`]: asks about `ranges` (everything a submission's lists
@@ -862,7 +862,7 @@ pub(crate) fn ask_once(ranges: &[(usize, usize)]) {
     ask_rest(ranges);
 }
 
-/// `VICTORY_ASK_FIRST=1` (off by default; with [`once`]): a submission's one
+/// `MIRANDA_ASK_FIRST=1` (off by default; with [`once`]): a submission's one
 /// asking is begun as soon as the submission has the lock, on a thread kept
 /// for it ([`ask_first`]), beside the planning of the steps done on the card
 /// and the look at the flights in the air; the submission waits for it where
@@ -884,7 +884,7 @@ pub(crate) fn ask_once(ranges: &[(usize, usize)]) {
 /// asked there.
 pub(crate) fn first() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| once() && std::env::var_os("VICTORY_ASK_FIRST").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| once() && std::env::var_os("MIRANDA_ASK_FIRST").is_some_and(|v| v == "1"))
 }
 
 /// A submission's one asking, begun by [`ask_first`]: whether it is made.
@@ -1269,8 +1269,8 @@ impl Tracked {
             new.push((page, last.unwrap_or(0)));
         }
         // Of a page taken before, the parts written since, where they are
-        // known (`VICTORY_TAKE_PARTS=0`: the page).
-        let parts = if crate::toggled!("VICTORY_TAKE_PARTS") { parts_written(&new) } else { vec![WHOLE; new.len()] };
+        // known (`MIRANDA_TAKE_PARTS=0`: the page).
+        let parts = if crate::toggled!("MIRANDA_TAKE_PARTS") { parts_written(&new) } else { vec![WHOLE; new.len()] };
         let mut ranges: Vec<(usize, usize)> = Vec::new();
         for (&(page, last), &parts) in new.iter().zip(&parts) {
             let mut parts = if last == 0 { WHOLE } else { parts };
@@ -1296,7 +1296,7 @@ impl Tracked {
 const BLOCK: usize = PAGE;
 
 /// Whether the refreshes of host copies go the light way
-/// (`VICTORY_LIGHT_REFRESH=0`: as before): view memory nothing wrote since
+/// (`MIRANDA_LIGHT_REFRESH=0`: as before): view memory nothing wrote since
 /// it was last asked about is known by its bits ([`PUBLISHED`]), a copy
 /// nothing of whose range changed is told so before any thread is woken
 /// for it (`crate::host`, `Shadow::nothing_new`), and the ends of a range,
@@ -1309,7 +1309,7 @@ const BLOCK: usize = PAGE;
 /// of all threads' time (run record-1), most of it waiting.
 pub(crate) fn light() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_LIGHT_REFRESH").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_LIGHT_REFRESH").is_none_or(|v| v != "0"))
 }
 
 /// A bit per block of the address space, in pieces made when first needed
@@ -1540,8 +1540,8 @@ static OPENED: Mutex<Vec<Opened>> = Mutex::new(Vec::new());
 static TO_SETTLE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// Whether a write fault opens a guarded block without the guards' lock
-/// (`VICTORY_FAULT_UNLOCKED=0` turns it off; on by default, or flipped while
-/// the title runs by `VICTORY_AB`).
+/// (`MIRANDA_FAULT_UNLOCKED=0` turns it off; on by default, or flipped while
+/// the title runs by `MIRANDA_AB`).
 ///
 /// Under the lock the title's threads waited for it more than they did
 /// anything else in a fault: of 281 ms in the handler in 14 frames of play
@@ -1554,13 +1554,13 @@ static TO_SETTLE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsiz
 /// ([`settle`]); [`OPENING`] says why that misses nothing. A fault on a
 /// block another thread is opening waits for that one (100 microseconds at
 /// most), and one with every view of its page to open
-/// (`VICTORY_OPEN_ONE_VIEW=0`) goes the locked way.
+/// (`MIRANDA_OPEN_ONE_VIEW=0`) goes the locked way.
 fn unlocked() -> bool {
     #[cfg(test)]
     if UNLOCKED_IN_TEST.get() {
         return true;
     }
-    crate::toggled!("VICTORY_FAULT_UNLOCKED")
+    crate::toggled!("MIRANDA_FAULT_UNLOCKED")
 }
 
 #[cfg(test)]
@@ -1801,7 +1801,7 @@ fn publish(pages: &[usize]) {
     }
 }
 
-/// Whether placeholders are known for what they are (`VICTORY_KNOWN_HOLES=0`:
+/// Whether placeholders are known for what they are (`MIRANDA_KNOWN_HOLES=0`:
 /// every hole is looked at at every asking, as before).
 ///
 /// Most ranges asked about have holes, reservations the title maps its pages
@@ -1811,7 +1811,7 @@ fn publish(pages: &[usize]) {
 /// 111 ms a frame of all threads' time went into waiting for that lock.
 fn known_holes() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_KNOWN_HOLES").is_none_or(|v| v != "0") && light())
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_KNOWN_HOLES").is_none_or(|v| v != "0") && light())
 }
 
 /// Whether `block` lies in a placeholder: a reservation in which pages come
@@ -1904,7 +1904,7 @@ pub(crate) fn look_at_holes() {
                 SAID.call_once(|| {
                     tracing::warn!(
                         address = format_args!("{:#x}", block * BLOCK),
-                        "a placeholder of the title's was filled with nobody telling (VICTORY_KNOWN_HOLES=0 asks every time)"
+                        "a placeholder of the title's was filled with nobody telling (MIRANDA_KNOWN_HOLES=0 asks every time)"
                     );
                 });
             }
@@ -2059,7 +2059,7 @@ impl Iterator for BitsOf {
 
 /// Whether a write fault opens the view that was written and leaves the
 /// page's other views read-only, not clean any more
-/// (`VICTORY_OPEN_ONE_VIEW=0`: opens them all, as before).
+/// (`MIRANDA_OPEN_ONE_VIEW=0`: opens them all, as before).
 ///
 /// The others were opened (a change of protection each, under the guards'
 /// lock, with other faults waiting) and made read-only again when the page
@@ -2067,11 +2067,11 @@ impl Iterator for BitsOf {
 /// frame opened 880 blocks (run faults-1). A write through one left as it was
 /// faults, and opens it.
 fn open_one_view() -> bool {
-    crate::toggled!("VICTORY_OPEN_ONE_VIEW")
+    crate::toggled!("MIRANDA_OPEN_ONE_VIEW")
 }
 
 /// How long a block the title has just opened by a write is left open by
-/// those that take it (`VICTORY_GUARD_REST=<microseconds>`, 3,000 unless
+/// those that take it (`MIRANDA_GUARD_REST=<microseconds>`, 3,000 unless
 /// given; `0`: not at all, as before).
 ///
 /// 220 of a frame's 586 faults came within 3 ms after a refresh had taken the
@@ -2089,11 +2089,11 @@ fn rest() -> std::time::Duration {
     #[cfg(not(test))]
     {
         static US: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-        if !crate::toggled!("VICTORY_GUARD_REST") {
+        if !crate::toggled!("MIRANDA_GUARD_REST") {
             return std::time::Duration::ZERO;
         }
         let us = *US.get_or_init(|| {
-            std::env::var("VICTORY_GUARD_REST").ok().and_then(|v| v.trim().parse().ok()).filter(|us| *us > 1).unwrap_or(3000)
+            std::env::var("MIRANDA_GUARD_REST").ok().and_then(|v| v.trim().parse().ok()).filter(|us| *us > 1).unwrap_or(3000)
         });
         std::time::Duration::from_micros(us)
     }
@@ -2108,8 +2108,8 @@ thread_local! {
 }
 
 /// How long a block the title writes again and again is left open
-/// (`VICTORY_GUARD_HOT=<milliseconds>`; off unless given, 50 when only
-/// `VICTORY_AB` names it, which turns it on and off): a block that a write
+/// (`MIRANDA_GUARD_HOT=<milliseconds>`; off unless given, 50 when only
+/// `MIRANDA_AB` names it, which turns it on and off): a block that a write
 /// fault opens within that time after its last rest ended rests that long.
 ///
 /// Nearly every block a frame makes read-only is written again and faults:
@@ -2129,9 +2129,9 @@ fn hot() -> Option<std::time::Duration> {
     {
         static HOT: std::sync::OnceLock<(std::time::Duration, Option<u32>)> = std::sync::OnceLock::new();
         let &(keep, _bit) = HOT.get_or_init(|| {
-            let ms = std::env::var("VICTORY_GUARD_HOT").ok().and_then(|v| v.trim().parse::<f64>().ok()).filter(|ms| *ms > 0.0);
+            let ms = std::env::var("MIRANDA_GUARD_HOT").ok().and_then(|v| v.trim().parse::<f64>().ok()).filter(|ms| *ms > 0.0);
             #[cfg(feature = "diagnostics")]
-            let bit = crate::ab::bit("VICTORY_GUARD_HOT");
+            let bit = crate::ab::bit("MIRANDA_GUARD_HOT");
             #[cfg(not(feature = "diagnostics"))]
             let bit = None;
             let ms = ms.or(bit.map(|_| 50.0)).unwrap_or(0.0);
@@ -2457,10 +2457,10 @@ fn guard(start: usize, end: usize) -> Option<Vec<usize>> {
     // first one's state, and a guarded view is one long run of read-only
     // pages: 0.6 ms for the title's 174 MB heap, 16 times a frame, and most
     // of the 68 ms a frame of "guards" (run 58).
-    // `VICTORY_GUARD_ASK=1` asks every time, as before.
+    // `MIRANDA_GUARD_ASK=1` asks every time, as before.
     static ASK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let (first, last) = (start / BLOCK, end.div_ceil(BLOCK));
-    let known = !*ASK.get_or_init(|| std::env::var_os("VICTORY_GUARD_ASK").is_some_and(|v| v == "1"))
+    let known = !*ASK.get_or_init(|| std::env::var_os("MIRANDA_GUARD_ASK").is_some_and(|v| v == "1"))
         && (PROTECTED.any(first, first + 1) || {
             let g = guards_timed();
             g.protected.contains(first) || g.absent.contains(first)
@@ -2486,7 +2486,7 @@ fn guard(start: usize, end: usize) -> Option<Vec<usize>> {
     let mut came: Vec<(usize, bool)> = Vec::new();
     let mut uncommitted_until = first;
     // What this costs where pools are committed on first touch, whose pages
-    // are holes until touched (`VICTORY_POOL_LAZY_COMMIT`): counted then only.
+    // are holes until touched (`MIRANDA_POOL_LAZY_COMMIT`): counted then only.
     let asked_at = POOL_COMMIT.get().filter(|_| !unsure.is_empty()).map(|_| std::time::Instant::now());
     for block in unsure {
         // One question for the blocks of a region.
@@ -2590,13 +2590,13 @@ fn guard(start: usize, end: usize) -> Option<Vec<usize>> {
 /// its copy was marked not watched for good and copied whole at every
 /// refresh, around its unmapped pages (run 54: 300 such ranges, 570 MB
 /// copied a frame for them, 255 copies a frame reading around holes).
-/// `VICTORY_GUARD_HOLES=0` looks at the first address only, as before.
+/// `MIRANDA_GUARD_HOLES=0` looks at the first address only, as before.
 fn is_view(start: usize, end: usize) -> bool {
     use windows_sys::Win32::System::Memory::{
         MEM_COMMIT, MEM_MAPPED, MEMORY_BASIC_INFORMATION, VirtualQuery,
     };
     static HOLES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let holes = *HOLES.get_or_init(|| std::env::var_os("VICTORY_GUARD_HOLES").is_none_or(|v| v != "0"));
+    let holes = *HOLES.get_or_init(|| std::env::var_os("MIRANDA_GUARD_HOLES").is_none_or(|v| v != "0"));
     let mut at = start;
     loop {
         // SAFETY: plain data filled in by the query.
@@ -2628,7 +2628,7 @@ fn is_view(start: usize, end: usize) -> bool {
 /// noting those not committed (unmapped) absent. The same physical pages
 /// at every other view of them are made read-only too: a write through
 /// one of those is this memory written, and only a fault can say so.
-/// `VICTORY_VIEW_GUARD=0` leaves the other views as they are, as before.
+/// `MIRANDA_VIEW_GUARD=0` leaves the other views as they are, as before.
 fn protect(g: &mut Guards, from: usize, to: usize, soft: &[(usize, usize)]) {
     #[cfg(feature = "diagnostics")]
     crate::faultbook::note(crate::faultbook::What::Taken, from, to, 0);
@@ -2640,10 +2640,10 @@ fn protect(g: &mut Guards, from: usize, to: usize, soft: &[(usize, usize)]) {
 pub(crate) const MANY_VIEWS: usize = 64;
 
 /// Whether all the views of a guarded page are guarded together
-/// (`VICTORY_VIEW_GUARD`).
+/// (`MIRANDA_VIEW_GUARD`).
 fn view_guard() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_VIEW_GUARD").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_VIEW_GUARD").is_none_or(|v| v != "0"))
 }
 
 /// Diagnostics: blocks guarded together with their other views, blocks
@@ -2705,7 +2705,7 @@ fn protect_alias(g: &mut Guards, block: usize) -> bool {
     // ([`title_memory_made_real`]). Guarded in the books, with no call to
     // the host, which has a placeholder there and would refuse: then the
     // view guarded with it was never clean and copied again at every asking
-    // (run xw-lazy, `VICTORY_LAZY_VIEWS=1`: 2.4 to 3.4 GB of copies a frame,
+    // (run xw-lazy, `MIRANDA_LAZY_VIEWS=1`: 2.4 to 3.4 GB of copies a frame,
     // 2 fps).
     if soft_block(block) {
         PROTECTED.set(block);
@@ -2995,7 +2995,7 @@ impl Drop for KernelWrite {
     }
 }
 
-/// What `VICTORY_PAGE_WRITES` asks to be done with a write the guards do
+/// What `MIRANDA_PAGE_WRITES` asks to be done with a write the guards do
 /// not see once its bytes are there ([`title_memory_written`]), as bits:
 /// 1, the guarded blocks under it are opened and count as written (host
 /// copies of buffers and textures read through tables take them again);
@@ -3011,7 +3011,7 @@ impl Drop for KernelWrite {
 /// queue in an earlier form: still asked for by name.)
 pub(crate) fn page_writes() -> u8 {
     static MODE: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
-    *MODE.get_or_init(|| match std::env::var("VICTORY_PAGE_WRITES").as_deref().map(str::trim) {
+    *MODE.get_or_init(|| match std::env::var("MIRANDA_PAGE_WRITES").as_deref().map(str::trim) {
         Ok("0") => 0,
         Ok("1") => 3,
         Ok("slots") => 2,
@@ -3534,7 +3534,7 @@ fn title_memory_changed(at: usize, len: usize) -> std::sync::MutexGuard<'static,
 }
 
 /// The runtime's way to make title memory it mapped only in its books
-/// real (`xmem`, `VICTORY_LAZY_VIEWS=1`): `(address, bytes)` makes every
+/// real (`xmem`, `MIRANDA_LAZY_VIEWS=1`): `(address, bytes)` makes every
 /// such view that overlaps the range a mapping of the host's, and says
 /// whether there was one (and all of them could be made).
 static LAZY_VIEWS: std::sync::OnceLock<fn(usize, usize) -> bool> = std::sync::OnceLock::new();
@@ -3560,7 +3560,7 @@ pub(crate) fn materialize(at: usize, len: usize) -> bool {
 }
 
 /// What the runtime gives for the views it keeps in its books alone
-/// (`xmem`, `VICTORY_SOFT_VIEWS`): title memory it tells of as mapped
+/// (`xmem`, `MIRANDA_SOFT_VIEWS`): title memory it tells of as mapped
 /// ([`title_memory_remapped`], `title_memory_view`) where the host has a
 /// placeholder and no view, until the title's CPU touches it.
 ///
@@ -3601,7 +3601,7 @@ pub(crate) fn soft() -> Option<&'static SoftViews> {
 }
 
 /// What the runtime gives for the pools of physical pages it commits only
-/// when something first touches them (`xmem`, `VICTORY_POOL_LAZY_COMMIT=1`):
+/// when something first touches them (`xmem`, `MIRANDA_POOL_LAZY_COMMIT=1`):
 /// views of such a pool show pages that are reserved, not committed, until
 /// then, and an access to one raises an access violation that nothing else
 /// can tell from a wild pointer.
@@ -3735,7 +3735,7 @@ pub(crate) fn install() {
             return EXCEPTION_CONTINUE_EXECUTION;
         }
         // A reserved page of a pool the runtime commits when first touched
-        // (`VICTORY_POOL_LAZY_COMMIT=1`): committed, and the access is made
+        // (`MIRANDA_POOL_LAZY_COMMIT=1`): committed, and the access is made
         // again, whoever made it (the title's, or one of our copies, which
         // would otherwise read zeros as failed or fail to write). Before the
         // guards: such a page was never guarded, having no protection to
@@ -4772,7 +4772,7 @@ mod tests {
 
     use super::test_books::{IN_BOOKS, books};
 
-    /// A view the runtime keeps in its books alone (`VICTORY_SOFT_VIEWS`): a
+    /// A view the runtime keeps in its books alone (`MIRANDA_SOFT_VIEWS`): a
     /// placeholder to the host. It is guarded in the books, on its own and
     /// as another view of a guarded page, so that both it and that view come
     /// clean; a write told of at it, or through the other view, is reported
@@ -5366,7 +5366,7 @@ mod tests {
     }
 
     /// The tests above whose writes fault, with faults that take no lock
-    /// (`VICTORY_FAULT_UNLOCKED`): every asking says what it said. (Not
+    /// (`MIRANDA_FAULT_UNLOCKED`): every asking says what it said. (Not
     /// `what_the_kernel_writes_through_is_not_guarded_for_another_view` nor
     /// `a_range_that_begins_in_an_unmapped_block_is_guarded`: run this late,
     /// while the tests of many askers change mappings, their first asking
@@ -5735,13 +5735,13 @@ mod many_askers_tests {
     /// of its own: a write through any of them, or put past the guards, is
     /// told at all. A fourth view comes and goes meanwhile, and is written
     /// too. (The first assertion fails within a few rounds if a guard holds
-    /// for one address only, `VICTORY_VIEW_GUARD=0`.)
+    /// for one address only, `MIRANDA_VIEW_GUARD=0`.)
     #[test]
     fn no_write_through_another_view_is_lost_between_askers() {
         writes_to_views_are_not_lost::<3>(0, 0);
     }
 
-    /// The same with write faults that take no lock (`VICTORY_FAULT_UNLOCKED`):
+    /// The same with write faults that take no lock (`MIRANDA_FAULT_UNLOCKED`):
     /// on every thread, and on half of them while the others take it, of one
     /// view and of three, resting and not.
     #[test]

@@ -1,5 +1,5 @@
 //! The stream pool's commit, given back by recycling chunks that are wholly
-//! free (`VICTORY_POOL_RECYCLE=1`; off by default: the pool is one section
+//! free (`MIRANDA_POOL_RECYCLE=1`; off by default: the pool is one section
 //! whose commit stays until the process ends, as before).
 //!
 //! Why: the title's stream pool is one allocation of 6,236 MB; late in a run
@@ -10,7 +10,7 @@
 //! section back only when every view of it is unmapped and its handle is
 //! closed (probe: `VirtualFree` `MEM_DECOMMIT` on a view fails, `MEM_RESET`,
 //! `DiscardVirtualMemory` and `OfferVirtualMemory` give none back). So the pool
-//! is made of many small sections, its chunks (`VICTORY_POOL_RECYCLE_MB`, 1 or
+//! is made of many small sections, its chunks (`MIRANDA_POOL_RECYCLE_MB`, 1 or
 //! 4, default 1), and a chunk none of whose pages an alias view shows (only the
 //! title's long view of the whole pool, which is a view of each chunk here, and
 //! our own whole-chunk view show it) for a while is given a new section: its
@@ -19,11 +19,11 @@
 //! zeros, its pages uncommitted ([`lazy_commit`] commits each on its first
 //! touch, whatever touches it).
 //!
-//! What is relied on (measured with `VICTORY_POOL_FREE_CHECK=1`, three runs,
+//! What is relied on (measured with `MIRANDA_POOL_FREE_CHECK=1`, three runs,
 //! all that is known; see the notes of the work): a page is in use by the
 //! title while an alias view shows it, and free from when the last goes;
 //! nothing writes a free page; a freed page is not shown again for at least 30
-//! s (`VICTORY_POOL_RECYCLE_AFTER_MS`, 2,000 by default, is well under); a
+//! s (`MIRANDA_POOL_RECYCLE_AFTER_MS`, 2,000 by default, is well under); a
 //! played run with every freed page zeroed showed no fault in the picture.
 //!
 //! What a chunk is not recycled with: an alias view of any of its pages, a
@@ -34,7 +34,7 @@
 //! page. The swap is made with the locks of the title's own mapping calls held
 //! and re-checks all of it under them.
 //!
-//! With `VICTORY_SOFT_VIEWS` or `VICTORY_LAZY_VIEWS` (views kept in the books
+//! With `MIRANDA_SOFT_VIEWS` or `MIRANDA_LAZY_VIEWS` (views kept in the books
 //! alone: the mode of every real run) a view in the books counts like any
 //! other for what makes a chunk in use (an alias in the books shows its
 //! pages). A piece of the title's long view that is in the books has no host
@@ -59,13 +59,13 @@ use windows_sys::Win32::System::Threading::GetCurrentProcess;
 use super::{PAGE, SECTIONS, SHOWN, Section, create_section, lazy_commit, soft_view_at};
 use miranda_gpu::blame::{self, Cat};
 
-/// Whether the pool is recycled (`VICTORY_POOL_RECYCLE=1`).
+/// Whether the pool is recycled (`MIRANDA_POOL_RECYCLE=1`).
 pub(super) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_POOL_RECYCLE").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_POOL_RECYCLE").is_some_and(|v| v == "1"))
 }
 
-/// The chunk size in MB: 1 or 4 (`VICTORY_POOL_RECYCLE_MB`; anything else is 1).
+/// The chunk size in MB: 1 or 4 (`MIRANDA_POOL_RECYCLE_MB`; anything else is 1).
 fn chunk_mb_from(setting: Option<&str>) -> usize {
     match setting.map(str::trim) {
         Some("4") => 4,
@@ -74,7 +74,7 @@ fn chunk_mb_from(setting: Option<&str>) -> usize {
 }
 
 /// How long a chunk must have been idle, in milliseconds
-/// (`VICTORY_POOL_RECYCLE_AFTER_MS`, 2,000 unless set). A freed page is not
+/// (`MIRANDA_POOL_RECYCLE_AFTER_MS`, 2,000 unless set). A freed page is not
 /// shown again for 30 s and more.
 fn after_from(setting: Option<&str>) -> u64 {
     setting.and_then(|v| v.trim().parse().ok()).unwrap_or(2000)
@@ -84,7 +84,7 @@ fn after_ms() -> u64 {
     static AFTER: OnceLock<u64> = OnceLock::new();
     *AFTER.get_or_init(|| {
         after_from(
-            std::env::var("VICTORY_POOL_RECYCLE_AFTER_MS")
+            std::env::var("MIRANDA_POOL_RECYCLE_AFTER_MS")
                 .ok()
                 .as_deref(),
         )
@@ -93,7 +93,7 @@ fn after_ms() -> u64 {
 
 fn chunk_mb() -> usize {
     static MB: OnceLock<usize> = OnceLock::new();
-    *MB.get_or_init(|| chunk_mb_from(std::env::var("VICTORY_POOL_RECYCLE_MB").ok().as_deref()))
+    *MB.get_or_init(|| chunk_mb_from(std::env::var("MIRANDA_POOL_RECYCLE_MB").ok().as_deref()))
 }
 
 /// The pages of a chunk, if an allocation of `size` bytes is cut into chunks:
@@ -234,7 +234,7 @@ pub(super) fn start() {
             chunk_mb = chunk_mb(),
             after_ms = after_ms(),
             thread = spawned.is_ok(),
-            "the stream pool is recycled by chunks wholly free for a while (VICTORY_POOL_RECYCLE=1, VICTORY_POOL_RECYCLE_MB, VICTORY_POOL_RECYCLE_AFTER_MS)"
+            "the stream pool is recycled by chunks wholly free for a while (MIRANDA_POOL_RECYCLE=1, MIRANDA_POOL_RECYCLE_MB, MIRANDA_POOL_RECYCLE_AFTER_MS)"
         );
     });
 }
@@ -679,7 +679,7 @@ fn process_figures() -> (f64, f64, u64) {
 }
 
 /// The memory line of what the recycling and the runtime's locks cost the
-/// threads (`VICTORY_MEMORY_POOLS=1`), since the start, with or without
+/// threads (`MIRANDA_MEMORY_POOLS=1`), since the start, with or without
 /// recycling (a run that does not recycle shows what it waits for in any
 /// case, to compare): see `miranda_gpu::blame`.
 pub(super) fn blame_line() -> Option<String> {
@@ -701,7 +701,7 @@ pub(super) fn blame_line() -> Option<String> {
     let behind = [Cat::PhysicalBehind, Cat::MapWriteBehind, Cat::MapReadBehind];
     let other = [Cat::PhysicalOther, Cat::MapWriteOther, Cat::MapReadOther];
     Some(format!(
-        "memory pools, what recycling and the runtime's locks cost the threads, since the start (VICTORY_MEMORY_POOLS=1; the same lines with and without VICTORY_POOL_RECYCLE=1): \
+        "memory pools, what recycling and the runtime's locks cost the threads, since the start (MIRANDA_MEMORY_POOLS=1; the same lines with and without MIRANDA_POOL_RECYCLE=1): \
          waits for the views' lock: the recycler's own {}, other threads while a pass was under way {}, otherwise {}; \
          waits for the mapping lock of a change: the recycler's own {}, behind a pass {}, otherwise {}; \
          reads of title memory in place that waited for the mapping lock: behind a pass {}, otherwise {}; \
@@ -768,7 +768,7 @@ pub(super) fn blame_line() -> Option<String> {
     ))
 }
 
-/// The memory line about recycling (`VICTORY_MEMORY_POOLS=1`).
+/// The memory line about recycling (`MIRANDA_MEMORY_POOLS=1`).
 pub(super) fn line() -> Option<String> {
     let mb = |pages: u64| (pages * PAGE as u64) >> 20;
     let nanos = |what: Stat| get(what) as f64 / 1e6;
@@ -785,7 +785,7 @@ pub(super) fn line() -> Option<String> {
     .map(get)
     .sum();
     Some(format!(
-        "memory pools, the stream pool recycled by chunks (VICTORY_POOL_RECYCLE=1, chunks of {} MB, wholly free for {} ms): {} chunks; \
+        "memory pools, the stream pool recycled by chunks (MIRANDA_POOL_RECYCLE=1, chunks of {} MB, wholly free for {} ms): {} chunks; \
          recycled {} chunks, giving back the commit of {} pages ({} MB); skipped at the swap: {} with a window of DirectStorage's live, {} changed meanwhile, {} refused by the host; \
          {:.1} ms in {} passes with the mapping locks held, the longest swap {:.2} ms; \
          pages committed again after a recycle: {} ({} MB): {} by faults through the title's long view, {} by faults through an alias view, \

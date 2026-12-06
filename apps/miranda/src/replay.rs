@@ -25,7 +25,7 @@ enum Buffers {
 
 #[derive(Args)]
 pub(crate) struct Replay {
-    /// The folder given as VICTORY_RECORD (its last capture) or a capture.
+    /// The folder given as MIRANDA_RECORD (its last capture) or a capture.
     folder: PathBuf,
     /// How often the frame is run.
     #[arg(long, default_value_t = 5)]
@@ -53,7 +53,7 @@ pub(crate) struct Replay {
     /// Leave out the argument clamps: what they bound is kept from a first run.
     #[arg(long)]
     skip_clamps: bool,
-    /// The argument clamps in batches, as VICTORY_INDIRECT_BATCH does (2:
+    /// The argument clamps in batches, as MIRANDA_INDIRECT_BATCH does (2:
     /// a wait before every indirect dispatch).
     #[arg(long, num_args = 0..=1, default_missing_value = "1", default_value_t = 0)]
     batch_clamps: u32,
@@ -85,10 +85,10 @@ pub(crate) struct Replay {
     /// idle between them, as it does while the title prepares the next.
     #[arg(long, default_value_t = 0.0)]
     pace: f64,
-    /// Keep the card's clocks up meanwhile (VICTORY_CARD_AWAKE=1).
+    /// Keep the card's clocks up meanwhile (MIRANDA_CARD_AWAKE=1).
     #[arg(long)]
     awake: bool,
-    /// The system's breadcrumbs after every command (VICTORY_D3D12_DRED=light).
+    /// The system's breadcrumbs after every command (MIRANDA_D3D12_DRED=light).
     #[arg(long)]
     breadcrumbs: bool,
     /// Run only these lists, by their place in the frame (`3..7`, or `5`);
@@ -467,14 +467,14 @@ fn retranslate(folder: &std::path::Path, into: &std::path::Path, view_limit: u32
         }
     }
     println!("{} containers not found", missing.len());
-    // (`VICTORY_HOST_WAVE=32`: as for a host of 32-lane waves; `VICTORY_HOST_RDNA=0`: not AMD's,
-    // then NVIDIA's unless `VICTORY_HOST_NVIDIA=0`.)
-    let wave = std::env::var("VICTORY_HOST_WAVE").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(64);
+    // (`MIRANDA_HOST_WAVE=32`: as for a host of 32-lane waves; `MIRANDA_HOST_RDNA=0`: not AMD's,
+    // then NVIDIA's unless `MIRANDA_HOST_NVIDIA=0`.)
+    let wave = std::env::var("MIRANDA_HOST_WAVE").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(64);
     miranda_shader::emit::set_host_max_wave(wave);
-    let rdna = std::env::var_os("VICTORY_HOST_RDNA").is_none_or(|v| v != "0");
+    let rdna = std::env::var_os("MIRANDA_HOST_RDNA").is_none_or(|v| v != "0");
     miranda_shader::emit::set_host_rdna(rdna);
     miranda_shader::emit::set_host_nvidia(
-        !rdna && std::env::var_os("VICTORY_HOST_NVIDIA").is_none_or(|v| v != "0"),
+        !rdna && std::env::var_os("MIRANDA_HOST_NVIDIA").is_none_or(|v| v != "0"),
     );
     miranda_shader::emit::set_view_heap_limit(view_limit);
     miranda_shader::emit::set_raw_views(raw_views);

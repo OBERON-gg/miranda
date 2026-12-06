@@ -1,6 +1,6 @@
 //! Which draws and dispatches were dropped because their host pipeline was
 //! not made yet, and which of them did not run afterwards
-//! (`VICTORY_LOST_WORK=1`; off by default). It only looks and logs: nothing
+//! (`MIRANDA_LOST_WORK=1`; off by default). It only looks and logs: nothing
 //! it knows changes what is drawn.
 //!
 //! `crate::pipeline`'s `make` drops a draw or dispatch whose pipeline is not
@@ -40,10 +40,10 @@ const WATCH_MS: u64 = 60_000;
 const MOST_WORKS: usize = 20_000;
 const MOST_LINES: u64 = 2_000;
 
-/// Whether the log is on (`VICTORY_LOST_WORK=1`).
+/// Whether the log is on (`MIRANDA_LOST_WORK=1`).
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_LOST_WORK").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_LOST_WORK").is_some_and(|v| v == "1"))
 }
 
 /// A target: the title's resource, its width, height and format (0 if not
@@ -223,7 +223,7 @@ pub(crate) fn dropped(work: Work, waited: &Arc<AtomicU32>, shaders: impl Fn() ->
     if let Some(what) = single
         && line(single_kind(what))
     {
-        tracing::info!(frame, what, shaders = shaders(), work = work.text(), "dropped, its pipeline not made yet (VICTORY_LOST_WORK)");
+        tracing::info!(frame, what, shaders = shaders(), work = work.text(), "dropped, its pipeline not made yet (MIRANDA_LOST_WORK)");
     }
     let mut book = BOOK.lock().unwrap_or_else(|e| e.into_inner());
     book.get_or_insert_with(Book::default).dropped(work, waited, shaders, frame, now_ms());
@@ -241,7 +241,7 @@ pub(crate) fn ran(work: &Work) {
             last_drop = e.last_frame,
             shaders = e.shaders,
             work = work.text(),
-            "ran after all, after it was said as not run since (VICTORY_LOST_WORK)"
+            "ran after all, after it was said as not run since (MIRANDA_LOST_WORK)"
         );
     }
 }
@@ -264,7 +264,7 @@ pub(crate) fn report() {
                 drops = e.drops,
                 shaders = e.shaders,
                 work = work.text(),
-                "dropped, its pipeline not made yet, and not run since (VICTORY_LOST_WORK)"
+                "dropped, its pipeline not made yet, and not run since (MIRANDA_LOST_WORK)"
             );
         }
     }
@@ -285,7 +285,7 @@ pub(crate) fn report() {
         of_them_ran_after_all = book.ran_after_all,
         lines_left_out = works[1] + dispatches[1] + bakes[1],
         drops_not_kept = book.over,
-        "work dropped because its pipeline was not made yet, since the start (VICTORY_LOST_WORK=1)"
+        "work dropped because its pipeline was not made yet, since the start (MIRANDA_LOST_WORK=1)"
     );
 }
 

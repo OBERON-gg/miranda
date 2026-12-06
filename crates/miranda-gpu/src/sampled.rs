@@ -1,11 +1,11 @@
-//! `VICTORY_SAMPLED_MARKS=1` (off by default): which view heap slots
+//! `MIRANDA_SAMPLED_MARKS=1` (off by default): which view heap slots
 //! shaders read textures through. Translated shaders set a slot's bit in a
 //! buffer of ours (`miranda_shader::emit::SLOT_SAMPLED`) when they read or
 //! sample a texture picked from the heap; once a frame the bits are taken
 //! into the frame each slot was last marked in. Slot eviction cannot tell
 //! otherwise whether a texture picked by index is used
 //! (`crate::resource::slot_evict`). The marks alone only count how many
-//! such textures it could let go; with `VICTORY_SAMPLED_EVICT=1` it lets
+//! such textures it could let go; with `MIRANDA_SAMPLED_EVICT=1` it lets
 //! them go ([`evict_on`]).
 
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
@@ -65,7 +65,7 @@ fn marks() -> Option<&'static Marks> {
             };
             tracing::info!(
                 in_card,
-                "texture slots shaders sample are marked (VICTORY_SAMPLED_MARKS=1){}",
+                "texture slots shaders sample are marked (MIRANDA_SAMPLED_MARKS=1){}",
                 if in_card { "" } else { "; no card memory the CPU maps here, so in the PC's: slow" }
             );
             Some(Marks {
@@ -113,14 +113,14 @@ fn used_words_for(null: u32) -> usize {
     slots.div_ceil(32).next_multiple_of(4 * PARTS).min(SAMPLED_MARKS as usize)
 }
 
-/// With `VICTORY_SAMPLED_EVICT=1` (and the marks): slot eviction lets go
+/// With `MIRANDA_SAMPLED_EVICT=1` (and the marks): slot eviction lets go
 /// of textures picked by index that no shader marked within its idle time
 /// (`crate::descriptor::evictable_slots`), and a slot of theirs a shader
 /// reads again is queued as a title write (see [`evicted`]).
 pub(crate) fn evict_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        miranda_shader::emit::sampled_marks_on() && std::env::var_os("VICTORY_SAMPLED_EVICT").is_some_and(|v| v == "1")
+        miranda_shader::emit::sampled_marks_on() && std::env::var_os("MIRANDA_SAMPLED_EVICT").is_some_and(|v| v == "1")
     })
 }
 
@@ -204,13 +204,13 @@ fn take(m: &Marks, frame: u64) {
         let [noted, queued] = AGAIN.each_ref().map(|c| c.load(Relaxed));
         let waiting = EVICTED.lock().unwrap_or_else(|e| e.into_inner()).len();
         tracing::info!(
-            "texture slots shaders sampled (VICTORY_SAMPLED_MARKS=1): {sweep} marked over the last {PARTS} frames; \
+            "texture slots shaders sampled (MIRANDA_SAMPLED_MARKS=1): {sweep} marked over the last {PARTS} frames; \
              slot eviction's last pass: of {blocked} textures shown by a slot shaders pick by index, \
              {cold} were marked by no shader within its idle time ({} MB){}",
             bytes >> 20,
             if evict_on() {
                 format!(
-                    "; let go with them (VICTORY_SAMPLED_EVICT=1), since the start: {noted} slots picked by index put back to null, \
+                    "; let go with them (MIRANDA_SAMPLED_EVICT=1), since the start: {noted} slots picked by index put back to null, \
                      {queued} of them queued again as a shader read them, {waiting} null now"
                 )
             } else {

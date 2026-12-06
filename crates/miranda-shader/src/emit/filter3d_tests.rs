@@ -1,5 +1,5 @@
 //! A level-0 sample of a 3D texture with a linear, clamping immediate
-//! sampler, by the card and by hand (`VICTORY_FILTER_3D`): the same
+//! sampler, by the card and by hand (`MIRANDA_FILTER_3D`): the same
 //! trilinear values.
 
 use super::host::{Dispatch, Host, Root, View};

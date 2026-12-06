@@ -41,10 +41,10 @@ fn main() {
         hash.update(&bytes);
     }
     println!("cargo:rerun-if-changed=build.rs");
-    // The build the F3 panel names: `VICTORY_BUILD_NAME` when set, else the
+    // The build the F3 panel names: `MIRANDA_BUILD_NAME` when set, else the
     // release tag it was built at (v2026.11.28.03), with the commits since
     // when it was built later (v2026.11.28.03-290), else the commit.
-    println!("cargo:rerun-if-env-changed=VICTORY_BUILD_NAME");
+    println!("cargo:rerun-if-env-changed=MIRANDA_BUILD_NAME");
     let git = |args: &[&str]| {
         std::process::Command::new("git")
             .args(args)
@@ -60,7 +60,7 @@ fn main() {
             println!("cargo:rerun-if-changed={p}");
         }
     }
-    let build = std::env::var("VICTORY_BUILD_NAME").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| {
+    let build = std::env::var("MIRANDA_BUILD_NAME").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| {
         match git(&["describe", "--tags", "--match", "v20*", "--long", "HEAD"]) {
             // tag-commits-gHASH
             Some(d) => {
@@ -71,6 +71,6 @@ fn main() {
             None => git(&["rev-parse", "--short=8", "HEAD"]).unwrap_or_else(|| "unknown".to_owned()),
         }
     });
-    println!("cargo:rustc-env=VICTORY_BUILD={build}");
-    println!("cargo:rustc-env=VICTORY_TRANSLATOR={}", hash.finalize().to_hex());
+    println!("cargo:rustc-env=MIRANDA_BUILD={build}");
+    println!("cargo:rustc-env=MIRANDA_TRANSLATOR={}", hash.finalize().to_hex());
 }

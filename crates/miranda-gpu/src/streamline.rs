@@ -2,21 +2,21 @@
 //! Streamline, loaded at run time from a folder of the user's; both off by
 //! default.
 //!
-//! - `VICTORY_DLSS=1`: the title's FidelityFX upscaling (its `ffxDispatch`,
+//! - `MIRANDA_DLSS=1`: the title's FidelityFX upscaling (its `ffxDispatch`,
 //!   served by `miranda_hle::modules::fidelityfx`) is done by DLSS instead,
 //!   from the same colour, depth, motion vectors, exposure and reactive mask
 //!   into the same output, at the same place of the title's command list.
-//!   `VICTORY_DLSS_MODE` (dlaa, quality, balanced, performance,
+//!   `MIRANDA_DLSS_MODE` (dlaa, quality, balanced, performance,
 //!   ultraperformance) is the render scale the app patches the title's
 //!   renderer to; the DLSS mode follows the sizes the title then passes.
-//!   `VICTORY_DLSS_PRESET` (default, j, k, l, m) picks the model.
-//! - `VICTORY_FRAMEGEN=1`: DLSS Frame Generation (2x) on our present. The
+//!   `MIRANDA_DLSS_PRESET` (default, j, k, l, m) picks the model.
+//! - `MIRANDA_FRAMEGEN=1`: DLSS Frame Generation (2x) on our present. The
 //!   device's direct queue and the swap chain are made through Streamline's
 //!   proxies; every present tags the depth and motion vectors of the last
 //!   upscaling submitted before it, with constants made from it, and sends
 //!   the latency markers Frame Generation needs (Reflex on). Needs the line
-//!   of submissions (`VICTORY_THIN=1` or `VICTORY_ASYNC_SUBMIT=1`).
-//! - `VICTORY_STREAMLINE_DIR`: the folder of `sl.interposer.dll`, its plugins
+//!   of submissions (`MIRANDA_THIN=1` or `MIRANDA_ASYNC_SUBMIT=1`).
+//! - `MIRANDA_STREAMLINE_DIR`: the folder of `sl.interposer.dll`, its plugins
 //!   and NGX's DLLs (default [`DEFAULT_DIR`]).
 //!
 //! Anything missing (the folder, a signature, a feature on this GPU, the
@@ -46,7 +46,7 @@ use windows::core::Interface;
 
 use crate::object::Object;
 
-/// Where `sl.interposer.dll` is looked for without `VICTORY_STREAMLINE_DIR`.
+/// Where `sl.interposer.dll` is looked for without `MIRANDA_STREAMLINE_DIR`.
 pub const DEFAULT_DIR: &str = r"C:\dev\sdk\streamline-sdk-v2.14.16\bin\x64";
 const INTERPOSER: &str = "sl.interposer.dll";
 /// The project id NGX is given (engine "custom", no NVIDIA application id).
@@ -64,28 +64,28 @@ pub struct Asked {
     pub mode: Mode,
     pub preset: u32,
     pub dir: PathBuf,
-    /// `VICTORY_DLSS_JITTER` and `VICTORY_DLSS_MV`: sign or scale fixes.
+    /// `MIRANDA_DLSS_JITTER` and `MIRANDA_DLSS_MV`: sign or scale fixes.
     pub jitter: [f32; 2],
     pub mvec: [f32; 2],
-    /// `VICTORY_DLSS_REACTIVE=0`: the reactive mask is not given to DLSS.
+    /// `MIRANDA_DLSS_REACTIVE=0`: the reactive mask is not given to DLSS.
     pub reactive: bool,
-    /// `VICTORY_STREAMLINE_LOG=<folder>`: Streamline's own log there, verbose.
+    /// `MIRANDA_STREAMLINE_LOG=<folder>`: Streamline's own log there, verbose.
     pub log_dir: Option<PathBuf>,
-    /// `VICTORY_FRAMEGEN_HUDLESS=0`: with frame generation, no colour
+    /// `MIRANDA_FRAMEGEN_HUDLESS=0`: with frame generation, no colour
     /// without the interface is copied or tagged where the title draws its
     /// interface into the frame (Series X).
     pub hudless: bool,
-    /// `VICTORY_STREAMLINE_PRESENT=1`: with DLSS and no frame generation,
+    /// `MIRANDA_STREAMLINE_PRESENT=1`: with DLSS and no frame generation,
     /// our swap chain is Streamline's proxy of it, so that Streamline sees
     /// the presents (its bookkeeping per frame).
     pub present_hook: bool,
-    /// `VICTORY_FSR_FRAMEGEN=1`: AMD FSR 3 frame generation where DLSS Frame
+    /// `MIRANDA_FSR_FRAMEGEN=1`: AMD FSR 3 frame generation where DLSS Frame
     /// Generation does not run ([`fsr`]), from `fidelityfx_dir`
-    /// (`VICTORY_FIDELITYFX_DIR`).
+    /// (`MIRANDA_FIDELITYFX_DIR`).
     pub fsr_framegen: bool,
     pub fidelityfx_dir: PathBuf,
     /// The Series S profile (the caller sets it; from the environment,
-    /// `VICTORY_MENU_CONSOLE=series-s`). Without DLSS the title's own
+    /// `MIRANDA_MENU_CONSOLE=series-s`). Without DLSS the title's own
     /// FidelityFX upscales, made for the Series S sizes only: FSR 3 frame
     /// generation, which needs that upscaling, runs on Series X with DLSS only.
     pub series_s: bool,
@@ -96,36 +96,36 @@ impl Asked {
     pub fn from_env() -> Result<Self, String> {
         let var = |name: &str| std::env::var(name).ok();
         let on = |name: &str| var(name).is_some_and(|v| v.trim() == "1");
-        let framegen = on("VICTORY_FRAMEGEN");
+        let framegen = on("MIRANDA_FRAMEGEN");
         let fsr_framegen = fsr::asked_from_env();
-        let mode = match var("VICTORY_DLSS_MODE") {
+        let mode = match var("MIRANDA_DLSS_MODE") {
             Some(name) => Mode::from_name(&name).ok_or_else(|| {
-                format!("VICTORY_DLSS_MODE={name}: not one of dlaa, quality, balanced, performance, ultraperformance")
+                format!("MIRANDA_DLSS_MODE={name}: not one of dlaa, quality, balanced, performance, ultraperformance")
             })?,
             // Frame generation alone keeps the scene at the output's size.
-            None if (framegen || fsr_framegen) && !on("VICTORY_DLSS") => Mode::Dlaa,
+            None if (framegen || fsr_framegen) && !on("MIRANDA_DLSS") => Mode::Dlaa,
             None => Mode::Quality,
         };
-        let preset = match var("VICTORY_DLSS_PRESET") {
+        let preset = match var("MIRANDA_DLSS_PRESET") {
             Some(name) => plan::preset(&name)
-                .ok_or_else(|| format!("VICTORY_DLSS_PRESET={name}: not one of default, e, f, j, k, l, m"))?,
+                .ok_or_else(|| format!("MIRANDA_DLSS_PRESET={name}: not one of default, e, f, j, k, l, m"))?,
             None => 0,
         };
         Ok(Asked {
-            dlss: on("VICTORY_DLSS"),
+            dlss: on("MIRANDA_DLSS"),
             framegen,
             mode,
             preset,
-            dir: var("VICTORY_STREAMLINE_DIR").map_or_else(|| PathBuf::from(DEFAULT_DIR), PathBuf::from),
-            jitter: plan::pair(var("VICTORY_DLSS_JITTER").as_deref()),
-            mvec: plan::pair(var("VICTORY_DLSS_MV").as_deref()),
-            reactive: var("VICTORY_DLSS_REACTIVE").is_none_or(|v| v.trim() != "0"),
-            log_dir: var("VICTORY_STREAMLINE_LOG").filter(|v| !v.trim().is_empty() && v.trim() != "0").map(PathBuf::from),
-            hudless: var("VICTORY_FRAMEGEN_HUDLESS").is_none_or(|v| v.trim() != "0"),
-            present_hook: on("VICTORY_STREAMLINE_PRESENT"),
+            dir: var("MIRANDA_STREAMLINE_DIR").map_or_else(|| PathBuf::from(DEFAULT_DIR), PathBuf::from),
+            jitter: plan::pair(var("MIRANDA_DLSS_JITTER").as_deref()),
+            mvec: plan::pair(var("MIRANDA_DLSS_MV").as_deref()),
+            reactive: var("MIRANDA_DLSS_REACTIVE").is_none_or(|v| v.trim() != "0"),
+            log_dir: var("MIRANDA_STREAMLINE_LOG").filter(|v| !v.trim().is_empty() && v.trim() != "0").map(PathBuf::from),
+            hudless: var("MIRANDA_FRAMEGEN_HUDLESS").is_none_or(|v| v.trim() != "0"),
+            present_hook: on("MIRANDA_STREAMLINE_PRESENT"),
             fsr_framegen,
             fidelityfx_dir: fsr::dir_from_env(),
-            series_s: var("VICTORY_MENU_CONSOLE").is_some_and(|c| c.trim() == "series-s"),
+            series_s: var("MIRANDA_MENU_CONSOLE").is_some_and(|c| c.trim() == "series-s"),
         })
     }
 
@@ -435,7 +435,7 @@ struct Facts {
 /// has DLSS when it was only turned off or its files were not found.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum NoDlss {
-    /// Not asked (F1 > DLSS > OFF, or VICTORY_DLSS unset).
+    /// Not asked (F1 > DLSS > OFF, or MIRANDA_DLSS unset).
     TurnedOff,
     /// Asked, but Streamline's files did not load.
     FilesMissing,
@@ -501,13 +501,13 @@ fn notice_of(f: &Facts, dlss_live: bool, fsr_live: bool) -> Vec<String> {
     } else if f.fsr_needs_dlss {
         lines.push("FRAME GEN OFF: FSR 3 NEEDS DLSS UPSCALING ON".into());
         lines.push(match f.no_dlss {
-            Some(NoDlss::FilesMissing) => "NVIDIA DLSS FILES NOT FOUND (VICTORY_STREAMLINE_DIR)",
+            Some(NoDlss::FilesMissing) => "NVIDIA DLSS FILES NOT FOUND (MIRANDA_STREAMLINE_DIR)",
             Some(NoDlss::Card) => "THIS CARD HAS NO DLSS UPSCALING",
             _ => "DLSS UPSCALING IS OFF: TURN IT ON IN F1 > DLSS",
         }.into());
     } else if f.fsr_asked && !f.fsr_loaded {
         lines.push("FRAME GEN OFF: AMD FSR 3 FILES NOT FOUND".into());
-        lines.push("(AMD FIDELITYFX DLLS, VICTORY_FIDELITYFX_DIR)".into());
+        lines.push("(AMD FIDELITYFX DLLS, MIRANDA_FIDELITYFX_DIR)".into());
     } else if no_dlss_fg {
         lines.push("F1 > FRAME GEN TYPE > FSR 3 GIVES 2X ON THIS CARD".into());
     } else if f.dlss_fg_supported {
@@ -521,7 +521,7 @@ fn notice_of(f: &Facts, dlss_live: bool, fsr_live: bool) -> Vec<String> {
 fn load_and_init(asked: &Asked, require_line: bool) -> Result<Available, String> {
     let path = std::path::absolute(asked.dir.join(INTERPOSER)).map_err(|e| e.to_string())?;
     if !path.is_file() {
-        return Err(format!("no {INTERPOSER} in that folder (VICTORY_STREAMLINE_DIR)"));
+        return Err(format!("no {INTERPOSER} in that folder (MIRANDA_STREAMLINE_DIR)"));
     }
     verify_signature(&path)?;
     let sl = load(&path)?;
@@ -534,7 +534,7 @@ fn load_and_init(asked: &Asked, require_line: bool) -> Result<Available, String>
     let framegen_asked = asked.framegen && (!require_line || line_asked());
     if asked.framegen && !framegen_asked {
         tracing::warn!(
-            "DLSS Frame Generation needs the line of submissions (VICTORY_THIN=1 or VICTORY_ASYNC_SUBMIT=1): frame generation stays off"
+            "DLSS Frame Generation needs the line of submissions (MIRANDA_THIN=1 or MIRANDA_ASYNC_SUBMIT=1): frame generation stays off"
         );
     }
     let mut features = Vec::new();
@@ -644,7 +644,7 @@ fn unsafe_zeroed_requirements() -> abi::FeatureRequirements {
 /// presents from its thread, in order with the submissions).
 fn line_asked() -> bool {
     let on = |name: &str| std::env::var_os(name).is_some_and(|v| v == "1");
-    on("VICTORY_THIN") || on("VICTORY_ASYNC_SUBMIT")
+    on("MIRANDA_THIN") || on("MIRANDA_ASYNC_SUBMIT")
 }
 
 unsafe extern "C" fn log_message(kind: u32, message: *const c_char) {
@@ -874,7 +874,7 @@ pub fn serving() -> bool {
     PLAN.get().is_some_and(|p| p.dlss || p.framegen) || fsr::noting()
 }
 
-/// Whether DLSS is to take the title's upscale dispatches (`VICTORY_DLSS=1`
+/// Whether DLSS is to take the title's upscale dispatches (`MIRANDA_DLSS=1`
 /// and Streamline loaded).
 /// The last frame DLSS upscaled: its mode, the scene's size, the output's,
 /// the preset and when (for the F3 panel).
@@ -1065,7 +1065,7 @@ pub(crate) fn swap_chain_made(proxied: bool, error: Option<&windows::core::Error
     }
 }
 
-/// `VICTORY_STREAMLINE_PRESENT=1`, DLSS without frame generation: Streamline's
+/// `MIRANDA_STREAMLINE_PRESENT=1`, DLSS without frame generation: Streamline's
 /// proxy of `swap_chain`, whose Present, ResizeBuffers and GetBuffer run
 /// Streamline's hooks first (its common plugin frees what it retired and
 /// keeps its video memory budget at each present; without it, it logs
@@ -1088,7 +1088,7 @@ pub(crate) fn present_hooked(swap_chain: IDXGISwapChain3) -> IDXGISwapChain3 {
         );
         return swap_chain;
     }
-    tracing::info!("Streamline: our swap chain is Streamline's proxy of it (VICTORY_STREAMLINE_PRESENT=1): it sees every present");
+    tracing::info!("Streamline: our swap chain is Streamline's proxy of it (MIRANDA_STREAMLINE_PRESENT=1): it sees every present");
     PRESENT_HOOKED.store(true, Release);
     // SAFETY: the proxy's one reference, now ours; it implements the swap
     // chain interfaces up to IDXGISwapChain4 and holds the swap chain.
@@ -1380,10 +1380,10 @@ fn take_movie_plane_at(frame: u64, now_ms: u64) -> bool {
 /// The title's 3D scene was upscaled in the last [`SCENE_UPSCALED_MS`]: it is playing, not
 /// showing a full-screen movie, whatever Bink handles it holds open. A looping in-world video
 /// (a television, a screen behind the menu) decodes every frame and held frame generation off
-/// for whole sessions (#1579, #1600). `VICTORY_MOVIE_GATE_SCENE=0`: the gate ignores the scene.
+/// for whole sessions (#1579, #1600). `MIRANDA_MOVIE_GATE_SCENE=0`: the gate ignores the scene.
 fn scene_upscaled_lately() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if !*ON.get_or_init(|| std::env::var_os("VICTORY_MOVIE_GATE_SCENE").is_none_or(|v| v != "0")) {
+    if !*ON.get_or_init(|| std::env::var_os("MIRANDA_MOVIE_GATE_SCENE").is_none_or(|v| v != "0")) {
         return false;
     }
     let last = LAST_UPSCALE.lock().unwrap_or_else(|e| e.into_inner()).map(|l| l.4);
@@ -1616,9 +1616,9 @@ fn record(list: *mut c_void, textures: &Textures, camera: &plan::Camera, pre_exp
     // size (960x540 for 1080p on an RTX 3060 here), so a 1280x720 scene fit none and every
     // upscaling was dropped (a black picture). DLSS takes any render between the mode's
     // minimum and maximum: where the optimal size is smaller than the scene but the range
-    // holds it, the mode is offered at its maximum. `VICTORY_DLSS_RANGE=0`: as before.
+    // holds it, the mode is offered at its maximum. `MIRANDA_DLSS_RANGE=0`: as before.
     // Decided here, not cached: the same output and mode see other render sizes.
-    let range = std::env::var_os("VICTORY_DLSS_RANGE").is_none_or(|v| v != "0");
+    let range = std::env::var_os("MIRANDA_DLSS_RANGE").is_none_or(|v| v != "0");
     let render = camera.render;
     let optimal = |calls: &mut Calls, mode: u32| -> Option<[u32; 2]> {
         let [opt, min, max] = answered(calls, mode)?;
@@ -1644,7 +1644,7 @@ fn record(list: *mut c_void, textures: &Textures, camera: &plan::Camera, pre_exp
         if let Some(fixed) = plan::one_size_for_all(&sizes) {
             let hint = Mode::of_size(fixed, output).map_or_else(String::new, |m| {
                 let series_s = if m == Mode::UltraPerformance && output == [1920, 1080] { ", on Series S the F1 menu's SERIES S PICTURE 640X360" } else { "" };
-                format!(", or render the scene at that size: VICTORY_DLSS_MODE={}{series_s}", m.name())
+                format!(", or render the scene at that size: MIRANDA_DLSS_MODE={}{series_s}", m.name())
             });
             once!(
                 warn,
@@ -1739,7 +1739,7 @@ pub fn upscaler_destroyed(context: usize) {
 const INTERFACE_COMPOSITE: [&str; 2] = ["0602c2384acbb3b2", "a78d088fa55aa495"];
 
 /// Whether draws are looked at for the colour without the interface: frame
-/// generation runs on our swap chain and `VICTORY_FRAMEGEN_HUDLESS` is not 0.
+/// generation runs on our swap chain and `MIRANDA_FRAMEGEN_HUDLESS` is not 0.
 #[inline]
 pub(crate) fn hudless_wanted() -> bool {
     HUDLESS_WANTED.load(Relaxed)
@@ -2090,10 +2090,10 @@ pub(crate) fn present_begins(frame: u64, planes: Planes<'_>, video: bool) -> Opt
     };
     // What is asked right now (the F1 menu changes it while the title runs): off, or the frames
     // shown for each one rendered. The swap chain stays Streamline's proxy either way.
-    // `VICTORY_FRAMEGEN_CYCLE=<presents>` (a check with nobody at the keys): the amount is asked
+    // `MIRANDA_FRAMEGEN_CYCLE=<presents>` (a check with nobody at the keys): the amount is asked
     // anew every that many presents, in turn 2, 4, off and 6, as the settings menu would.
     static CYCLE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-    let every = *CYCLE.get_or_init(|| std::env::var("VICTORY_FRAMEGEN_CYCLE").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0));
+    let every = *CYCLE.get_or_init(|| std::env::var("MIRANDA_FRAMEGEN_CYCLE").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0));
     if every > 0 {
         static PRESENTS: AtomicU32 = AtomicU32::new(0);
         let n = PRESENTS.fetch_add(1, Relaxed);
@@ -2106,7 +2106,7 @@ pub(crate) fn present_begins(frame: u64, planes: Planes<'_>, video: bool) -> Opt
     let times = if on { wanted } else { 0 };
     if on != calls.framegen_on || times != calls.framegen_times {
         let mut options = abi::DlssgOptions::new(if on { abi::DLSSG_ON } else { abi::DLSSG_OFF });
-        // `VICTORY_FRAMEGEN_X=2..6`: frames shown for each one rendered (2 unless set), no more
+        // `MIRANDA_FRAMEGEN_X=2..6`: frames shown for each one rendered (2 unless set), no more
         // than this card and driver generate (the state says how many: 5 on an RTX 50).
         let mut generated = wanted.max(2) - 1;
         // Off too: Streamline refuses an off with more frames than the card makes ("invalid state"), and
@@ -2214,11 +2214,11 @@ unsafe extern "C" fn present_error(error: *const i32) {
 }
 
 /// Frames shown for each one rendered with frame generation on, as asked at the start:
-/// `VICTORY_FRAMEGEN_X=2..6` (2 unless set); 0: ready but off until the settings menu asks.
+/// `MIRANDA_FRAMEGEN_X=2..6` (2 unless set); 0: ready but off until the settings menu asks.
 fn framegen_times() -> u32 {
     static TIMES: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *TIMES.get_or_init(|| {
-        std::env::var("VICTORY_FRAMEGEN_X").ok().and_then(|v| v.trim().parse::<u32>().ok()).map_or(2, |n| if n == 0 { 0 } else { n.clamp(2, 6) })
+        std::env::var("MIRANDA_FRAMEGEN_X").ok().and_then(|v| v.trim().parse::<u32>().ok()).map_or(2, |n| if n == 0 { 0 } else { n.clamp(2, 6) })
     })
 }
 
@@ -2366,9 +2366,9 @@ static CHECK_DEVICE: AtomicBool = AtomicBool::new(false);
 /// 0xC0000409, which some shells show as 9), with frame generation on and
 /// its swap chain still up; with it the exit code is 0 (2026-11-27, SDK
 /// 2.14.16). Nothing of Streamline is called afterwards.
-/// `VICTORY_CHECK_TEARDOWN=0`: left out.
+/// `MIRANDA_CHECK_TEARDOWN=0`: left out.
 fn shut_down() -> Option<String> {
-    if !CHECK_DEVICE.load(Relaxed) || std::env::var("VICTORY_CHECK_TEARDOWN").is_ok_and(|v| v.trim() == "0") {
+    if !CHECK_DEVICE.load(Relaxed) || std::env::var("MIRANDA_CHECK_TEARDOWN").is_ok_and(|v| v.trim() == "0") {
         return None;
     }
     let (sl, host) = (SL.get()?, crate::host::host()?);
@@ -2391,7 +2391,7 @@ fn check_run(output: [u32; 2], device: bool, present: bool) -> Vec<String> {
         Err(why) => return vec![why],
     };
     asked.dlss = true;
-    // (`VICTORY_STREAMLINE_PRESENT=1` is for DLSS without frame generation.)
+    // (`MIRANDA_STREAMLINE_PRESENT=1` is for DLSS without frame generation.)
     asked.framegen = !asked.present_hook;
     let available = match load_and_init(&asked, false) {
         Ok(available) => available,
@@ -2406,7 +2406,7 @@ fn check_run(output: [u32; 2], device: bool, present: bool) -> Vec<String> {
         } else if asked.framegen {
             "NOT supported"
         } else {
-            "not asked for (VICTORY_STREAMLINE_PRESENT=1)"
+            "not asked for (MIRANDA_STREAMLINE_PRESENT=1)"
         }
     ));
     if !device {
@@ -2466,7 +2466,7 @@ fn check_run(output: [u32; 2], device: bool, present: bool) -> Vec<String> {
         textures[DEPTH] = Some((depth.clone(), SHADER_READ));
         textures[MOTION] = Some((motion.clone(), SHADER_READ));
         textures[OUTPUT] = Some((out, UNORDERED));
-        // (`VICTORY_STREAMLINE_PRESENT=1`: DLSS alone, with a present through
+        // (`MIRANDA_STREAMLINE_PRESENT=1`: DLSS alone, with a present through
         // Streamline's proxy of our swap chain after each upscaling, more of
         // them than Streamline waits for a present.)
         let hooked = present && asked.present_hook && !framegen;
@@ -2507,7 +2507,7 @@ fn check_run(output: [u32; 2], device: bool, present: bool) -> Vec<String> {
         }
         lines.push(if hooked {
             format!(
-                "DLSS ran 120 times on stand-in textures with a present after each; our swap chain is {}Streamline's proxy of it (VICTORY_STREAMLINE_PRESENT=1); the device is fine",
+                "DLSS ran 120 times on stand-in textures with a present after each; our swap chain is {}Streamline's proxy of it (MIRANDA_STREAMLINE_PRESENT=1); the device is fine",
                 if PRESENT_HOOKED.load(Relaxed) { "" } else { "NOT " }
             )
         } else {

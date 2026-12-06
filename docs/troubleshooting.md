@@ -20,8 +20,8 @@ closes within seconds.
 
 ## C: drive full
 
-Set `VICTORY_HOME` to another folder, once, in a command prompt:
-`setx VICTORY_HOME D:\victory`. Then start `miranda.exe` from a new window.
+Set `MIRANDA_HOME` to another folder, once, in a command prompt:
+`setx MIRANDA_HOME D:\victory`. Then start `miranda.exe` from a new window.
 Settings, saves, caches, logs and the downloads all go there instead of
 `%LOCALAPPDATA%\victory`. To keep what you have, move that folder's contents
 there first.

@@ -262,13 +262,13 @@ pub(super) enum Mode {
     Both,
 }
 
-/// `VICTORY_DUALSENSE`, named before the DualShock 4 was read and kept for
+/// `MIRANDA_DUALSENSE`, named before the DualShock 4 was read and kept for
 /// both: 0 reads no PlayStation pad, 1 reads them beside XInput's pads, and
 /// anything else only while XInput lists none.
 #[cfg(windows)]
 pub(super) fn mode() -> Mode {
     static MODE: std::sync::LazyLock<Mode> =
-        std::sync::LazyLock::new(|| match std::env::var("VICTORY_DUALSENSE").as_deref() {
+        std::sync::LazyLock::new(|| match std::env::var("MIRANDA_DUALSENSE").as_deref() {
             Ok("0") => Mode::Off,
             Ok("1") => Mode::Both,
             _ => Mode::Auto,
@@ -1149,7 +1149,7 @@ mod tests {
     }
 
     /// With a pad connected: rumbles each PlayStation pad for a second, then
-    /// prints every change of state for `VICTORY_PAD_SECONDS` (default 20).
+    /// prints every change of state for `MIRANDA_PAD_SECONDS` (default 20).
     #[cfg(windows)]
     #[test]
     #[ignore = "needs a pad: cargo test -p miranda-hle connected_playstation_pads -- --ignored --nocapture"]
@@ -1168,7 +1168,7 @@ mod tests {
         for &id in &ids {
             rumble(id, 0, 0);
         }
-        let seconds = std::env::var("VICTORY_PAD_SECONDS")
+        let seconds = std::env::var("MIRANDA_PAD_SECONDS")
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or(20);

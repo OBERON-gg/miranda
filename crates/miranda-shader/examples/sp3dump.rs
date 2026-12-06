@@ -1,6 +1,6 @@
 //! Prints the console's native GFX10 code of shader containers in SP3 syntax:
 //! `cargo run -p miranda-shader --example sp3dump -- <file.cdxil> ...`
-//! (the `.cdxil` files `VICTORY_SHADER_SAVE=<dir>` writes). One line per
+//! (the `.cdxil` files `MIRANDA_SHADER_SAVE=<dir>` writes). One line per
 //! instruction: its byte offset and its text.
 
 use miranda_shader::{Container, FourCC, gfx10, native_programs};

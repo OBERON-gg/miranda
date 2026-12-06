@@ -1,6 +1,6 @@
 //! Where each host submission would go if the title's compute queues had a
 //! host queue of their own, and what it would have to wait for there
-//! (`VICTORY_ASYNC_QUEUE=plan`). Only a plan: everything still runs on the one
+//! (`MIRANDA_ASYNC_QUEUE=plan`). Only a plan: everything still runs on the one
 //! direct queue, as before; the frame line says how the plan came out.
 //!
 //! Why a plan and not the queue: a list runs only on a queue of its own type
@@ -246,7 +246,7 @@ impl Plan {
 }
 
 /// Whether submissions are planned for two queues
-/// (`VICTORY_ASYNC_QUEUE=plan`; off by default).
+/// (`MIRANDA_ASYNC_QUEUE=plan`; off by default).
 ///
 /// The gameplay frame is about 45 ms, and the card is busy for most of it
 /// running about 11,000 small commands at 130-140 W of its 220: it waits on
@@ -257,19 +257,19 @@ impl Plan {
 /// Whether giving it a host queue of its own is worth the work it takes is
 /// what this plan is for: how many submissions would go there, how many
 /// would stay for what they hold, and how many waits between the queues
-/// it would take. `VICTORY_ASYNC_QUEUE=1` (the queue itself) is not built:
+/// it would take. `MIRANDA_ASYNC_QUEUE=1` (the queue itself) is not built:
 /// it plans and says so.
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| match std::env::var("VICTORY_ASYNC_QUEUE").as_deref() {
+    *ON.get_or_init(|| match std::env::var("MIRANDA_ASYNC_QUEUE").as_deref() {
         Ok("plan") => {
-            tracing::info!("submissions are planned for a compute queue beside the direct queue (VICTORY_ASYNC_QUEUE=plan); everything runs as before");
+            tracing::info!("submissions are planned for a compute queue beside the direct queue (MIRANDA_ASYNC_QUEUE=plan); everything runs as before");
             true
         }
         Ok("1") => {
             tracing::warn!(
-                "VICTORY_ASYNC_QUEUE=1: the title's compute work on a host compute queue is not built (its lists are recorded as \
-                 direct lists); planned only, as with VICTORY_ASYNC_QUEUE=plan, and everything runs on the direct queue"
+                "MIRANDA_ASYNC_QUEUE=1: the title's compute work on a host compute queue is not built (its lists are recorded as \
+                 direct lists); planned only, as with MIRANDA_ASYNC_QUEUE=plan, and everything runs on the direct queue"
             );
             true
         }
@@ -446,7 +446,7 @@ pub(crate) fn line(frames: f64) {
     let s: Vec<f64> = STATS.iter().map(|s| s.swap(0, Relaxed) as f64 / frames).collect();
     let waits: f64 = s[WAITS..].iter().sum();
     tracing::info!(
-        "two host queues, planned per frame (VICTORY_ASYNC_QUEUE; everything runs on the direct queue): submissions of the \
+        "two host queues, planned per frame (MIRANDA_ASYNC_QUEUE; everything runs on the direct queue): submissions of the \
          title's direct queue {:.1}, of its compute queues {:.1} ({:.1} lists), of its copy queues {:.1}, ours or not known {:.1}; \
          of the compute queues' submissions, {:.1} read a texture in both read states (a compute list would name the first \
          alone), {:.1} begin or end a texture in a drawing state and {:.1} copy depth twins (both stay on the direct queue), \

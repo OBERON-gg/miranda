@@ -2,7 +2,7 @@
 //! the pass over the heap's buffer views (`crate::draw`), which took 12 to 17
 //! ms of one recording thread at the frame's first list that needs it, with
 //! the submission of that list, and of those behind it, waiting.
-//! `VICTORY_HEAP_PASS_ASIDE=0`: done where it is needed, as before.
+//! `MIRANDA_HEAP_PASS_ASIDE=0`: done where it is needed, as before.
 //!
 //! What it finds are refreshes of host copies, which are steps of the list
 //! for its submission, and what it makes are descriptors, which the card
@@ -44,7 +44,7 @@ impl Coming {
 
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_HEAP_PASS_ASIDE").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_HEAP_PASS_ASIDE").is_none_or(|v| v != "0"))
 }
 
 type Job = Box<dyn FnOnce() + Send>;

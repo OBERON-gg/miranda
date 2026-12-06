@@ -1,6 +1,6 @@
 //! Where the layer's own device memory goes: by pool (what it is for) and
 //! by place (the card's memory or the PC's), with the process's commit
-//! beside it, in a log line every five seconds (`VICTORY_MEMORY_POOLS=1`;
+//! beside it, in a log line every five seconds (`MIRANDA_MEMORY_POOLS=1`;
 //! off by default).
 //!
 //! Why: private bytes reached 36 to 41 GB while the world loaded on a 32 GB
@@ -55,10 +55,10 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::core::{GUID, HRESULT, IUnknown, Interface};
 
 /// Whether memory is counted by pool and the line is logged
-/// (`VICTORY_MEMORY_POOLS=1`; off by default).
+/// (`MIRANDA_MEMORY_POOLS=1`; off by default).
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_MEMORY_POOLS").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_MEMORY_POOLS").is_some_and(|v| v == "1"))
 }
 
 /// What memory is for.
@@ -764,7 +764,7 @@ pub(crate) struct Process {
     /// memory the card holds in use; `None` before the device is there.
     pub(crate) card: Option<[u64; 3]>,
     /// The bytes alive in the Rust heap, if it is counted
-    /// (`VICTORY_HEAP_COUNT=1`, `crate::heapcount`).
+    /// (`MIRANDA_HEAP_COUNT=1`, `crate::heapcount`).
     pub(crate) heap: Option<u64>,
 }
 
@@ -798,7 +798,7 @@ pub(crate) fn totals_text(p: &Process, s: &Snapshot, watch: &Watch) -> String {
         None => "the Rust heap, the title's own memory, the driver's and the runtime's".to_owned(),
     };
     format!(
-        "memory pools (VICTORY_MEMORY_POOLS=1): the process has {} MB committed{peak} (PagefileUsage: the commit of mapped sections is not in it) and the PC {} MB left to commit{least}; the pools name {} MB of the PC's memory, so {} MB of the process's commit are in no pool ({rest}); {named}",
+        "memory pools (MIRANDA_MEMORY_POOLS=1): the process has {} MB committed{peak} (PagefileUsage: the commit of mapped sections is not in it) and the PC {} MB left to commit{least}; the pools name {} MB of the PC's memory, so {} MB of the process's commit are in no pool ({rest}); {named}",
         mb(p.private),
         mb(p.left),
         mb(pc),
@@ -860,7 +860,7 @@ pub(crate) fn start() {
         });
         tracing::info!(
             line = thread.is_ok(),
-            "the memory by pool is logged every 5 s (VICTORY_MEMORY_POOLS=1): what the layer's resources, heaps, descriptor heaps and command allocators hold, by pool and place, beside the process's commit"
+            "the memory by pool is logged every 5 s (MIRANDA_MEMORY_POOLS=1): what the layer's resources, heaps, descriptor heaps and command allocators hold, by pool and place, beside the process's commit"
         );
     });
 }

@@ -7,14 +7,14 @@
 #   .\scripts\play-nvidia.ps1 -Exe ... -SeriesS             Series S profile (1280x720 inside, faster, softer)
 #   .\scripts\play-nvidia.ps1 -Exe ... -Build diag          diagnostics build (slower; captures, timelines)
 #   .\scripts\play-nvidia.ps1 -Exe ... -Build dist          release build with link-time optimisation (a 2.5-minute build)
-#   .\scripts\play-nvidia.ps1 -Exe ... -More @{VICTORY_AMBIENT_SPECULAR='0'}   add or override switches
+#   .\scripts\play-nvidia.ps1 -Exe ... -More @{MIRANDA_AMBIENT_SPECULAR='0'}   add or override switches
 #
 # In the game, F1 opens a settings menu (arrow keys pick and change, Enter does it). What it saves goes to
 # victory-settings.txt in the repository's folder and is applied here at every start, over the options above;
 # delete that file to go back to them.
 #
 # Build first (README). Run from a normal window, not as administrator. Each run writes a log to
-# %LOCALAPPDATA%\victory\logs. Every VICTORY_... switch is described in a comment where the code reads it.
+# %LOCALAPPDATA%\victory\logs. Every MIRANDA_... switch is described in a comment where the code reads it.
 param(
     [Parameter(Mandatory)][string]$Exe,
     [ValidateSet('diag', 'release', 'dist')][string]$Build = 'release',
@@ -36,15 +36,15 @@ param(
     # (The default now; still taken.)
     [switch]$NoFrameGenReady,
     # Which frame generation: auto (DLSS Frame Generation where it runs, else AMD's FSR 3), dlss, or fsr (FSR 3
-    # even on an RTX 40/50; 2X only). FSR 3 needs AMD's FidelityFX DLLs (VICTORY_FIDELITYFX_DIR, else
+    # even on an RTX 40/50; 2X only). FSR 3 needs AMD's FidelityFX DLLs (MIRANDA_FIDELITYFX_DIR, else
     # amd-sdk\FidelityFX\bin here, where Get-AMD-FSR.cmd puts them) and, on Series X, DLSS for the upscaling (the title's own takes Series S sizes).
     [ValidateSet('auto', 'dlss', 'fsr')][string]$FgType = 'auto',
     # Frames begin every 1/Fps s whatever the title asks (it asks 1/30). 1000, the default: no cap, a frame
     # begins as soon as the last is done. 30: the title's own rate.
     [ValidateRange(1, 1000)][int]$Fps = 1000,
-    # -Fps also gives the title its own frame rate (VICTORY_FRAME_INTERVAL_MS), so that its simulation steps by the
+    # -Fps also gives the title its own frame rate (MIRANDA_FRAME_INTERVAL_MS), so that its simulation steps by the
     # time that passed: with only our clock faster, each frame still moved game time 1/30 s and above 30 fps the game
-    # ran fast. -FixedStep: our clock alone (VICTORY_FRAME_INTERVAL_US), as before.
+    # ran fast. -FixedStep: our clock alone (MIRANDA_FRAME_INTERVAL_US), as before.
     [switch]$FixedStep,
     # Every shader and the loading pipelines made first (`victory preload`), then the game; the F1 menu's
     # PRELOAD SHADERS starts this again with it.
@@ -52,149 +52,149 @@ param(
     [hashtable]$More = @{}
 )
 $repo = Split-Path $PSScriptRoot -Parent
-# The F1 menu's "PRELOAD SHADERS" restarts this with -Preload (and VICTORY_PRELOAD=1, read here before the
+# The F1 menu's "PRELOAD SHADERS" restarts this with -Preload (and MIRANDA_PRELOAD=1, read here before the
 # switches below are cleared).
-$preload = $Preload -or $env:VICTORY_PRELOAD -eq '1'
-# What the F1 menu saved: its own choices (VICTORY_MENU_...) stand in for this script's options, and its
+$preload = $Preload -or $env:MIRANDA_PRELOAD -eq '1'
+# What the F1 menu saved: its own choices (MIRANDA_MENU_...) stand in for this script's options, and its
 # switches go over the settings below. An empty value unsets a switch.
 $menuFile = Join-Path $repo 'victory-settings.txt'
 $menu = [ordered]@{}
 if (Test-Path -LiteralPath $menuFile) {
     foreach ($line in Get-Content -LiteralPath $menuFile) {
-        if ($line -match '^\s*(VICTORY_[A-Z0-9_]+)\s*=(.*)$') { $menu[$Matches[1]] = $Matches[2].Trim() }
+        if ($line -match '^\s*(MIRANDA_[A-Z0-9_]+)\s*=(.*)$') { $menu[$Matches[1]] = $Matches[2].Trim() }
     }
 }
 $fpsWanted = $Fps
-if ($menu.Contains('VICTORY_MENU_CONSOLE')) { $SeriesS = $menu['VICTORY_MENU_CONSOLE'] -eq 'series-s' }
-if ($menu['VICTORY_MENU_RES'] -in '1440', '1080to1440', '4k') { $Res = $menu['VICTORY_MENU_RES'] }
-if ($menu['VICTORY_MENU_DLSS'] -in 'off', 'dlaa', 'quality', 'balanced', 'performance') { $Dlss = $menu['VICTORY_MENU_DLSS'] }
+if ($menu.Contains('MIRANDA_MENU_CONSOLE')) { $SeriesS = $menu['MIRANDA_MENU_CONSOLE'] -eq 'series-s' }
+if ($menu['MIRANDA_MENU_RES'] -in '1440', '1080to1440', '4k') { $Res = $menu['MIRANDA_MENU_RES'] }
+if ($menu['MIRANDA_MENU_DLSS'] -in 'off', 'dlaa', 'quality', 'balanced', 'performance') { $Dlss = $menu['MIRANDA_MENU_DLSS'] }
 $timesWanted = $FrameGenX
-if ($menu.Contains('VICTORY_MENU_FRAMEGEN')) {
+if ($menu.Contains('MIRANDA_MENU_FRAMEGEN')) {
     # 0: off; 2 to 6: that many frames shown for each one rendered (1, from an older file: 2).
-    $FrameGen = $menu['VICTORY_MENU_FRAMEGEN'] -match '^[1-6]$'
-    if ($menu['VICTORY_MENU_FRAMEGEN'] -match '^[2-6]$') { $timesWanted = [int]$menu['VICTORY_MENU_FRAMEGEN'] }
+    $FrameGen = $menu['MIRANDA_MENU_FRAMEGEN'] -match '^[1-6]$'
+    if ($menu['MIRANDA_MENU_FRAMEGEN'] -match '^[2-6]$') { $timesWanted = [int]$menu['MIRANDA_MENU_FRAMEGEN'] }
 }
-if ($menu['VICTORY_MENU_FG_TYPE'] -in 'auto', 'dlss', 'fsr') { $FgType = $menu['VICTORY_MENU_FG_TYPE'] }
-if ($menu['VICTORY_MENU_FPS'] -match '^\d+$' -and [int]$menu['VICTORY_MENU_FPS'] -ge 1 -and [int]$menu['VICTORY_MENU_FPS'] -le 1000) { $fpsWanted = [int]$menu['VICTORY_MENU_FPS'] }
+if ($menu['MIRANDA_MENU_FG_TYPE'] -in 'auto', 'dlss', 'fsr') { $FgType = $menu['MIRANDA_MENU_FG_TYPE'] }
+if ($menu['MIRANDA_MENU_FPS'] -match '^\d+$' -and [int]$menu['MIRANDA_MENU_FPS'] -ge 1 -and [int]$menu['MIRANDA_MENU_FPS'] -le 1000) { $fpsWanted = [int]$menu['MIRANDA_MENU_FPS'] }
 $settings = @{
     # Submission and copy machinery
-    VICTORY_THIN = '1'; VICTORY_JOIN_PARTS = '8'; VICTORY_RELAY = '2'; VICTORY_RELAY_COPY = '1'; VICTORY_WIDE_BACK = '1'
-    VICTORY_CARD_REHASH_RUNS = '1'; VICTORY_JOIN_COPIES = '1'; VICTORY_CARD_STEPS = '2'
-    # Not VICTORY_CARD_AWAKE (a compute job kept running between submissions): slower in the game, 17.4 fps against
-    # 19.0 on an RTX 4070 Ti SUPER, and it held a menu back (#771). -More @{VICTORY_CARD_AWAKE='1'} turns it on.
-    VICTORY_CARD_BUFFERS_MIN_KB = '64'; VICTORY_INDIRECT_WINDOW = '1'; VICTORY_INDIRECT_BATCH = '2'
-    VICTORY_UPLOAD_AHEAD = '1'; VICTORY_SHOW_AFTER = '1'; VICTORY_MAP_THREADS = '1'
+    MIRANDA_THIN = '1'; MIRANDA_JOIN_PARTS = '8'; MIRANDA_RELAY = '2'; MIRANDA_RELAY_COPY = '1'; MIRANDA_WIDE_BACK = '1'
+    MIRANDA_CARD_REHASH_RUNS = '1'; MIRANDA_JOIN_COPIES = '1'; MIRANDA_CARD_STEPS = '2'
+    # Not MIRANDA_CARD_AWAKE (a compute job kept running between submissions): slower in the game, 17.4 fps against
+    # 19.0 on an RTX 4070 Ti SUPER, and it held a menu back (#771). -More @{MIRANDA_CARD_AWAKE='1'} turns it on.
+    MIRANDA_CARD_BUFFERS_MIN_KB = '64'; MIRANDA_INDIRECT_WINDOW = '1'; MIRANDA_INDIRECT_BATCH = '2'
+    MIRANDA_UPLOAD_AHEAD = '1'; MIRANDA_SHOW_AFTER = '1'; MIRANDA_MAP_THREADS = '1'
     # Shader writes into big write-combined copies stay on the card (-5 ms a frame)
-    VICTORY_WC_NO_BACK = '1'; VICTORY_WC_NO_BACK_MIN_KB = '1024'
+    MIRANDA_WC_NO_BACK = '1'; MIRANDA_WC_NO_BACK_MIN_KB = '1024'
     # The title's page-mapping copies kept without Windows views (no cutscene freezes at scene cuts)
-    VICTORY_SOFT_VIEWS = 'copies'
+    MIRANDA_SOFT_VIEWS = 'copies'
     # Textures: pool with no blocks made ahead, 32 ms a pass, no catch-up, levels not on demand (sharp)
-    VICTORY_TEXTURE_POOL = '1'; VICTORY_ALIAS_TARGETS = '0'; VICTORY_PARTIAL_WRITTEN = '1'; VICTORY_RIPE_BLOCKS = '0'; VICTORY_TEXTURE_NO_WAIT = '1'; VICTORY_TEXTURE_CATCHUP = '0'
-    VICTORY_TEXTURE_STAGE_MS = '32'; VICTORY_LEVELS_ON_DEMAND = '0'
-    VICTORY_PRELUDE_UPLOADS = '1'; VICTORY_SHOW_NEW_LATER = '1'; VICTORY_POOL_SMALL = '0'; VICTORY_TABLED_REREAD = '1'
-    VICTORY_QUEUE_HOST_TEXTURES = '0'
+    MIRANDA_TEXTURE_POOL = '1'; MIRANDA_ALIAS_TARGETS = '0'; MIRANDA_PARTIAL_WRITTEN = '1'; MIRANDA_RIPE_BLOCKS = '0'; MIRANDA_TEXTURE_NO_WAIT = '1'; MIRANDA_TEXTURE_CATCHUP = '0'
+    MIRANDA_TEXTURE_STAGE_MS = '32'; MIRANDA_LEVELS_ON_DEMAND = '0'
+    MIRANDA_PRELUDE_UPLOADS = '1'; MIRANDA_SHOW_NEW_LATER = '1'; MIRANDA_POOL_SMALL = '0'; MIRANDA_TABLED_REREAD = '1'
+    MIRANDA_QUEUE_HOST_TEXTURES = '0'
     # Descriptor heaps' records
-    VICTORY_HEAP_SYNC_FIRST = '1'; VICTORY_SYNC_IN_PLACE = '1'; VICTORY_SPANS_QUICK = '1'; VICTORY_SYNC_FINE = '1'
-    VICTORY_HEAP_SYNC_AT_SUBMIT = '1'
+    MIRANDA_HEAP_SYNC_FIRST = '1'; MIRANDA_SYNC_IN_PLACE = '1'; MIRANDA_SPANS_QUICK = '1'; MIRANDA_SYNC_FINE = '1'
+    MIRANDA_HEAP_SYNC_AT_SUBMIT = '1'
     # Light without the title's ray tracing: an estimate of indirect light and of reflections
-    VICTORY_AMBIENT = '0.8'; VICTORY_AMBIENT_AIR = '1.5'; VICTORY_AMBIENT_SPECULAR = '1'
+    MIRANDA_AMBIENT = '0.8'; MIRANDA_AMBIENT_AIR = '1.5'; MIRANDA_AMBIENT_SPECULAR = '1'
     # Pixel programs keep the console's early depth test
-    VICTORY_EARLY_DEPTH = '1'
+    MIRANDA_EARLY_DEPTH = '1'
     # 默认跳过人脸重定位和热浪；人脸重定位的新 Wave32 路径由 PLAY_FACES_FIX 启用。
     # Left out: the face-relocation compute and the heat-haze pass
-    VICTORY_LEAVE_OUT = '02384a60fda6f2d0,731a39171b568298'
+    MIRANDA_LEAVE_OUT = '02384a60fda6f2d0,731a39171b568298'
     # Pipelines the title makes are written down, so `victory warm` can make them ahead
-    VICTORY_PIPELINE_BOOK = '1'
+    MIRANDA_PIPELINE_BOOK = '1'
     # Pipelines the library cannot hold are made again every start: 12 makers at normal priority and no slow limit
     # finish them before the world (38-46 s, not 170 s). Intro cutscene 18.5 -> 26-27 FPS, no half-second stalls.
     # The wait stays at 500 ms: at 50 ms a pass a face needs is dropped.
-    VICTORY_PIPELINE_LOWEST = '0'; VICTORY_PIPELINE_WORKERS = '12'; VICTORY_PIPELINE_SLOW = '0'
+    MIRANDA_PIPELINE_LOWEST = '0'; MIRANDA_PIPELINE_WORKERS = '12'; MIRANDA_PIPELINE_SLOW = '0'
     # Memory stack (skornuta): unused texture slots given back, old allocators taken anew, small buffers packed
-    VICTORY_SLOT_EVICT = '1'
-    VICTORY_ALLOCATOR_TRIM = '1'
-    VICTORY_BUDGET_PACK = '1'
+    MIRANDA_SLOT_EVICT = '1'
+    MIRANDA_ALLOCATOR_TRIM = '1'
+    MIRANDA_BUDGET_PACK = '1'
     # The stream pool as 1 MB sections, free ones given back to Windows (about 2 GB more commit left)
-    VICTORY_POOL_RECYCLE = '1'; VICTORY_POOL_DS_NOTICE = '1'
+    MIRANDA_POOL_RECYCLE = '1'; MIRANDA_POOL_DS_NOTICE = '1'
     # As `miranda.exe play` sets them (apps/miranda/src/play.rs): a frame's texture passes within 8 ms together,
     # helpers woken at each submission's start, the layer's threads a frame waits for above normal priority
     # (cutscene worst second 74.8 -> 63.8 ms)
-    VICTORY_TEXSPK_PASS_MS = '8'; VICTORY_PASSES_HOT = '1'; VICTORY_HELPER_PRIORITY = '1'
+    MIRANDA_TEXSPK_PASS_MS = '8'; MIRANDA_PASSES_HOT = '1'; MIRANDA_HELPER_PRIORITY = '1'
     # As play-framegen.ps1 sets it (Vice-Tay): fills behind a title copy at its place in a list kept in
     # order on the card, not refused and waited for (host/card_steps.rs, placed_order)
-    VICTORY_PLACED_ORDER = '1'
+    MIRANDA_PLACED_ORDER = '1'
 }
 # Worker pools for 16/24+ logical CPUs, as play-framegen.ps1 sets them (AnyXboxX, RTX 4070 SUPER: heavy
 # scenes +22-29 %); the defaults are sized for 8 threads.
 $cpus = [Environment]::ProcessorCount
 if ($cpus -ge 16) {
-    $settings.VICTORY_THIN_THREADS = '12'; $settings.VICTORY_UNDER_THREADS = '8'
-    $settings.VICTORY_LAND_THREADS = if ($cpus -ge 24) { '8' } else { '6' }
+    $settings.MIRANDA_THIN_THREADS = '12'; $settings.MIRANDA_UNDER_THREADS = '8'
+    $settings.MIRANDA_LAND_THREADS = if ($cpus -ge 24) { '8' } else { '6' }
 }
 if (-not $SeriesS) {
-    if ($Res -eq '1440') { $settings.VICTORY_NATIVE_1440P = '1' }
-    elseif ($Res -eq '1080to1440') { $settings.VICTORY_RENDER_1080P = '1' }
+    if ($Res -eq '1440') { $settings.MIRANDA_NATIVE_1440P = '1' }
+    elseif ($Res -eq '1080to1440') { $settings.MIRANDA_RENDER_1080P = '1' }
 }
 if ($Dlss -ne 'off') {
-    # NVIDIA's files: where VICTORY_STREAMLINE_DIR says, else where Get-NVIDIA-DLSS.cmd puts them.
-    $sl = if ($env:VICTORY_STREAMLINE_DIR) { $env:VICTORY_STREAMLINE_DIR } else { Join-Path $repo 'nvidia-sdk\Streamline\bin\x64' }
+    # NVIDIA's files: where MIRANDA_STREAMLINE_DIR says, else where Get-NVIDIA-DLSS.cmd puts them.
+    $sl = if ($env:MIRANDA_STREAMLINE_DIR) { $env:MIRANDA_STREAMLINE_DIR } else { Join-Path $repo 'nvidia-sdk\Streamline\bin\x64' }
     if (Test-Path (Join-Path $sl 'sl.interposer.dll')) {
         # Absolute: the title is started from the repository's folder, where a relative path is not found.
         $sl = (Resolve-Path -LiteralPath $sl).ProviderPath
-        $settings.VICTORY_DLSS = '1'; $settings.VICTORY_DLSS_MODE = $Dlss; $settings.VICTORY_STREAMLINE_DIR = $sl
-        if ($FrameGen) { $settings.VICTORY_FRAMEGEN = '1'; $settings.VICTORY_FRAMEGEN_X = [string]$timesWanted }
-        elseif ($FrameGenReady -and -not $NoFrameGenReady) { $settings.VICTORY_FRAMEGEN = '1'; $settings.VICTORY_FRAMEGEN_X = '0' }   # ready, off
+        $settings.MIRANDA_DLSS = '1'; $settings.MIRANDA_DLSS_MODE = $Dlss; $settings.MIRANDA_STREAMLINE_DIR = $sl
+        if ($FrameGen) { $settings.MIRANDA_FRAMEGEN = '1'; $settings.MIRANDA_FRAMEGEN_X = [string]$timesWanted }
+        elseif ($FrameGenReady -and -not $NoFrameGenReady) { $settings.MIRANDA_FRAMEGEN = '1'; $settings.MIRANDA_FRAMEGEN_X = '0' }   # ready, off
         # Frame generation takes 1.5 to 2 GB of the card's memory, which the layer otherwise fills with textures up
         # to nine tenths of its budget (on a 12 GB card it then ran out: no generated frames). On from the start, it
         # is left a fifth of the budget; ready but off, a little less is held back.
-        if ($settings.VICTORY_FRAMEGEN -eq '1') {
-            $settings.VICTORY_TEXTURE_ROOM_PERCENT = if ($FrameGen -and $timesWanted -gt 2) { '74' } elseif ($FrameGen) { '80' } else { '86' }
+        if ($settings.MIRANDA_FRAMEGEN -eq '1') {
+            $settings.MIRANDA_TEXTURE_ROOM_PERCENT = if ($FrameGen -and $timesWanted -gt 2) { '74' } elseif ($FrameGen) { '80' } else { '86' }
         }
     } else {
         Write-Host "No NVIDIA files in ${sl}: running without DLSS and frame generation. Get-NVIDIA-DLSS.cmd in the"
-        Write-Host "repository folder fetches them from NVIDIA once (about 70 MB); VICTORY_STREAMLINE_DIR names another folder."
+        Write-Host "repository folder fetches them from NVIDIA once (about 70 MB); MIRANDA_STREAMLINE_DIR names another folder."
     }
 }
 # AMD FSR 3 frame generation: made ready as DLSS Frame Generation is (on, or ready and off for the F1 menu).
 # auto: the layer uses it only where DLSS Frame Generation does not run; fsr: DLSS Frame Generation is not asked.
 if ($FgType -ne 'dlss' -and ($FrameGen -or ($FrameGenReady -and -not $NoFrameGenReady))) {
-    $fx = if ($env:VICTORY_FIDELITYFX_DIR) { $env:VICTORY_FIDELITYFX_DIR } else { Join-Path $repo 'amd-sdk\FidelityFX\bin' }
+    $fx = if ($env:MIRANDA_FIDELITYFX_DIR) { $env:MIRANDA_FIDELITYFX_DIR } else { Join-Path $repo 'amd-sdk\FidelityFX\bin' }
     if (Test-Path -LiteralPath $fx) { $fx = (Resolve-Path -LiteralPath $fx).ProviderPath }
     # Asked whatever is here: the layer checks the files and the card, and the start's notice (on the picture for
     # its first 30 s, and in this window) says what runs and why not. On Series X without DLSS it stays off: the
     # title's own upscaling, which it needs, takes the Series S sizes only.
-    $settings.VICTORY_FSR_FRAMEGEN = '1'; $settings.VICTORY_FIDELITYFX_DIR = $fx
+    $settings.MIRANDA_FSR_FRAMEGEN = '1'; $settings.MIRANDA_FIDELITYFX_DIR = $fx
     if (-not (Test-Path (Join-Path $fx 'amd_fidelityfx_framegeneration_dx12.dll'))) {
         Write-Host "No AMD FSR 3 files in ${fx}: Get-AMD-FSR.cmd in the repository's folder fetches them from AMD (about"
         Write-Host '30 MB, once). Needed only on cards without DLSS frame generation, or with FSR 3 chosen in F1.'
     }
-    if ($FgType -eq 'fsr') { $settings.Remove('VICTORY_FRAMEGEN') }
-    if (-not $settings.VICTORY_FRAMEGEN_X) { $settings.VICTORY_FRAMEGEN_X = if ($FrameGen) { [string]$timesWanted } else { '0' } }
-    if (-not $settings.VICTORY_TEXTURE_ROOM_PERCENT) { $settings.VICTORY_TEXTURE_ROOM_PERCENT = if ($FrameGen) { '80' } else { '86' } }
+    if ($FgType -eq 'fsr') { $settings.Remove('MIRANDA_FRAMEGEN') }
+    if (-not $settings.MIRANDA_FRAMEGEN_X) { $settings.MIRANDA_FRAMEGEN_X = if ($FrameGen) { [string]$timesWanted } else { '0' } }
+    if (-not $settings.MIRANDA_TEXTURE_ROOM_PERCENT) { $settings.MIRANDA_TEXTURE_ROOM_PERCENT = if ($FrameGen) { '80' } else { '86' } }
 }
-if ($FixedStep) { $settings.VICTORY_FRAME_INTERVAL_US = [string][int][math]::Round(1000000 / $fpsWanted) }
+if ($FixedStep) { $settings.MIRANDA_FRAME_INTERVAL_US = [string][int][math]::Round(1000000 / $fpsWanted) }
 elseif ($fpsWanted -ge 1000) {
     # No wait of ours, and the title told 59 (not its "no limit", which halves a per-frame scale of its own):
     # real speed from 15 to 59 rendered frames a second, measured 0.985x at 30-36.
-    $settings.VICTORY_FRAME_INTERVAL_MS = '0'; $settings.VICTORY_TITLE_FPS = '59'
+    $settings.MIRANDA_FRAME_INTERVAL_MS = '0'; $settings.MIRANDA_TITLE_FPS = '59'
 }
-else { $settings.VICTORY_FRAME_INTERVAL_MS = ([math]::Round(1000 / $fpsWanted, 3)).ToString([Globalization.CultureInfo]::InvariantCulture) }
+else { $settings.MIRANDA_FRAME_INTERVAL_MS = ([math]::Round(1000 / $fpsWanted, 3)).ToString([Globalization.CultureInfo]::InvariantCulture) }
 foreach ($k in $menu.Keys) {
-    if ($k -like 'VICTORY_MENU_*') { continue }
+    if ($k -like 'MIRANDA_MENU_*') { continue }
     if ($menu[$k]) { $settings[$k] = $menu[$k] } else { $settings.Remove($k) }
 }
 foreach ($k in $More.Keys) { $settings[$k] = $More[$k] }
 $console = if ($SeriesS) { 'series-s' } else { 'series-x' }
 # For the menu: what it shows as the current choices, where it saves, and how it starts the game again
 # (-More is not carried over a restart from the menu).
-$settings.VICTORY_MENU_CONSOLE = $console
-$settings.VICTORY_MENU_RES = $Res
-$settings.VICTORY_MENU_DLSS = if ($settings.VICTORY_DLSS -eq '1') { $Dlss } else { 'off' }
-$settings.VICTORY_MENU_FRAMEGEN = if ($settings.VICTORY_FRAMEGEN -eq '1' -or $settings.VICTORY_FSR_FRAMEGEN -eq '1') { [string]$settings.VICTORY_FRAMEGEN_X } else { '0' }
-$settings.VICTORY_MENU_FG_TYPE = $FgType
-$settings.VICTORY_MENU_FPS = [string]$fpsWanted
-$settings.VICTORY_MENU_FILE = $menuFile
-$settings.VICTORY_MENU_PLAY = $MyInvocation.MyCommand.Path
-$settings.VICTORY_MENU_ARGS = "-Exe '$($Exe -replace "'", "''")' -Build $Build$(if ($FrameGenReady -and -not $NoFrameGenReady) { ' -FrameGenReady' })$(if ($FixedStep) { ' -FixedStep' })"
+$settings.MIRANDA_MENU_CONSOLE = $console
+$settings.MIRANDA_MENU_RES = $Res
+$settings.MIRANDA_MENU_DLSS = if ($settings.MIRANDA_DLSS -eq '1') { $Dlss } else { 'off' }
+$settings.MIRANDA_MENU_FRAMEGEN = if ($settings.MIRANDA_FRAMEGEN -eq '1' -or $settings.MIRANDA_FSR_FRAMEGEN -eq '1') { [string]$settings.MIRANDA_FRAMEGEN_X } else { '0' }
+$settings.MIRANDA_MENU_FG_TYPE = $FgType
+$settings.MIRANDA_MENU_FPS = [string]$fpsWanted
+$settings.MIRANDA_MENU_FILE = $menuFile
+$settings.MIRANDA_MENU_PLAY = $MyInvocation.MyCommand.Path
+$settings.MIRANDA_MENU_ARGS = "-Exe '$($Exe -replace "'", "''")' -Build $Build$(if ($FrameGenReady -and -not $NoFrameGenReady) { ' -FrameGenReady' })$(if ($FixedStep) { ' -FixedStep' })"
 
 $victory = Join-Path $repo "target\$Build\miranda.exe"
 if (-not (Test-Path $victory)) {
@@ -214,8 +214,8 @@ if (-not (Test-Path -LiteralPath $Exe)) { Write-Host "No $Exe."; exit 1 }
 # relative path would not be found (the check above looks from the folder the launcher was started in).
 $Exe = (Resolve-Path -LiteralPath $Exe).ProviderPath
 # Switches left over in this window are cleared; path settings stay (miranda.toml gives them otherwise).
-$paths = 'VICTORY_CONFIG', 'VICTORY_GAME_DIR', 'VICTORY_CACHE_DIR', 'VICTORY_DATA_DIR', 'VICTORY_STREAMLINE_DIR', 'VICTORY_FIDELITYFX_DIR'
-Get-ChildItem Env:VICTORY_* -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin $paths } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+$paths = 'MIRANDA_CONFIG', 'MIRANDA_GAME_DIR', 'MIRANDA_CACHE_DIR', 'MIRANDA_DATA_DIR', 'MIRANDA_STREAMLINE_DIR', 'MIRANDA_FIDELITYFX_DIR'
+Get-ChildItem Env:MIRANDA_* -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin $paths } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
 foreach ($k in $settings.Keys) { Set-Item "Env:$k" $settings[$k] }
 
 $logs = Join-Path $env:LOCALAPPDATA 'victory\logs'; New-Item -ItemType Directory -Force $logs | Out-Null

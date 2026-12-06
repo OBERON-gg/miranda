@@ -40,47 +40,47 @@ pub(crate) fn counts() -> (u64, u64) {
 }
 
 /// The switches that pick the form of a translation, by name and value in its
-/// key. Without them there, a run with `VICTORY_WAVE_WIDE=0` was served the
+/// key. Without them there, a run with `MIRANDA_WAVE_WIDE=0` was served the
 /// translations an earlier run of the same executable had cached with the
-/// switch unset. Runs with `VICTORY_LOOPS_WAVE=0`, `VICTORY_LDS_FIRST_INIT=0`
-/// (the water light's tests, #739), `VICTORY_LDS_INIT_HOIST=0`,
-/// `VICTORY_HDR_CLAMP=0`, `VICTORY_SAMPLED_MARKS=1` or `VICTORY_DEFRAG=0` still
+/// switch unset. Runs with `MIRANDA_LOOPS_WAVE=0`, `MIRANDA_LDS_FIRST_INIT=0`
+/// (the water light's tests, #739), `MIRANDA_LDS_INIT_HOIST=0`,
+/// `MIRANDA_HDR_CLAMP=0`, `MIRANDA_SAMPLED_MARKS=1` or `MIRANDA_DEFRAG=0` still
 /// were. The other switches the translator reads are in the key another way or
 /// change no translation: the tests check each of them.
 const KEYED: [&str; 33] = [
-    "VICTORY_WAVE_WIDE",
-    "VICTORY_WATER_VOLUME_PORTALS",
-    "VICTORY_WAVE_DEEP_SKIPS",
-    "VICTORY_WAVE_OWN_BITS",
-    "VICTORY_WAVE_LOCAL",
-    "VICTORY_LDS_WRITE_ONLY_OK",
-    "VICTORY_LDS_LAST_RESORT",
-    "VICTORY_GUARD_RETRY",
-    "VICTORY_FP16_ROUND_MODES",
-    "VICTORY_F16_NEAREST",
-    "VICTORY_FILTER_3D",
-    "VICTORY_HELPER_OWN",
-    "VICTORY_FIRSTLANE_OWN",
-    "VICTORY_FIRST_HALF",
-    "VICTORY_STRICT_JOINS",
-    "VICTORY_MESH_OUTPUT_STRICT",
-    "VICTORY_BVH_FENCES",
-    "VICTORY_BVH_BOUNDS",
-    "VICTORY_BVH_MISS",
-    "VICTORY_NAN_SCRUB",
-    "VICTORY_MEMORY_NEAR",
-    "VICTORY_MESH_LINK",
-    "VICTORY_QUAD_DIVERGENT",
-    "VICTORY_THREAD_TICKET",
-    "VICTORY_LDS_LOOP_ATOMICS",
-    "VICTORY_LDS_BOUNDS",
-    "VICTORY_LDS_BOUNDS_EXEMPT",
-    "VICTORY_LOOPS_WAVE",
-    "VICTORY_LDS_FIRST_INIT",
-    "VICTORY_LDS_INIT_HOIST",
-    "VICTORY_HDR_CLAMP",
-    "VICTORY_SAMPLED_MARKS",
-    "VICTORY_DEFRAG",
+    "MIRANDA_WAVE_WIDE",
+    "MIRANDA_WATER_VOLUME_PORTALS",
+    "MIRANDA_WAVE_DEEP_SKIPS",
+    "MIRANDA_WAVE_OWN_BITS",
+    "MIRANDA_WAVE_LOCAL",
+    "MIRANDA_LDS_WRITE_ONLY_OK",
+    "MIRANDA_LDS_LAST_RESORT",
+    "MIRANDA_GUARD_RETRY",
+    "MIRANDA_FP16_ROUND_MODES",
+    "MIRANDA_F16_NEAREST",
+    "MIRANDA_FILTER_3D",
+    "MIRANDA_HELPER_OWN",
+    "MIRANDA_FIRSTLANE_OWN",
+    "MIRANDA_FIRST_HALF",
+    "MIRANDA_STRICT_JOINS",
+    "MIRANDA_MESH_OUTPUT_STRICT",
+    "MIRANDA_BVH_FENCES",
+    "MIRANDA_BVH_BOUNDS",
+    "MIRANDA_BVH_MISS",
+    "MIRANDA_NAN_SCRUB",
+    "MIRANDA_MEMORY_NEAR",
+    "MIRANDA_MESH_LINK",
+    "MIRANDA_QUAD_DIVERGENT",
+    "MIRANDA_THREAD_TICKET",
+    "MIRANDA_LDS_LOOP_ATOMICS",
+    "MIRANDA_LDS_BOUNDS",
+    "MIRANDA_LDS_BOUNDS_EXEMPT",
+    "MIRANDA_LOOPS_WAVE",
+    "MIRANDA_LDS_FIRST_INIT",
+    "MIRANDA_LDS_INIT_HOIST",
+    "MIRANDA_HDR_CLAMP",
+    "MIRANDA_SAMPLED_MARKS",
+    "MIRANDA_DEFRAG",
 ];
 
 /// What identifies a translation beside its container: the translator
@@ -97,10 +97,10 @@ fn build() -> [u8; 32] {
         if limit != miranda_shader::emit::DEFAULT_LOOP_LIMIT {
             tracing::warn!(
                 limit,
-                "VICTORY_SHADER_LOOP_LIMIT: translated loops stop sooner"
+                "MIRANDA_SHADER_LOOP_LIMIT: translated loops stop sooner"
             );
         }
-        let mut bytes = env!("VICTORY_TRANSLATOR").as_bytes().to_vec();
+        let mut bytes = env!("MIRANDA_TRANSLATOR").as_bytes().to_vec();
         bytes.extend_from_slice(&limit.to_le_bytes());
         // Which group barriers wait is part of the translation too.
         bytes.push(miranda_shader::emit::group_sync());
@@ -114,27 +114,27 @@ fn build() -> [u8; 32] {
             bytes.push(0);
         }
         // So is whether pixel programs keep the console's early depth test
-        // (`VICTORY_EARLY_DEPTH=1`): only while it is on, so that the
+        // (`MIRANDA_EARLY_DEPTH=1`): only while it is on, so that the
         // translations cached without it are still served without it.
         if miranda_shader::emit::early_depth() {
             tracing::info!(
-                "VICTORY_EARLY_DEPTH=1: pixel programs whose console code tests depth before them get the host's early depth-stencil test"
+                "MIRANDA_EARLY_DEPTH=1: pixel programs whose console code tests depth before them get the host's early depth-stencil test"
             );
-            bytes.extend_from_slice(b"VICTORY_EARLY_DEPTH=1");
+            bytes.extend_from_slice(b"MIRANDA_EARLY_DEPTH=1");
             bytes.push(0);
         }
-        // And the NaN scrub (`VICTORY_NAN_SCRUB=1`), only while it is on, as above.
-        if std::env::var_os("VICTORY_NAN_SCRUB").is_some_and(|v| v == "1") {
-            bytes.extend_from_slice(b"VICTORY_NAN_SCRUB=1");
+        // And the NaN scrub (`MIRANDA_NAN_SCRUB=1`), only while it is on, as above.
+        if std::env::var_os("MIRANDA_NAN_SCRUB").is_some_and(|v| v == "1") {
+            bytes.extend_from_slice(b"MIRANDA_NAN_SCRUB=1");
             bytes.push(0);
         }
         // And which clean-up passes ran over the translated code.
         bytes.extend_from_slice(&miranda_shader::emit::shader_opt().to_le_bytes());
-        // Ray-tracing node tests answering no hit (`VICTORY_BVH_NO_HIT=1`,
-        // opt-in; off by default and never active with `VICTORY_BVH_BUILDER=1`).
+        // Ray-tracing node tests answering no hit (`MIRANDA_BVH_NO_HIT=1`,
+        // opt-in; off by default and never active with `MIRANDA_BVH_BUILDER=1`).
         // Keyed only when active so default full-traversal caches stay valid.
         if miranda_shader::emit::bvh_no_hit() {
-            bytes.extend_from_slice(b"VICTORY_BVH_NO_HIT=1\0");
+            bytes.extend_from_slice(b"MIRANDA_BVH_NO_HIT=1\0");
         }
         bytes
     });
@@ -550,12 +550,12 @@ mod tests {
         assert_eq!(decode(b"VSH0"), None);
     }
 
-    /// Toggling `VICTORY_BVH_NO_HIT` or `VICTORY_BVH_BUILDER` separates the
+    /// Toggling `MIRANDA_BVH_NO_HIT` or `MIRANDA_BVH_BUILDER` separates the
     /// shader cache key so no-hit translations never collide with full BVH
     /// traversal translations.
     #[test]
     fn bvh_no_hit_changes_the_shader_cache_key() {
-        const CHILD: &str = "VICTORY_CACHE_BVH_NO_HIT_KEY_CHILD";
+        const CHILD: &str = "MIRANDA_CACHE_BVH_NO_HIT_KEY_CHILD";
         if std::env::var_os(CHILD).is_some() {
             println!("\nbvh-cache-key={}", blake3::Hash::from_bytes(build()));
             return;
@@ -568,13 +568,13 @@ mod tests {
                 "--test-threads=1",
             ])
             .env(CHILD, "1")
-            .env_remove("VICTORY_BVH_NO_HIT")
-            .env_remove("VICTORY_BVH_BUILDER");
+            .env_remove("MIRANDA_BVH_NO_HIT")
+            .env_remove("MIRANDA_BVH_BUILDER");
             if let Some(v) = no_hit {
-                cmd.env("VICTORY_BVH_NO_HIT", v);
+                cmd.env("MIRANDA_BVH_NO_HIT", v);
             }
             if let Some(v) = builder {
-                cmd.env("VICTORY_BVH_BUILDER", v);
+                cmd.env("MIRANDA_BVH_BUILDER", v);
             }
             let output = cmd.output().unwrap();
             assert!(output.status.success(), "{output:?}");
@@ -590,14 +590,14 @@ mod tests {
         let builder_overrides_no_hit = key(Some("1"), Some("1"));
         let opt_in_on = key(Some("1"), None);
         let opt_in_builder_off = key(Some("1"), Some("0"));
-        assert_eq!(default_key, disabled, "default is off and matches VICTORY_BVH_NO_HIT=0");
-        assert_eq!(default_key, builder_on, "default shares key with VICTORY_BVH_BUILDER=1");
+        assert_eq!(default_key, disabled, "default is off and matches MIRANDA_BVH_NO_HIT=0");
+        assert_eq!(default_key, builder_on, "default shares key with MIRANDA_BVH_BUILDER=1");
         assert_eq!(
             default_key, builder_overrides_no_hit,
-            "VICTORY_BVH_BUILDER=1 disables VICTORY_BVH_NO_HIT=1"
+            "MIRANDA_BVH_BUILDER=1 disables MIRANDA_BVH_NO_HIT=1"
         );
         assert_eq!(opt_in_on, opt_in_builder_off, "opt-in no-hit shares one key");
-        assert_ne!(default_key, opt_in_on, "VICTORY_BVH_NO_HIT=1 must use a distinct key");
+        assert_ne!(default_key, opt_in_on, "MIRANDA_BVH_NO_HIT=1 must use a distinct key");
     }
 
     /// A translation made with an NVIDIA card's float forms is not served
@@ -605,7 +605,7 @@ mod tests {
     /// that of a card that has none.
     #[test]
     fn nvidia_float_forms_change_the_shader_cache_key() {
-        const CHILD: &str = "VICTORY_CACHE_HOST_FLOAT_KEY_CHILD";
+        const CHILD: &str = "MIRANDA_CACHE_HOST_FLOAT_KEY_CHILD";
         if let Ok(nvidia) = std::env::var(CHILD) {
             // (Opening the host says what its card is: before the choice.)
             let _ = crate::host::host();
@@ -622,9 +622,9 @@ mod tests {
                 "--test-threads=1",
             ])
             .env(CHILD, nvidia)
-            .env_remove("VICTORY_HOST_FLOAT");
+            .env_remove("MIRANDA_HOST_FLOAT");
             if let Some(v) = forms {
-                cmd.env("VICTORY_HOST_FLOAT", v);
+                cmd.env("MIRANDA_HOST_FLOAT", v);
             }
             let output = cmd.output().unwrap();
             assert!(output.status.success(), "{output:?}");
@@ -660,41 +660,41 @@ mod tests {
     #[test]
     fn every_switch_of_the_translator_is_in_the_key() {
         // `loop_limit`, `group_sync`, `early_depth`, `shader_opt`, `bvh_no_hit` (which reads
-        // `VICTORY_BVH_BUILDER` too), and `host_settings` (`host_rdna`).
+        // `MIRANDA_BVH_BUILDER` too), and `host_settings` (`host_rdna`).
         const ELSEWHERE: &[&str] = &[
-            "VICTORY_SHADER_LOOP_LIMIT",
-            "VICTORY_GROUP_SYNC",
-            "VICTORY_EARLY_DEPTH",
-            "VICTORY_SHADER_OPT",
-            "VICTORY_BVH_NO_HIT",
-            "VICTORY_BVH_BUILDER",
-            "VICTORY_RDNA_FLOAT",
-            "VICTORY_HOST_FLOAT",
+            "MIRANDA_SHADER_LOOP_LIMIT",
+            "MIRANDA_GROUP_SYNC",
+            "MIRANDA_EARLY_DEPTH",
+            "MIRANDA_SHADER_OPT",
+            "MIRANDA_BVH_NO_HIT",
+            "MIRANDA_BVH_BUILDER",
+            "MIRANDA_RDNA_FLOAT",
+            "MIRANDA_HOST_FLOAT",
         ];
         // What it says or writes out beside a translation, the host it is told
         // of (`host_settings` holds what it learns of it), where its tools are,
         // and its tests'.
         const NOT_TRANSLATION: &[&str] = &[
-            "VICTORY_WAVE_WHY",
-            "VICTORY_DESC_WHY",
-            "VICTORY_EMIT_DUMP",
-            "VICTORY_SHADER_CENSUS",
-            "VICTORY_ADAPTER",
-            "VICTORY_WARP",
-            "VICTORY_D3D12_DEBUG",
-            "VICTORY_DXIL",
-            "VICTORY_PC_DXC",
-            "VICTORY_CONSOLE_DXC",
-            "VICTORY_DIFF_ONLY",
-            "VICTORY_PROBE",
-            "VICTORY_REF_VS",
-            "VICTORY_REF_PS",
-            "VICTORY_SHADER_SOURCE_HASH",
-            "VICTORY_SHADER_SWITCHES",
-            "VICTORY_REQUIRE_HW_GPU",
+            "MIRANDA_WAVE_WHY",
+            "MIRANDA_DESC_WHY",
+            "MIRANDA_EMIT_DUMP",
+            "MIRANDA_SHADER_CENSUS",
+            "MIRANDA_ADAPTER",
+            "MIRANDA_WARP",
+            "MIRANDA_D3D12_DEBUG",
+            "MIRANDA_DXIL",
+            "MIRANDA_PC_DXC",
+            "MIRANDA_CONSOLE_DXC",
+            "MIRANDA_DIFF_ONLY",
+            "MIRANDA_PROBE",
+            "MIRANDA_REF_VS",
+            "MIRANDA_REF_PS",
+            "MIRANDA_SHADER_SOURCE_HASH",
+            "MIRANDA_SHADER_SWITCHES",
+            "MIRANDA_REQUIRE_HW_GPU",
         ];
         let read: Vec<&str> = miranda_shader::emit::SWITCHES.split(',').filter(|s| !s.is_empty()).collect();
-        assert!(read.contains(&"VICTORY_WAVE_WIDE"), "the translator's switches are listed: {read:?}");
+        assert!(read.contains(&"MIRANDA_WAVE_WIDE"), "the translator's switches are listed: {read:?}");
         let unkeyed: Vec<&str> = read
             .iter()
             .copied()

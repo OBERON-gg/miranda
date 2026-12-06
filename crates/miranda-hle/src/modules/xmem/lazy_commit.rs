@@ -1,5 +1,5 @@
 //! The title's big pools of physical pages, committed when first touched
-//! (`VICTORY_POOL_LAZY_COMMIT=1`; off by default: every page a view shows is
+//! (`MIRANDA_POOL_LAZY_COMMIT=1`; off by default: every page a view shows is
 //! committed when the view is mapped, as before).
 //!
 //! Why: the title's stream pool is one section of 6,236 MB
@@ -17,7 +17,7 @@
 //! before such a touch). Pages stay committed once they are (as before: commit
 //! is never taken back before the section goes).
 //!
-//! Which sections: those of at least `VICTORY_POOL_LAZY_MIN_MB` MB (1024
+//! Which sections: those of at least `MIRANDA_POOL_LAZY_MIN_MB` MB (1024
 //! unless set). Below that the saving is small, and the small ones
 //! (the title's 185 MB heap for 32-bit graphics memory) are read and opened
 //! as host heaps by the GPU side, which want committed pages.
@@ -52,14 +52,14 @@ use windows_sys::Win32::System::Memory::{
 
 use super::PAGE;
 
-/// Whether big pools are committed on first touch (`VICTORY_POOL_LAZY_COMMIT=1`).
+/// Whether big pools are committed on first touch (`MIRANDA_POOL_LAZY_COMMIT=1`).
 pub(super) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_POOL_LAZY_COMMIT").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_POOL_LAZY_COMMIT").is_some_and(|v| v == "1"))
 }
 
 /// The smallest section committed on first touch, in MB, unless
-/// `VICTORY_POOL_LAZY_MIN_MB` says another (0: all of them).
+/// `MIRANDA_POOL_LAZY_MIN_MB` says another (0: all of them).
 const DEFAULT_MIN_MB: usize = 1024;
 
 /// [`DEFAULT_MIN_MB`], or the setting, in bytes.
@@ -72,7 +72,7 @@ fn min_from(setting: Option<&str>) -> usize {
 
 fn min_bytes() -> usize {
     static MIN: OnceLock<usize> = OnceLock::new();
-    *MIN.get_or_init(|| min_from(std::env::var("VICTORY_POOL_LAZY_MIN_MB").ok().as_deref()))
+    *MIN.get_or_init(|| min_from(std::env::var("MIRANDA_POOL_LAZY_MIN_MB").ok().as_deref()))
 }
 
 /// Whether a section of `size` bytes is committed on first touch, with the
@@ -699,7 +699,7 @@ pub(super) fn arm() {
         ARMED.store(true, Ordering::Release);
         tracing::info!(
             min_mb = min_bytes() >> 20,
-            "pools of physical pages of at least this size are committed when first touched (VICTORY_POOL_LAZY_COMMIT=1, VICTORY_POOL_LAZY_MIN_MB)"
+            "pools of physical pages of at least this size are committed when first touched (MIRANDA_POOL_LAZY_COMMIT=1, MIRANDA_POOL_LAZY_MIN_MB)"
         );
     });
 }
@@ -722,7 +722,7 @@ fn text(c: &[u64; STATS], holes: [u64; 3], sections: usize, min_mb: usize) -> St
     let other = c[Stat::Faults as usize]
         .saturating_sub(c[Stat::ByTitle as usize] + c[Stat::ByOurs as usize]);
     format!(
-        "pools committed on first touch (VICTORY_POOL_LAZY_COMMIT=1, sections of {min_mb} MB and over): {sections} sections; \
+        "pools committed on first touch (MIRANDA_POOL_LAZY_COMMIT=1, sections of {min_mb} MB and over): {sections} sections; \
          {} pages ({} MB) committed by {} faults ({} of the title's code, {} of other code, {} of our own copies; {} writes), \
          {} more ({} MB) ahead of kernel calls and our own views in {} calls, {} found committed already, {} faults at pages no longer mapped, {} refused by the host; \
          {} more ({} MB) in {} calls of the title's VirtualProtect; \

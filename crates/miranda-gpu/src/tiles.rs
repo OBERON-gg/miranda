@@ -47,7 +47,7 @@
 //! one layer, more than one level, of [`floor`] bytes or more, whose memory
 //! is not all its own when the host copy is made (`resource.rs` `hosted`);
 //! every other texture is made as before. Off unless
-//! `VICTORY_LEVELS_ON_DEMAND=1`.
+//! `MIRANDA_LEVELS_ON_DEMAND=1`.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -72,13 +72,13 @@ const HEAP_TILES: u32 = 1024;
 pub(crate) static STATS: [AtomicU64; 11] = [const { AtomicU64::new(0) }; 11];
 
 /// Whether textures are made this way: the switch
-/// (`VICTORY_LEVELS_ON_DEMAND=1`; off by default), and a card that reads
+/// (`MIRANDA_LEVELS_ON_DEMAND=1`; off by default), and a card that reads
 /// zeros from, and drops writes to, levels without memory (tiled resources
 /// tier 2).
 pub(crate) fn wanted() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        if !std::env::var_os("VICTORY_LEVELS_ON_DEMAND").is_some_and(|v| v == "1") {
+        if !std::env::var_os("MIRANDA_LEVELS_ON_DEMAND").is_some_and(|v| v == "1") {
             return false;
         }
         let Some(host) = host() else {
@@ -99,7 +99,7 @@ pub(crate) fn wanted() -> bool {
             tier,
             on,
             floor_kb = floor() >> 10,
-            "host copies of title textures take the card's memory level by level (VICTORY_LEVELS_ON_DEMAND=1)"
+            "host copies of title textures take the card's memory level by level (MIRANDA_LEVELS_ON_DEMAND=1)"
         );
         on
     })
@@ -112,12 +112,12 @@ fn parse_floor(value: Option<&str>) -> u64 {
 }
 
 /// The bytes from which a texture is made this way: a megabyte, or
-/// `VICTORY_LEVELS_MIN_KB`. (The accounting of run 189: the levels not
+/// `MIRANDA_LEVELS_MIN_KB`. (The accounting of run 189: the levels not
 /// held are 1.9 MB a copy on some 1,600 copies; a 512x512 texture has six
 /// tiles at most, and most of the calls for nothing.)
 pub(crate) fn floor() -> u64 {
     static BYTES: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-    *BYTES.get_or_init(|| parse_floor(std::env::var("VICTORY_LEVELS_MIN_KB").ok().as_deref()))
+    *BYTES.get_or_init(|| parse_floor(std::env::var("MIRANDA_LEVELS_MIN_KB").ok().as_deref()))
 }
 
 /// The bytes of the tiles given to textures now: the card's memory they
@@ -723,7 +723,7 @@ pub(crate) fn status() {
 /// Run by name, alone, no game needed:
 /// `cargo test -p miranda-gpu --release -- --ignored levels_on_demand --nocapture`
 ///
-/// It runs on the SOFTWARE adapter unless `VICTORY_TILES_TEST_CARD=1`: on
+/// It runs on the SOFTWARE adapter unless `MIRANDA_TILES_TEST_CARD=1`: on
 /// that adapter nothing reaches the card or its driver, so nothing it does
 /// can reset the driver or touch the screen. Wherever it runs, the debug
 /// layer is switched on if Windows has it (the optional feature "Graphics
@@ -792,12 +792,12 @@ void look() {
 
     impl Rig {
         /// The software adapter, or the default one with
-        /// `VICTORY_TILES_TEST_CARD=1`; `None` without one, without tiled
+        /// `MIRANDA_TILES_TEST_CARD=1`; `None` without one, without tiled
         /// resources of tier 2, or on the card without the debug layer.
         fn new() -> Option<Rig> {
             // SAFETY: plain object creation on a device of our own.
             unsafe {
-                let card = std::env::var_os("VICTORY_TILES_TEST_CARD").is_some_and(|v| v == "1");
+                let card = std::env::var_os("MIRANDA_TILES_TEST_CARD").is_some_and(|v| v == "1");
                 // The debug layer, before the device is made: a call that
                 // is not well formed is then refused and named by the
                 // runtime, not handed to the driver.
@@ -1433,7 +1433,7 @@ void look() {
         assert_eq!(tiled.claim(small), small);
     }
 
-    /// On the software adapter unless `VICTORY_TILES_TEST_CARD=1`.
+    /// On the software adapter unless `MIRANDA_TILES_TEST_CARD=1`.
     #[test]
     #[ignore = "on the card: run it by name with --ignored --nocapture"]
     fn levels_on_demand_on_the_card() {
@@ -1460,7 +1460,7 @@ void look() {
         rig.check("every step done");
         eprintln!(
             "all steps passed {}",
-            if rig.card { "ON THE CARD" } else { "on the software adapter; VICTORY_TILES_TEST_CARD=1 is the run on the card" }
+            if rig.card { "ON THE CARD" } else { "on the software adapter; MIRANDA_TILES_TEST_CARD=1 is the run on the card" }
         );
         let s: Vec<u64> = STATS.iter().map(|s| s.load(Ordering::Relaxed)).collect();
         eprintln!(

@@ -38,19 +38,19 @@ thread_local! {
     /// and their directory.)
     pub(in crate::emit) static TEST_MEMORY: std::cell::Cell<Option<(u32, u64)>> =
         const { std::cell::Cell::new(None) };
-    /// The tests' way to translate as with `VICTORY_BVH_NO_HIT=1`
+    /// The tests' way to translate as with `MIRANDA_BVH_NO_HIT=1`
     /// ([`no_hit`]).
     pub(in crate::emit) static TEST_NO_HIT: std::cell::Cell<bool> =
         const { std::cell::Cell::new(false) };
-    /// The tests' way to translate as with `VICTORY_BVH_MISS=1`
+    /// The tests' way to translate as with `MIRANDA_BVH_MISS=1`
     /// ([`bvh_miss`]).
     pub(in crate::emit) static TEST_MISS: std::cell::Cell<bool> =
         const { std::cell::Cell::new(false) };
 }
 
 /// Whether a node test answers "no hit" and reads nothing
-/// (opt-in via `VICTORY_BVH_NO_HIT=1`; off by default; never active with
-/// `VICTORY_BVH_BUILDER=1`).
+/// (opt-in via `MIRANDA_BVH_NO_HIT=1`; off by default; never active with
+/// `MIRANDA_BVH_BUILDER=1`).
 ///
 /// With the structure builder off, ray-traced passes still run and walk
 /// unrehydrated packed memory. Answering no hit lets every ray leave on its
@@ -89,7 +89,7 @@ struct Ray {
     inverse: [V; 3],
 }
 
-/// `VICTORY_BVH_MISS=1`: the node test misses every node. While the title's
+/// `MIRANDA_BVH_MISS=1`: the node test misses every node. While the title's
 /// structure builder is off its structures are never built, and a walk of
 /// what lies in their memory brings back garbage light (purple/magenta on
 /// plants). Ported from rorodev6's victory-nvidia-megafork. Lowered as
@@ -101,11 +101,11 @@ fn bvh_miss() -> bool {
         return true;
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    // Never while the title's own builder runs (VICTORY_BVH_BUILDER=1, the F1
+    // Never while the title's own builder runs (MIRANDA_BVH_BUILDER=1, the F1
     // menu's ray tracing): then the structures are real.
     *ON.get_or_init(|| {
-        std::env::var_os("VICTORY_BVH_MISS").is_some_and(|v| v == "1")
-            && !std::env::var_os("VICTORY_BVH_BUILDER").is_some_and(|v| v == "1")
+        std::env::var_os("MIRANDA_BVH_MISS").is_some_and(|v| v == "1")
+            && !std::env::var_os("MIRANDA_BVH_BUILDER").is_some_and(|v| v == "1")
     })
 }
 
@@ -349,7 +349,7 @@ impl<'a> Lower<'a> {
                 (self.bvh_node_words(NodeAt::Buffer { handle, byte }, None, 0, 12), None)
             }
             NodeAt::Memory { low, high, .. } if !crate::emit::memory_near() => {
-                // (As it was: `VICTORY_MEMORY_NEAR=0`.)
+                // (As it was: `MIRANDA_MEMORY_NEAR=0`.)
                 let (low, high) = self.address_plus(low, high, 64);
                 let (handle, byte, mapped) = self.bvh_memory(low, high, None, false);
                 let second = NodeAt::Memory { handle, byte, low, high, mapped };

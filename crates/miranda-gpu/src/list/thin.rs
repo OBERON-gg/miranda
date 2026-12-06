@@ -1,4 +1,4 @@
-//! List calls that only write down their arguments (`VICTORY_THIN=1`); what
+//! List calls that only write down their arguments (`MIRANDA_THIN=1`); what
 //! they mean is worked out by threads of ours, beside the title's.
 //!
 //! Why: the title makes 45,000 to 60,000 list calls a frame. Each was
@@ -40,7 +40,7 @@ use windows::Win32::Graphics::Direct3D12::D3D12_VIEWPORT;
 /// Words after which a stream is handed to the translating threads.
 const CHUNK: usize = 1024;
 
-/// Whether list calls are only written down (`VICTORY_THIN=1`; needs the line
+/// Whether list calls are only written down (`MIRANDA_THIN=1`; needs the line
 /// of submissions, which it turns on).
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -53,7 +53,7 @@ pub(crate) fn on() -> bool {
 }
 
 /// How a list that binds a pipeline of the title's decoration bake is
-/// translated (`VICTORY_THIN_BAKE`; 2 when unset): 0, by our threads like
+/// translated (`MIRANDA_THIN_BAKE`; 2 when unset): 0, by our threads like
 /// any other, as before; 1, at the title's calls from that bind on, until it
 /// binds another pipeline, once what was written of the list before is
 /// translated; 2, as 1, and once all that any list handed over before is
@@ -70,7 +70,7 @@ pub(crate) fn on() -> bool {
 /// intro-s-fino against intro-s-grosso). A frame has a handful of bake draws.
 fn in_order() -> u8 {
     static ON: OnceLock<u8> = OnceLock::new();
-    *ON.get_or_init(|| match std::env::var("VICTORY_THIN_BAKE").ok().as_deref().map(str::trim) {
+    *ON.get_or_init(|| match std::env::var("MIRANDA_THIN_BAKE").ok().as_deref().map(str::trim) {
         Some("0") => 0,
         Some("1") => 1,
         _ => 2,
@@ -93,7 +93,7 @@ fn bakes(pipeline: This) -> bool {
 /// Whether it is asked for.
 pub(crate) fn wanted() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_THIN").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_THIN").is_some_and(|v| v == "1"))
 }
 
 /// What a title list keeps: the recording being written and the words of it
@@ -456,7 +456,7 @@ fn back_list(kind: u32) -> This {
 }
 
 fn start() {
-    let threads = std::env::var("VICTORY_THIN_THREADS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(8usize).clamp(1, 32);
+    let threads = std::env::var("MIRANDA_THIN_THREADS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(8usize).clamp(1, 32);
     for i in 0..threads {
         let worker = move || {
             crate::cores::keep_many_on_fast_cores("victory-list");
@@ -480,7 +480,7 @@ fn start() {
             tracing::warn!(error = %e, "a thread less to translate lists");
         }
     }
-    tracing::info!(threads, "list calls are written down and translated by threads of ours (VICTORY_THIN=1)");
+    tracing::info!(threads, "list calls are written down and translated by threads of ours (MIRANDA_THIN=1)");
 }
 
 /// The recordings of submitted lists, in order (one that was not begun is left
@@ -506,7 +506,7 @@ pub(crate) fn line(frames: f64) {
     }
     let s: Vec<f64> = STATS.iter().map(|s| s.swap(0, Relaxed) as f64 / frames).collect();
     tracing::info!(
-        "list calls translated by threads of ours per frame (VICTORY_THIN): {:.0} in {:.1} ms (all threads), {:.1} lists, {:.1} pieces; left in the middle {:.2}; bake draws translated at the call {:.2} ({:.0} since the last line), the title waited {:.2} ms a frame before them (VICTORY_THIN_BAKE={})",
+        "list calls translated by threads of ours per frame (MIRANDA_THIN): {:.0} in {:.1} ms (all threads), {:.1} lists, {:.1} pieces; left in the middle {:.2}; bake draws translated at the call {:.2} ({:.0} since the last line), the title waited {:.2} ms a frame before them (MIRANDA_THIN_BAKE={})",
         s[0],
         s[1] / 1000.0,
         s[2],

@@ -13,7 +13,7 @@ use std::sync::atomic::AtomicU64;
 fn threshold() -> Option<u64> {
     static THRESHOLD: OnceLock<Option<u64>> = OnceLock::new();
     *THRESHOLD.get_or_init(|| {
-        let asked = std::env::var("VICTORY_UPLOAD_QUEUE").ok()?;
+        let asked = std::env::var("MIRANDA_UPLOAD_QUEUE").ok()?;
         match asked.trim().parse::<u64>().ok()? {
             0 => None,
             1 => Some(0),
@@ -85,7 +85,7 @@ fn make_queue(device: &ID3D12Device) -> Option<Queue> {
     };
     match made {
         Ok(q) => {
-            tracing::info!("VICTORY_UPLOAD_QUEUE=1: independent buffer copy queue ready");
+            tracing::info!("MIRANDA_UPLOAD_QUEUE=1: independent buffer copy queue ready");
             Some(q)
         }
         Err(e) => {
@@ -185,12 +185,12 @@ pub(super) fn line(frames: f64) {
         let [sent, bytes, fallback] = [0, 1, 2].map(|i| STATS[i].swap(0, Ordering::Relaxed) as f64 / frames);
         if threshold == 0 {
             tracing::info!(
-                "VICTORY_UPLOAD_QUEUE: {sent:.1} uploads/frame, {:.1} MB/frame, {fallback:.1} fallbacks/frame",
+                "MIRANDA_UPLOAD_QUEUE: {sent:.1} uploads/frame, {:.1} MB/frame, {fallback:.1} fallbacks/frame",
                 bytes / 1048576.0
             );
         } else {
             tracing::info!(
-                "VICTORY_UPLOAD_QUEUE at {} MiB: {sent:.1} uploads/frame, {:.1} MB/frame, {fallback:.1} fallbacks/frame",
+                "MIRANDA_UPLOAD_QUEUE at {} MiB: {sent:.1} uploads/frame, {:.1} MB/frame, {fallback:.1} fallbacks/frame",
                 threshold >> 20,
                 bytes / 1048576.0
             );

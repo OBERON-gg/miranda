@@ -13,11 +13,11 @@
 //! reference count, the link of a free list.
 //!
 //! - [`import`]: the title's `memcpy`, `memmove` and `memset` are ours
-//!   (`VICTORY_COPY_BESIDE=1`; off unless asked for). They look at the bits
+//!   (`MIRANDA_COPY_BESIDE=1`; off unless asked for). They look at the bits
 //!   of the blocks they write and go to the runtime's own, but for the parts
 //!   that lie in guarded blocks.
 //! - [`store`]: a store that faults is done here, and the thread goes on
-//!   behind it (`VICTORY_STORE_BESIDE=1`; off unless asked for). Nothing of
+//!   behind it (`MIRANDA_STORE_BESIDE=1`; off unless asked for). Nothing of
 //!   the title's code is known ahead: the instruction is read where it
 //!   faulted, and one that is not understood opens the block as before. So
 //!   does a block's fifth store since it was taken, and one at a place in the
@@ -45,7 +45,7 @@ fn copies_on() -> bool {
     if ON_IN_TEST.get() {
         return true;
     }
-    crate::asked_for!("VICTORY_COPY_BESIDE")
+    crate::asked_for!("MIRANDA_COPY_BESIDE")
 }
 
 fn stores_on() -> bool {
@@ -53,7 +53,7 @@ fn stores_on() -> bool {
     if ON_IN_TEST.get() {
         return true;
     }
-    crate::asked_for!("VICTORY_STORE_BESIDE")
+    crate::asked_for!("MIRANDA_STORE_BESIDE")
 }
 
 #[cfg(test)]
@@ -78,7 +78,7 @@ pub fn import(name: &str, address: usize) -> usize {
         _ => return address,
     };
     #[cfg(feature = "diagnostics")]
-    let on = crate::ab::bit("VICTORY_COPY_BESIDE").is_some() || copies_on();
+    let on = crate::ab::bit("MIRANDA_COPY_BESIDE").is_some() || copies_on();
     #[cfg(not(feature = "diagnostics"))]
     let on = copies_on();
     if !on {
@@ -152,7 +152,7 @@ unsafe extern "system-unwind" fn set(to: *mut u8, byte: i32, n: usize) -> *mut u
 
 /// Bytes of the title's that we put into its memory for it (a descriptor it
 /// has copied): as a copy of its own, but what is there already is never
-/// written (`VICTORY_SAME_RECORDS=0`: always).
+/// written (`MIRANDA_SAME_RECORDS=0`: always).
 ///
 /// # Safety
 /// `[from, from + n)` and `[to, to + n)` are the title's.
@@ -160,7 +160,7 @@ pub(crate) unsafe fn put(to: *mut u8, from: *const u8, n: usize) {
     // SAFETY: by the caller.
     unsafe {
         let there = || std::slice::from_raw_parts(to.cast_const(), n) == std::slice::from_raw_parts(from, n);
-        if crate::toggled!("VICTORY_SAME_RECORDS") && there() {
+        if crate::toggled!("MIRANDA_SAME_RECORDS") && there() {
             add(8);
             return;
         }
@@ -234,7 +234,7 @@ fn sparse(counts: u64) -> bool {
 static LEARNED: [(AtomicUsize, AtomicU64); 1 << 9] = [const { (AtomicUsize::new(0), AtomicU64::new(0)) }; 1 << 9];
 
 /// A store at `rip` would leave the memory as it is, or not. With
-/// `VICTORY_WRITE_SITES=<file>`, a place that can be made to look first
+/// `MIRANDA_WRITE_SITES=<file>`, a place that can be made to look first
 /// (`can_look`) and mostly left it is written into that file, for the next
 /// start (`miranda_loader::write_sites`).
 fn learn(rip: usize, same: bool, can_look: bool) {
@@ -248,7 +248,7 @@ fn learn(rip: usize, same: bool, can_look: bool) {
     if !same || !can_look || stayed != 256 || changed * 4 > stayed {
         return;
     }
-    let Some(file) = std::env::var_os("VICTORY_WRITE_SITES") else {
+    let Some(file) = std::env::var_os("MIRANDA_WRITE_SITES") else {
         return;
     };
     // (Not here, under a fault of the title's.)

@@ -25,10 +25,10 @@ pub use host::HostPolicy;
 pub use registry::{HleExport, HleModule, registry};
 pub use miranda_gpu::console;
 /// The title's acceleration-structure builder, watched for sizes answered
-/// at its call (`VICTORY_BVH_SIZE_ANSWER`).
+/// at its call (`MIRANDA_BVH_SIZE_ANSWER`).
 #[cfg(windows)]
 pub use miranda_gpu::dxr;
-/// DLSS and frame generation (`VICTORY_DLSS`, `VICTORY_FRAMEGEN`).
+/// DLSS and frame generation (`MIRANDA_DLSS`, `MIRANDA_FRAMEGEN`).
 #[cfg(windows)]
 pub use miranda_gpu::streamline;
 pub use miranda_gpu::save_share;

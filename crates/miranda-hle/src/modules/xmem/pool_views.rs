@@ -1,5 +1,5 @@
 //! What the memory line says of the largest pool section's pages and the
-//! views that show them (`VICTORY_MEMORY_POOLS=1`; counts only, nothing
+//! views that show them (`MIRANDA_MEMORY_POOLS=1`; counts only, nothing
 //! here changes what the layer does).
 //!
 //! Why: commit of a section comes back only when the whole section is closed,

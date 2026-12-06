@@ -2,18 +2,18 @@
 //! focus; Up/Down pick a setting, Left/Right change it, Enter runs the line
 //! picked (save, save and restart, preload shaders, reset, close), Esc
 //! closes. Preloading saves, ends this run and has the launcher make every
-//! shader before the title starts again (`VICTORY_PRELOAD=1`, `victory
+//! shader before the title starts again (`MIRANDA_PRELOAD=1`, `victory
 //! preload`); it asks for a second Enter first. While it is
 //! shown the title sees no keyboard (`crate::SETTINGS_MENU_OPEN`, read by the
 //! input module); a pad still works.
 //!
 //! The settings are read once at start, so a change is saved at once (as well as by the save
 //! lines) to the file
-//! `VICTORY_MENU_FILE` names (`scripts\play-nvidia.ps1` sets it to
+//! `MIRANDA_MENU_FILE` names (`scripts\play-nvidia.ps1` sets it to
 //! `victory-settings.txt` in the repository's folder and applies it at every
 //! start) and takes effect at the next start; "SAVE AND RESTART" starts the
-//! launcher again (`VICTORY_MENU_PLAY`, with `VICTORY_MENU_ARGS`) and ends
-//! this run. The `VICTORY_MENU_...` settings are the launcher's own choices
+//! launcher again (`MIRANDA_MENU_PLAY`, with `MIRANDA_MENU_ARGS`) and ends
+//! this run. The `MIRANDA_MENU_...` settings are the launcher's own choices
 //! (DLSS mode, frame generation, frame rate, console, picture size), which it
 //! turns into the layer's switches; the others are the switches themselves.
 //!
@@ -89,14 +89,14 @@ fn shown_name(name: &str) -> String {
 }
 
 /// The setting that turns MFG Unlocker on, and what is said of it while it is picked.
-const MFG: &str = "VICTORY_MFG_UNLOCKER";
+const MFG: &str = "MIRANDA_MFG_UNLOCKER";
 const ABOUT_MFG: [&str; 3] = [
     "A MOD, NOT OURS: DLSS FRAME GEN ON RTX 20 AND 30 CARDS.",
     "ON: DOWNLOADED FROM ITS GITHUB AT THE NEXT START, THEN RUN.",
     "NVIDIA DOES NOT SUPPORT IT. IF THE GAME FAILS, TURN IT OFF.",
 ];
 /// The DLSS setting, and what is said while it is picked on in a start without NVIDIA's files.
-const DLSS: &str = "VICTORY_MENU_DLSS";
+const DLSS: &str = "MIRANDA_MENU_DLSS";
 const ABOUT_NO_DLSS: [&str; 3] = [
     "THE NVIDIA DLSS FILES ARE NOT ON THIS PC YET: THEY ARE",
     "DOWNLOADED FROM NVIDIA ON GITHUB AT THE NEXT START",
@@ -110,11 +110,11 @@ const ABOUT_FRAMEGEN_RESTART: [&str; 3] = [
     "STARTED WITHOUT IT. SAVE AND RESTART NOW TURNS IT ON.",
     "AFTER THAT IT CHANGES, OR TURNS OFF, LIVE.",
 ];
-const FRAMEGEN: &str = "VICTORY_MENU_FRAMEGEN";
+const FRAMEGEN: &str = "MIRANDA_MENU_FRAMEGEN";
 /// The console, and the picture row of each: only the one of the console picked is shown.
-const CONSOLE: &str = "VICTORY_MENU_CONSOLE";
-const X_RES: &str = "VICTORY_MENU_RES";
-const S_RES: &str = "VICTORY_MENU_S_RES";
+const CONSOLE: &str = "MIRANDA_MENU_CONSOLE";
+const X_RES: &str = "MIRANDA_MENU_RES";
+const S_RES: &str = "MIRANDA_MENU_S_RES";
 /// The Series S scene sizes and the DLSS mode of each (the picture is 1920x1080). Only DLSS
 /// changes it: the title's own FidelityFX path from 540 stopped it at the start (0xc0000094,
 /// a division by zero in the title, 2026-11-28), so with DLSS off the scene stays at 720.
@@ -149,57 +149,57 @@ const STAGES: &[(&str, &str)] = &[("2", "2"), ("1", "1"), ("0", "0 OFF")];
 #[rustfmt::skip]
 const ITEMS: &[Item] = &[
     // The launcher's own choices.
-    Item { var: "VICTORY_MENU_DLSS", label: "DLSS", values: &[("quality", "QUALITY"), ("balanced", "BALANCED"), ("performance", "PERFORMANCE"), ("ultraperformance", "ULTRA PERFORMANCE"), ("dlaa", "DLAA (NATIVE)"), ("off", "OFF")], live: false },
-    Item { var: "VICTORY_MENU_FRAMEGEN", label: "FRAME GENERATION", values: &[("0", "OFF"), ("2", "2X"), ("3", "3X"), ("4", "4X"), ("5", "5X"), ("6", "6X (MOST)")], live: false },
+    Item { var: "MIRANDA_MENU_DLSS", label: "DLSS", values: &[("quality", "QUALITY"), ("balanced", "BALANCED"), ("performance", "PERFORMANCE"), ("ultraperformance", "ULTRA PERFORMANCE"), ("dlaa", "DLAA (NATIVE)"), ("off", "OFF")], live: false },
+    Item { var: "MIRANDA_MENU_FRAMEGEN", label: "FRAME GENERATION", values: &[("0", "OFF"), ("2", "2X"), ("3", "3X"), ("4", "4X"), ("5", "5X"), ("6", "6X (MOST)")], live: false },
     // DLSS Frame Generation where it runs (RTX 40 and later), else AMD's FSR 3 (2X only).
-    Item { var: "VICTORY_MENU_FG_TYPE", label: "FRAME GEN TYPE", values: &[("auto", "AUTO"), ("dlss", "DLSS"), ("fsr", "FSR 3 (OLDER CARDS)")], live: false },
+    Item { var: "MIRANDA_MENU_FG_TYPE", label: "FRAME GEN TYPE", values: &[("auto", "AUTO"), ("dlss", "DLSS"), ("fsr", "FSR 3 (OLDER CARDS)")], live: false },
     // Someone else's mod (apps\victory\src\play.rs): downloaded at the next start, then loaded.
     Item { var: MFG, label: "MFG UNLOCKER (MOD, RTX 20/30)", values: UNSET_ON, live: false },
-    Item { var: "VICTORY_MENU_FPS", label: "FRAME RATE CAP", values: &[("1000", "NONE"), ("120", "120"), ("60", "60"), ("30", "30 (THE GAME)")], live: false },
-    Item { var: "VICTORY_FPS_LINE", label: "FPS AT THE TOP", values: &[("1", "ON"), ("0", "OFF")], live: true },
-    Item { var: "VICTORY_PANEL", label: "STATS PANEL (F3)", values: &[("0", "OFF"), ("1", "ON")], live: true },
-    Item { var: "VICTORY_ADVISOR", label: "WHAT LIMITS FPS (EXPLAINED)", values: &[("0", "OFF"), ("1", "ON")], live: true },
-    Item { var: "VICTORY_FULLSCREEN", label: "FULLSCREEN (NO BORDER)", values: UNSET_ON, live: false },
-    Item { var: "VICTORY_MOUSE_CAPTURE", label: "MOUSE CAPTURE", values: UNSET_ON, live: false },
+    Item { var: "MIRANDA_MENU_FPS", label: "FRAME RATE CAP", values: &[("1000", "NONE"), ("120", "120"), ("60", "60"), ("30", "30 (THE GAME)")], live: false },
+    Item { var: "MIRANDA_FPS_LINE", label: "FPS AT THE TOP", values: &[("1", "ON"), ("0", "OFF")], live: true },
+    Item { var: "MIRANDA_PANEL", label: "STATS PANEL (F3)", values: &[("0", "OFF"), ("1", "ON")], live: true },
+    Item { var: "MIRANDA_ADVISOR", label: "WHAT LIMITS FPS (EXPLAINED)", values: &[("0", "OFF"), ("1", "ON")], live: true },
+    Item { var: "MIRANDA_FULLSCREEN", label: "FULLSCREEN (NO BORDER)", values: UNSET_ON, live: false },
+    Item { var: "MIRANDA_MOUSE_CAPTURE", label: "MOUSE CAPTURE", values: UNSET_ON, live: false },
     // Keys and sensitivity in bindings.ini in %LOCALAPPDATA%\victory (apps\victory\src\play.rs).
-    Item { var: "VICTORY_MNK", label: "MOUSE AND KEYBOARD", values: UNSET_ON, live: false },
+    Item { var: "MIRANDA_MNK", label: "MOUSE AND KEYBOARD", values: UNSET_ON, live: false },
     Item { var: BINDS, label: "KEY BINDINGS", values: &[("", "ENTER OPENS")], live: false },
-    Item { var: "VICTORY_IME_ENGLISH", label: "ENGLISH KEYBOARD", values: UNSET_ON, live: false },
-    Item { var: "VICTORY_MENU_CONSOLE", label: "CONSOLE", values: &[("series-x", "SERIES X"), ("series-s", "SERIES S (FASTER)")], live: false },
+    Item { var: "MIRANDA_IME_ENGLISH", label: "ENGLISH KEYBOARD", values: UNSET_ON, live: false },
+    Item { var: "MIRANDA_MENU_CONSOLE", label: "CONSOLE", values: &[("series-x", "SERIES X"), ("series-s", "SERIES S (FASTER)")], live: false },
     Item { var: X_RES, label: "SERIES X PICTURE", values: &[("1440", "2560X1440"), ("1080to1440", "1080P TO 1440P"), ("4k", "3840X2160")], live: false },
     // In place of SERIES X PICTURE when CONSOLE is Series S.
     Item { var: S_RES, label: "SERIES S PICTURE", values: &[("1080", "1920X1080 (DLAA)"), ("720", "1280X720 (THE GAME)"), ("626", "1113X626"), ("540", "960X540"), ("360", "640X360 (FASTEST)")], live: false },
     // The layer's switches.
-    Item { var: "VICTORY_DLSS_PRESET", label: "DLSS MODEL", values: &[("", "DEFAULT"), ("k", "K"), ("j", "J"), ("m", "M"), ("l", "L")], live: false },
-    Item { var: "VICTORY_AMBIENT", label: "LIGHT ESTIMATE", values: &[("0.8", "0.8"), ("1", "1"), ("0.5", "0.5"), ("", "OFF")], live: false },
-    Item { var: "VICTORY_PROBE_NEUTRAL", label: "NEUTRAL PROBE LIGHT", values: &[("0.3", "ON"), ("0", "OFF")], live: false },
-    Item { var: "VICTORY_AMBIENT_SPECULAR", label: "REFLECTION ESTIMATE", values: ON_UNSET, live: false },
-    Item { var: "VICTORY_AMBIENT_AIR", label: "FOG CAP", values: &[("1.5", "1.5"), ("1", "1"), ("2", "2"), ("", "NONE")], live: false },
-    Item { var: "VICTORY_BVH_BUILDER", label: "RAY TRACING", values: UNSET_ON, live: false },
+    Item { var: "MIRANDA_DLSS_PRESET", label: "DLSS MODEL", values: &[("", "DEFAULT"), ("k", "K"), ("j", "J"), ("m", "M"), ("l", "L")], live: false },
+    Item { var: "MIRANDA_AMBIENT", label: "LIGHT ESTIMATE", values: &[("0.8", "0.8"), ("1", "1"), ("0.5", "0.5"), ("", "OFF")], live: false },
+    Item { var: "MIRANDA_PROBE_NEUTRAL", label: "NEUTRAL PROBE LIGHT", values: &[("0.3", "ON"), ("0", "OFF")], live: false },
+    Item { var: "MIRANDA_AMBIENT_SPECULAR", label: "REFLECTION ESTIMATE", values: ON_UNSET, live: false },
+    Item { var: "MIRANDA_AMBIENT_AIR", label: "FOG CAP", values: &[("1.5", "1.5"), ("1", "1"), ("2", "2"), ("", "NONE")], live: false },
+    Item { var: "MIRANDA_BVH_BUILDER", label: "RAY TRACING", values: UNSET_ON, live: false },
     // On unless "0": a file saved by an earlier version holds an empty value (its OFF) or "1",
     // and both start it on, so nobody keeps it off from before by accident (2026-11-27).
-    Item { var: "VICTORY_WATER_LIGHT", label: "WATER LIGHT", values: &[("", "ON"), ("0", "OFF")], live: false },
-    Item { var: "VICTORY_LEAVE_OUT", label: "FACE RELOCATION AND HEAT HAZE", values: &[("02384a60fda6f2d0,731a39171b568298", "LEFT OUT"), ("", "RUN (SLOWER, SMEARS)")], live: false },
-    Item { var: "VICTORY_EARLY_DEPTH", label: "EARLY DEPTH TEST", values: ON_UNSET, live: false },
-    Item { var: "VICTORY_WC_NO_BACK", label: "SKIP BIG COPY-BACKS", values: ON_UNSET, live: false },
-    Item { var: "VICTORY_SOFT_VIEWS", label: "SOFT VIEWS (NO CUT FREEZES)", values: &[("copies", "ON"), ("", "OFF")], live: false },
+    Item { var: "MIRANDA_WATER_LIGHT", label: "WATER LIGHT", values: &[("", "ON"), ("0", "OFF")], live: false },
+    Item { var: "MIRANDA_LEAVE_OUT", label: "FACE RELOCATION AND HEAT HAZE", values: &[("02384a60fda6f2d0,731a39171b568298", "LEFT OUT"), ("", "RUN (SLOWER, SMEARS)")], live: false },
+    Item { var: "MIRANDA_EARLY_DEPTH", label: "EARLY DEPTH TEST", values: ON_UNSET, live: false },
+    Item { var: "MIRANDA_WC_NO_BACK", label: "SKIP BIG COPY-BACKS", values: ON_UNSET, live: false },
+    Item { var: "MIRANDA_SOFT_VIEWS", label: "SOFT VIEWS (NO CUT FREEZES)", values: &[("copies", "ON"), ("", "OFF")], live: false },
     // On by default (play.rs); about 2 GB of RAM back, frame time not settled.
-    Item { var: "VICTORY_POOL_RECYCLE", label: "GIVE BACK FREE STREAM MEMORY", values: ON_UNSET, live: false },
-    Item { var: "VICTORY_TEXTURE_NO_WAIT", label: "TEXTURE NO WAIT", values: ON_UNSET, live: false },
-    Item { var: "VICTORY_RELAY", label: "RELAY (SPEED, TRIANGLES)", values: STAGES, live: false },
-    Item { var: "VICTORY_CARD_STEPS", label: "CARD STEPS", values: STAGES, live: false },
-    Item { var: "VICTORY_PLACED_FILLS", label: "CONSTANTS AFTER PLACED COPIES", values: UNSET_ON, live: false },
-    Item { var: "VICTORY_INDIRECT_BATCH", label: "INDIRECT BATCH", values: STAGES, live: false },
-    Item { var: "VICTORY_CARD_BUFFERS_MIN_KB", label: "CARD COMPARES FROM (KB)", values: &[("64", "64"), ("1024", "1024")], live: false },
-    Item { var: "VICTORY_PORT_CONSTANTS", label: "CONSTANTS HEAP IN PLACE", values: UNSET_ON, live: false },
+    Item { var: "MIRANDA_POOL_RECYCLE", label: "GIVE BACK FREE STREAM MEMORY", values: ON_UNSET, live: false },
+    Item { var: "MIRANDA_TEXTURE_NO_WAIT", label: "TEXTURE NO WAIT", values: ON_UNSET, live: false },
+    Item { var: "MIRANDA_RELAY", label: "RELAY (SPEED, TRIANGLES)", values: STAGES, live: false },
+    Item { var: "MIRANDA_CARD_STEPS", label: "CARD STEPS", values: STAGES, live: false },
+    Item { var: "MIRANDA_PLACED_FILLS", label: "CONSTANTS AFTER PLACED COPIES", values: UNSET_ON, live: false },
+    Item { var: "MIRANDA_INDIRECT_BATCH", label: "INDIRECT BATCH", values: STAGES, live: false },
+    Item { var: "MIRANDA_CARD_BUFFERS_MIN_KB", label: "CARD COMPARES FROM (KB)", values: &[("64", "64"), ("1024", "1024")], live: false },
+    Item { var: "MIRANDA_PORT_CONSTANTS", label: "CONSTANTS HEAP IN PLACE", values: UNSET_ON, live: false },
     // THIN records the title's list calls on our threads: switches for it and for what goes with it.
     // Faces without skin come from the first start, before the pipelines are made, with THIN on or off
     // (PR 66: RTX 5070, 5070 Ti and 5080); on a Ryzen 5 9600X with an RTX 5080 THIN was the faster
     // (23.6 frames a second against 21.1, warm cache). Frame generation needs the line of submissions:
     // without THIN, ASYNC SUBMIT gives it.
-    Item { var: "VICTORY_THIN", label: "THIN LISTS", values: ON_UNSET, live: false },
-    Item { var: "VICTORY_JOIN_PARTS", label: "JOIN PARTS", values: &[("8", "8"), ("", "1 (OFF)")], live: false },
-    Item { var: "VICTORY_ASYNC_SUBMIT", label: "ASYNC SUBMIT (FRAME GEN WITHOUT THIN)", values: UNSET_ON, live: false },
+    Item { var: "MIRANDA_THIN", label: "THIN LISTS", values: ON_UNSET, live: false },
+    Item { var: "MIRANDA_JOIN_PARTS", label: "JOIN PARTS", values: &[("8", "8"), ("", "1 (OFF)")], live: false },
+    Item { var: "MIRANDA_ASYNC_SUBMIT", label: "ASYNC SUBMIT (FRAME GEN WITHOUT THIN)", values: UNSET_ON, live: false },
 ];
 /// The lines after the settings.
 const ACTIONS: [&str; 7] = [
@@ -213,7 +213,7 @@ const ACTIONS: [&str; 7] = [
 ];
 /// The line under MOUSE AND KEYBOARD that opens the list of key bindings ([`binds`]):
 /// a setting of one value, never saved.
-const BINDS: &str = "VICTORY_MENU_KEY_BINDINGS";
+const BINDS: &str = "MIRANDA_MENU_KEY_BINDINGS";
 const BINDS_TITLE: &str = "KEY BINDINGS                      ESC GOES BACK";
 const BINDS_HELP: &str = "UP/DOWN PICK  ENTER, THEN A KEY OR MOUSE BUTTON";
 const BINDS_BACK: &str = "BACK TO THE SETTINGS";
@@ -228,18 +228,17 @@ fn get(var: &str) -> String {
     std::env::var(var).unwrap_or_default()
 }
 
-/// Where the menu saves: the file `VICTORY_MENU_FILE` names (`victory play` sets it); else,
+/// Where the menu saves: the file `MIRANDA_MENU_FILE` names (`victory play` sets it); else,
 /// however the game was started (a script, another launcher), the one `victory play` reads at
-/// every start, `victory-settings.txt` in `VICTORY_HOME` or `%LOCALAPPDATA%\victory`.
+/// every start, `victory-settings.txt` in `MIRANDA_HOME` or `%LOCALAPPDATA%\victory`.
 fn settings_file() -> Option<std::path::PathBuf> {
-    let set = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
-    set("VICTORY_MENU_FILE").or_else(|| {
+    miranda_core::env_var_os("MIRANDA_MENU_FILE").filter(|v| !v.is_empty()).map(std::path::PathBuf::from).or_else(|| {
         miranda_core::config::home().ok().map(|home| home.join(miranda_core::legacy::SETTINGS_FILE))
     })
 }
 
 /// The first start of a new miranda.exe: the seconds it plays before it starts
-/// again by itself (`VICTORY_WARMUP_RESTART`, set by the launcher while the exe
+/// again by itself (`MIRANDA_WARMUP_RESTART`, set by the launcher while the exe
 /// has no mark under `%LOCALAPPDATA%\victory\warmed`). On the RTX 5070, every
 /// new build's first run stayed at a flat 14 fps (Present ~40 ms) for as long as
 /// it ran, and every later run was normal (27-29 fps), even after a first run of
@@ -251,7 +250,7 @@ fn settings_file() -> Option<std::path::PathBuf> {
 const SCENE_DRAWS: u64 = 100;
 
 pub(crate) fn warmup_seconds() -> Option<u64> {
-    get("VICTORY_WARMUP_RESTART").parse().ok().filter(|s| *s > 0)
+    get("MIRANDA_WARMUP_RESTART").parse().ok().filter(|s| *s > 0)
 }
 
 /// Marks this miranda.exe as warmed up, whether it went down. Only a
@@ -319,14 +318,14 @@ fn new_console(command_line: &str) -> std::io::Result<()> {
 /// Whether a change of `item` shows at once. Frame generation does when this run started with
 /// it ready (the launcher asks for that whenever Streamline is there).
 fn live(item: &Item) -> bool {
-    item.live || (item.var == "VICTORY_MENU_FRAMEGEN" && crate::streamline::framegen_live())
+    item.live || (item.var == "MIRANDA_MENU_FRAMEGEN" && crate::streamline::framegen_live())
 }
 
 /// Whether the frame-rate line is shown at the top while the menu is closed
-/// (`VICTORY_FPS_LINE=0`: not; the menu changes it).
+/// (`MIRANDA_FPS_LINE=0`: not; the menu changes it).
 fn fps_line_on() -> &'static AtomicBool {
     static ON: OnceLock<AtomicBool> = OnceLock::new();
-    ON.get_or_init(|| AtomicBool::new(std::env::var_os("VICTORY_FPS_LINE").is_none_or(|v| v != "0")))
+    ON.get_or_init(|| AtomicBool::new(std::env::var_os("MIRANDA_FPS_LINE").is_none_or(|v| v != "0")))
 }
 
 /// That line: the frames rendered a second and, while frame generation shows more, those shown.
@@ -511,8 +510,8 @@ impl Menu {
     pub(super) fn new() -> Menu {
         // Start the key thread now: F1 must be seen while the menu is closed.
         let _ = keys();
-        // `VICTORY_MENU_OPEN=1`: shown from the start (to look at it in a run nobody presses keys in).
-        if std::env::var_os("VICTORY_MENU_OPEN").is_some_and(|v| v == "1") {
+        // `MIRANDA_MENU_OPEN=1`: shown from the start (to look at it in a run nobody presses keys in).
+        if std::env::var_os("MIRANDA_MENU_OPEN").is_some_and(|v| v == "1") {
             crate::SETTINGS_MENU_OPEN.store(true, Ordering::Relaxed);
         }
         let values: Vec<String> = ITEMS.iter().map(|i| get(i.var)).collect();
@@ -593,7 +592,7 @@ impl Menu {
             ABOUT_S_RES
         } else if ITEMS.get(self.at).is_some_and(|i| i.var == DLSS)
             && !matches!(self.values[self.at].as_str(), "" | "off")
-            && std::env::var_os("VICTORY_STREAMLINE_DIR").is_none()
+            && std::env::var_os("MIRANDA_STREAMLINE_DIR").is_none()
         {
             ABOUT_NO_DLSS
         } else if ITEMS.get(self.at).is_some_and(|i| i.var == FRAMEGEN && !live(i))
@@ -723,10 +722,10 @@ impl Menu {
         }
         match var {
             // Off (0) or the frames shown for each one rendered, from the next present on.
-            "VICTORY_MENU_FRAMEGEN" => crate::streamline::set_framegen(value.parse().unwrap_or(0)),
-            "VICTORY_FPS_LINE" => fps_line_on().store(value != "0", Ordering::Relaxed),
-            "VICTORY_PANEL" => super::panel::shown().store(value == "1", Ordering::Relaxed),
-            "VICTORY_ADVISOR" => super::panel::advisor_shown().store(value == "1", Ordering::Relaxed),
+            "MIRANDA_MENU_FRAMEGEN" => crate::streamline::set_framegen(value.parse().unwrap_or(0)),
+            "MIRANDA_FPS_LINE" => fps_line_on().store(value != "0", Ordering::Relaxed),
+            "MIRANDA_PANEL" => super::panel::shown().store(value == "1", Ordering::Relaxed),
+            "MIRANDA_ADVISOR" => super::panel::advisor_shown().store(value == "1", Ordering::Relaxed),
             _ => {}
         }
     }
@@ -740,11 +739,8 @@ impl Menu {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let mut kept: Vec<(String, String)> = miranda_core::legacy::read_settings(&path)
-            .lines()
-            .filter_map(|l| l.split_once('=').map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned())))
-            .filter(|(k, _)| k.starts_with("VICTORY_"))
-            .collect();
+        // What was saved, under the new names (a line of the old `VICTORY_` name is kept as the new one).
+        let mut kept = miranda_core::legacy::parse_settings(&miranda_core::legacy::read_settings(&path)).0;
         for (i, item) in ITEMS.iter().enumerate() {
             if self.values[i] == self.started[i] {
                 continue;
@@ -760,7 +756,7 @@ impl Menu {
             Ok(()) => {
                 tracing::info!(path = %path.display(), "settings menu: saved");
                 self.started = self.values.clone();
-                self.note = if std::env::var_os("VICTORY_MENU_FILE").is_some() {
+                self.note = if miranda_core::env_var_os("MIRANDA_MENU_FILE").is_some() {
                     "SAVED. APPLIES AT THE NEXT START"
                 } else {
                     // Started some other way (a script, another launcher): the file `victory play`
@@ -779,7 +775,7 @@ impl Menu {
     }
 
     /// Starts the launcher again in a new console, a few seconds on, and ends this run.
-    /// `preload`: the launcher makes every shader first (`VICTORY_PRELOAD=1`, for that start alone).
+    /// `preload`: the launcher makes every shader first (`MIRANDA_PRELOAD=1`, for that start alone).
     fn restart(&mut self, preload: bool) {
         self.restart_as(preload, false);
     }
@@ -789,8 +785,8 @@ impl Menu {
     /// leave the game running; the settings' restarts keep asking for the launcher).
     fn restart_as(&mut self, preload: bool, own_command: bool) {
         let quoted = |s: &std::ffi::OsStr| format!("'{}'", s.to_string_lossy().replace('\'', "''"));
-        let (play, args) = match std::env::var_os("VICTORY_MENU_PLAY") {
-            Some(play) => (play.to_string_lossy().replace('\'', "''"), get("VICTORY_MENU_ARGS")),
+        let (play, args) = match std::env::var_os("MIRANDA_MENU_PLAY") {
+            Some(play) => (play.to_string_lossy().replace('\'', "''"), get("MIRANDA_MENU_ARGS")),
             None => {
                 let Some(exe) = std::env::current_exe().ok().filter(|_| own_command) else {
                     self.note = "SAVED. START THE LAUNCHER AGAIN YOURSELF".to_owned();
@@ -800,13 +796,13 @@ impl Menu {
                 (exe.to_string_lossy().replace('\'', "''"), args.join(" "))
             }
         };
-        // The preload is asked by VICTORY_PRELOAD=1, which both launchers read (miranda.exe's is
+        // The preload is asked by MIRANDA_PRELOAD=1, which both launchers read (miranda.exe's is
         // `--preload`, the script's `-Preload`: the script's flag given to miranda.exe was refused,
         // and the window closed before it could be read, 2026-11-27). A launcher that fails keeps
         // its window until Enter.
         let command = format!(
             "Start-Sleep 3; {}& '{play}' {args}; if ($LASTEXITCODE) {{ Read-Host 'The start failed (see above). Press Enter to close this window' }}",
-            if preload { "$env:VICTORY_PRELOAD='1'; " } else { "" }
+            if preload { "$env:MIRANDA_PRELOAD='1'; " } else { "" }
         );
         match new_console(&format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"{}\"", command.replace('"', "\\\""))) {
             Ok(()) => {
@@ -830,7 +826,7 @@ impl Menu {
 
     /// The warm-up start ([`warmup_seconds`]): once the game has drawn whole
     /// scenes for that long, this exe is marked as warmed up
-    /// (`VICTORY_WARMUP_MARK`) and the game starts again. The time counts
+    /// (`MIRANDA_WARMUP_MARK`) and the game starts again. The time counts
     /// from the first frame of [`SCENE_DRAWS`] draws or more, not from the
     /// start: a player who waited on the title screen ("press A", about ten
     /// draws a frame) was restarted after 20 seconds and still had the 14 fps
@@ -852,7 +848,7 @@ impl Menu {
             return;
         }
         DONE.store(true, Ordering::Relaxed);
-        let mark = std::path::PathBuf::from(get("VICTORY_WARMUP_MARK"));
+        let mark = std::path::PathBuf::from(get("MIRANDA_WARMUP_MARK"));
         let marked = mark.as_os_str().is_empty() || mark_written(&mark);
         if marked {
             tracing::info!(seconds, mark = %mark.display(), "first start of this miranda.exe: warmed up; the game starts again");
@@ -1183,9 +1179,9 @@ mod binds {
     }
 
     impl Binds {
-        /// The file the game was started with (VICTORY_MNK_BINDINGS), if any.
+        /// The file the game was started with (MIRANDA_MNK_BINDINGS), if any.
         pub(super) fn open() -> Option<Binds> {
-            let file = PathBuf::from(std::env::var_os("VICTORY_MNK_BINDINGS")?);
+            let file = PathBuf::from(std::env::var_os("MIRANDA_MNK_BINDINGS")?);
             let text = std::fs::read_to_string(&file).ok()?;
             Some(Binds { file, text, at: 0, waiting: None })
         }
@@ -1322,15 +1318,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
         // SAFETY: no other test in this crate reads these two.
         unsafe {
-            std::env::remove_var("VICTORY_MENU_FILE");
+            std::env::remove_var("MIRANDA_MENU_FILE");
             std::env::set_var("MIRANDA_HOME", &home);
         }
         let mut menu = Menu { values: ITEMS.iter().map(|_| String::new()).collect(), started: Vec::new(), at: 0, note: String::new(), changed: false, painted: None, buffers: None, failed: false, imports: Vec::new(), import_at: 0, picking: false, binds: None };
         menu.started = menu.values.clone();
-        let dlss = ITEMS.iter().position(|i| i.var == "VICTORY_MENU_DLSS").expect("in the menu");
+        let dlss = ITEMS.iter().position(|i| i.var == "MIRANDA_MENU_DLSS").expect("in the menu");
         menu.change_and_save(dlss, 1);
         let text = std::fs::read_to_string(home.join("miranda-settings.txt")).expect("saved without a save line");
-        assert!(text.contains("VICTORY_MENU_DLSS=quality"), "{text}");
+        assert!(text.contains("MIRANDA_MENU_DLSS=quality"), "{text}");
         assert_eq!(menu.note, "SAVED. APPLIES WHEN VICTORY.EXE STARTS THE GAME");
         // Every note fits the box and has its letters.
         for note in [menu.note.as_str(), "SAVED. ON NOW", "SAVED. APPLIES AT THE NEXT START", "NO FOLDER FOR THE SETTINGS FILE"] {
@@ -1398,7 +1394,7 @@ mod tests {
         for line in ABOUT_NO_DLSS {
             assert!(line.len() <= COLUMNS as usize && line.bytes().all(|c| glyph(c) != glyph(b'#')), "{line}");
         }
-        // DLSS picked on where NVIDIA's files are missing (no VICTORY_STREAMLINE_DIR in tests): said so.
+        // DLSS picked on where NVIDIA's files are missing (no MIRANDA_STREAMLINE_DIR in tests): said so.
         let dlss = ITEMS.iter().position(|i| i.var == DLSS).expect("in the menu");
         menu.at = dlss;
         menu.values[dlss] = "quality".to_owned();

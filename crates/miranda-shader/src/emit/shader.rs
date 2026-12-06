@@ -61,7 +61,7 @@ pub const SLOT_STRIDES_COUNT: u32 = 1 << 21;
 pub const SLOT_MEMORY: u8 = 254;
 /// See [`SLOT_MEMORY`].
 pub const SLOT_FAULTS: u8 = 253;
-/// With `VICTORY_SAMPLED_MARKS=1`: the root UAV `u<SLOT_SAMPLED>` in
+/// With `MIRANDA_SAMPLED_MARKS=1`: the root UAV `u<SLOT_SAMPLED>` in
 /// [`ROOT_CBV_SPACE`], one bit per view heap slot ([`SAMPLED_MARKS`]
 /// dwords), set by every texture read or sample through a slot picked from
 /// the heap. The host reads from it which of the textures shaders pick by

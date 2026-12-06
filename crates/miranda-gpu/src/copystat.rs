@@ -1,6 +1,6 @@
 //! Diagnostics: where the submission copies of title memory go (which
 //! ranges, how often, of what memory) and what limits their rate, logged
-//! with the frame-rate line. `VICTORY_COPY_MODE=plain` copies without the
+//! with the frame-rate line. `MIRANDA_COPY_MODE=plain` copies without the
 //! mapped-page guard, `none` skips the copies (both for timing only).
 
 use std::collections::HashMap;
@@ -181,7 +181,7 @@ fn taken(i: usize) -> u64 {
 /// How copies run: 0 guarded (as always), 1 plain, 2 not at all.
 pub(crate) fn mode() -> u8 {
     static MODE: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
-    *MODE.get_or_init(|| match std::env::var("VICTORY_COPY_MODE").as_deref() {
+    *MODE.get_or_init(|| match std::env::var("MIRANDA_COPY_MODE").as_deref() {
         Ok("plain") => 1,
         Ok("none") => 2,
         _ => 0,
@@ -214,7 +214,7 @@ static LONGEST: Mutex<(u64, String)> = Mutex::new((0, String::new()));
 /// pipelines): how many, and their microseconds.
 static WAITS_BY_WORK: Mutex<Option<HashMap<String, (u64, u64)>>> = Mutex::new(None);
 
-/// With `VICTORY_GPU_TIMING`: the commands' time on the card since the last
+/// With `MIRANDA_GPU_TIMING`: the commands' time on the card since the last
 /// line by what they ran (a pipeline, or the kind of command): how many,
 /// their microseconds, and the longest one's.
 static COMMANDS_BY_WORK: Mutex<Option<HashMap<String, (u64, u64, u64)>>> = Mutex::new(None);
@@ -279,7 +279,7 @@ pub(crate) fn group_barrier(kind: u32, values: [u32; 4]) {
     *seen.get_or_insert_with(HashMap::new).entry((kind, values)).or_default() += 1;
 }
 
-/// Whether an experiment on barriers is on (`VICTORY_BARRIER_TEST`): bit 0
+/// Whether an experiment on barriers is on (`MIRANDA_BARRIER_TEST`): bit 0
 /// for `groups` (the title's barrier groups record no wait for earlier
 /// shader writes), bit 1 for `indirect` (the pass that bounds an indirect
 /// command runs without its two such waits; its state changes stay), both
@@ -287,7 +287,7 @@ pub(crate) fn group_barrier(kind: u32, values: [u32; 4]) {
 /// what another has not finished writing.
 pub(crate) fn barrier_test() -> u8 {
     static TEST: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
-    *TEST.get_or_init(|| match std::env::var("VICTORY_BARRIER_TEST").as_deref() {
+    *TEST.get_or_init(|| match std::env::var("MIRANDA_BARRIER_TEST").as_deref() {
         Ok("groups") => 1,
         Ok("indirect") => 2,
         Ok("both") => 3,
@@ -516,10 +516,10 @@ fn system_memory() -> (u64, u64) {
 
 /// Whether the address space is walked for the memory map line
 /// ([`log_memory_map`]). On by default (this module is in diagnostics
-/// builds only); `VICTORY_MEMORY_MAP=0` leaves the walk out.
+/// builds only); `MIRANDA_MEMORY_MAP=0` leaves the walk out.
 fn memory_map() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_MEMORY_MAP").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_MEMORY_MAP").is_none_or(|v| v != "0"))
 }
 
 /// Asks which of the pages in `asked` (address, answer) are in physical
@@ -780,7 +780,7 @@ fn log_memory() {
     );
     {
         let [textures, staging] = crate::pool::memory();
-        tracing::info!("memory in blocks (VICTORY_TEXTURE_POOL=0 turns them off): {textures} MB of textures, {staging} MB of their staging buffers");
+        tracing::info!("memory in blocks (MIRANDA_TEXTURE_POOL=0 turns them off): {textures} MB of textures, {staging} MB of their staging buffers");
     {
         let [copies, bytes] = crate::resource::host_pressure_reclaimed();
         let [blocks, block_bytes] = crate::pool::let_go();
@@ -853,7 +853,7 @@ fn log_memory() {
         mb(made[5]),
     );
     tracing::info!(
-        "memory, placed textures: {} of them were asked for again with other filler words in their description          (one resource and host copy each since the filler left the key; VICTORY_PLACED_FILLER=1 keeps it)",
+        "memory, placed textures: {} of them were asked for again with other filler words in their description          (one resource and host copy each since the filler left the key; MIRANDA_PLACED_FILLER=1 keeps it)",
         crate::resource::placed_filler_twins()
     );
     // What the line above leaves open: what is alive of the buffers "made
@@ -1097,7 +1097,7 @@ pub(crate) fn submission_ends(lock: u64) {
 /// The submissions being prepared now.
 static INSIDE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// What the frame is at, for the sampling profiler (`VICTORY_PROFILE`): 3
+/// What the frame is at, for the sampling profiler (`MIRANDA_PROFILE`): 3
 /// in a submission, else 0 after a present until the first list call, 1 until
 /// the first submission, 2 behind it.
 pub(crate) fn phase() -> u32 {
@@ -1222,8 +1222,8 @@ pub(crate) fn log(frames: f64) {
     let [copies, blocks, opened, stores, unknown, full, stayed, copied_same, records] =
         [0, 1, 2, 3, 4, 5, 6, 7, 8].map(|n| crate::titlewrite::DONE[n].load(std::sync::atomic::Ordering::Relaxed));
     tracing::info!(
-        "the title's writes beside the guards, since the start: {copies} copies (VICTORY_COPY_BESIDE=1), {blocks} blocks, {opened} opened; \
-         {stores} stores (VICTORY_STORE_BESIDE=1), {unknown} not understood, {full} blocks opened for too many; left out for changing nothing: {stayed} stores, {copied_same} parts of copies, {records} copies of descriptors; \
+        "the title's writes beside the guards, since the start: {copies} copies (MIRANDA_COPY_BESIDE=1), {blocks} blocks, {opened} opened; \
+         {stores} stores (MIRANDA_STORE_BESIDE=1), {unknown} not understood, {full} blocks opened for too many; left out for changing nothing: {stayed} stores, {copied_same} parts of copies, {records} copies of descriptors; \
          the busiest stores (left out/changed): {}",
         crate::titlewrite::busiest()
     );

@@ -63,9 +63,9 @@
 //! (looked at over [`SWEEP`] frames); the pages it alone has are given back.
 //!
 //! Pages taken by a fault are kept under a byte budget
-//! (`VICTORY_RT_FAULT_MB`): the oldest that no structure owns and no shader
+//! (`MIRANDA_RT_FAULT_MB`): the oldest that no structure owns and no shader
 //! has looked at lately go back first, so later faults can still be mapped.
-//! `VICTORY_RT_FAULT_KEEP=0` keeps the old, once-only budget.
+//! `MIRANDA_RT_FAULT_KEEP=0` keeps the old, once-only budget.
 //!
 //! shortcut: a page held for anything else is kept for the rest of the run.
 //! shortcut: pages a list does not name are looked at again in turn, over
@@ -116,7 +116,7 @@ const SWEEP: usize = 128;
 /// The faulted pages' budget in MiB when none is given.
 const FAULT_MB: u64 = 1024;
 
-/// The number of pages `VICTORY_RT_FAULT_MB` asks for (1024 MiB by default).
+/// The number of pages `MIRANDA_RT_FAULT_MB` asks for (1024 MiB by default).
 fn fault_pages(value: Option<&str>) -> usize {
     let mb = value
         .and_then(|v| v.trim().parse::<u64>().ok())
@@ -127,7 +127,7 @@ fn fault_pages(value: Option<&str>) -> usize {
 
 fn fault_limit() -> usize {
     static LIMIT: OnceLock<usize> = OnceLock::new();
-    *LIMIT.get_or_init(|| fault_pages(std::env::var("VICTORY_RT_FAULT_MB").ok().as_deref()))
+    *LIMIT.get_or_init(|| fault_pages(std::env::var("MIRANDA_RT_FAULT_MB").ok().as_deref()))
 }
 
 /// Whether faulted pages are recycled under a budget. `=0` keeps the old,
@@ -138,7 +138,7 @@ fn recycle_faults(value: Option<&str>) -> bool {
 
 fn fault_recycle() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| recycle_faults(std::env::var("VICTORY_RT_FAULT_KEEP").ok().as_deref()))
+    *ON.get_or_init(|| recycle_faults(std::env::var("MIRANDA_RT_FAULT_KEEP").ok().as_deref()))
 }
 
 /// What a draw or dispatch does with title memory by address.
@@ -970,7 +970,7 @@ impl Memory {
 const SIZES: usize = usize::MAX - (9 << 33);
 
 /// Whether a submission that asks for the sizes of structures is waited for,
-/// and landed, before the title goes on (`VICTORY_BVH_SIZES_WAIT=1`; off).
+/// and landed, before the title goes on (`MIRANDA_BVH_SIZES_WAIT=1`; off).
 ///
 /// Off: it does not help. In run light-15, with it, 33 of 154 copies had the
 /// slot's old size still (all of them recorded one frame after the size was
@@ -989,7 +989,7 @@ const SIZES: usize = usize::MAX - (9 << 33);
 /// the right size.
 fn sizes_wait() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_BVH_SIZES_WAIT").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_BVH_SIZES_WAIT").is_some_and(|v| v == "1"))
 }
 
 /// Whether a dispatch of the builder is its program of a structure's size:
@@ -1002,7 +1002,7 @@ fn asks_size(written: &[u64], constants: &[u32], threads: Option<[u32; 3]>) -> b
 }
 
 /// The 4 KiB pages the builder's programs of a size store in
-/// (`VICTORY_BVH_SIZE_COPY=1`, `crate::host::place::late_size_copy`).
+/// (`MIRANDA_BVH_SIZE_COPY=1`, `crate::host::place::late_size_copy`).
 static SIZE_PAGES: Mutex<std::collections::BTreeSet<u64>> = Mutex::new(std::collections::BTreeSet::new());
 
 fn size_page(at: u64) {
@@ -1262,7 +1262,7 @@ pub(crate) fn ready(
     })
 }
 
-/// `VICTORY_BVH_TRACE=1`: the sizes the builder is asked for (its program of
+/// `MIRANDA_BVH_TRACE=1`: the sizes the builder is asked for (its program of
 /// one thread that stores a structure's compacted size) and when title memory
 /// has them, and the copies to a place of that size.
 #[cfg(feature = "diagnostics")]
@@ -1309,7 +1309,7 @@ mod trace {
 
     fn on() -> bool {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *ON.get_or_init(|| std::env::var_os("VICTORY_BVH_TRACE").is_some_and(|v| v == "1"))
+        *ON.get_or_init(|| std::env::var_os("MIRANDA_BVH_TRACE").is_some_and(|v| v == "1"))
     }
 
     fn value(at: u64) -> u64 {
@@ -1436,7 +1436,7 @@ mod trace {
     }
 }
 
-/// `VICTORY_MEMORY_DUMP=<folder>`: when a file `go` appears there, the arenas
+/// `MIRANDA_MEMORY_DUMP=<folder>`: when a file `go` appears there, the arenas
 /// as the card holds them are copied out and written (`arena-<n>.bin`), with
 /// `pages.txt` (title page, arena, offset) and the structures the walking
 /// programs were given: to look at the structures offline.
@@ -1465,7 +1465,7 @@ mod dump {
 
     fn folder() -> Option<&'static std::path::PathBuf> {
         static FOLDER: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
-        FOLDER.get_or_init(|| std::env::var_os("VICTORY_MEMORY_DUMP").map(Into::into)).as_ref()
+        FOLDER.get_or_init(|| std::env::var_os("MIRANDA_MEMORY_DUMP").map(Into::into)).as_ref()
     }
 
     fn turn(buffer: &ID3D12Resource, before: D3D12_RESOURCE_STATES, after: D3D12_RESOURCE_STATES) -> D3D12_RESOURCE_BARRIER {

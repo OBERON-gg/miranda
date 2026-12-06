@@ -7,16 +7,16 @@
 //! through the menus by itself, stands still in the world for a fixed time and ends by
 //! itself does repeat. The switches, one commit each:
 //!
-//! - `VICTORY_WORLD_MOMENT=1`: finds the moment the world is drawn and logs it once. The
+//! - `MIRANDA_WORLD_MOMENT=1`: finds the moment the world is drawn and logs it once. The
 //!   other switches below set this too.
-//! - `VICTORY_EXIT_AFTER_WORLD_S=<seconds>`: the title ends cleanly that long after that
+//! - `MIRANDA_EXIT_AFTER_WORLD_S=<seconds>`: the title ends cleanly that long after that
 //!   moment (the way a closed window ends it: the suspend routines run, the pipeline cache
 //!   is saved, logs are flushed), so that a run needs nobody to close it.
-//! - `VICTORY_BENCH_WINDOW=<from>,<seconds>` (e.g. `30,120`): the frame times from `from`
+//! - `MIRANDA_BENCH_WINDOW=<from>,<seconds>` (e.g. `30,120`): the frame times from `from`
 //!   seconds after that moment to `seconds` after that are summed up in one log line at
 //!   the end of the run ([`Summary`]), whatever ends it. Count from 1 or later: the frames
 //!   before the moment is found are not kept.
-//! - `VICTORY_WORLD_DRAWS=<n>`: draws a frame needs to count as the world (500 unless set).
+//! - `MIRANDA_WORLD_DRAWS=<n>`: draws a frame needs to count as the world (500 unless set).
 //!   Measured by the warm-up start (`host/menu.rs`): the title screen and menus draw about
 //!   10 a frame, loading into the world about 300, the world thousands.
 //!
@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 /// Frames in a row with enough draws that count as the world.
 pub(crate) const RUN: usize = 10;
 
-/// Draws a frame needs to count as the world, unless `VICTORY_WORLD_DRAWS` says otherwise.
+/// Draws a frame needs to count as the world, unless `MIRANDA_WORLD_DRAWS` says otherwise.
 const WORLD_DRAWS: u64 = 500;
 
 /// What the switches ask for.
@@ -52,39 +52,39 @@ impl Config {
     fn parse(get: impl Fn(&str) -> Option<String>) -> (Config, Vec<String>) {
         let mut notes = Vec::new();
         let set = |name: &str| get(name).filter(|v| !v.trim().is_empty());
-        let mut world = set("VICTORY_WORLD_MOMENT").is_some_and(|v| v.trim() != "0");
-        let draws = match set("VICTORY_WORLD_DRAWS") {
+        let mut world = set("MIRANDA_WORLD_MOMENT").is_some_and(|v| v.trim() != "0");
+        let draws = match set("MIRANDA_WORLD_DRAWS") {
             None => WORLD_DRAWS,
             Some(v) => v.trim().parse::<u64>().ok().filter(|n| *n > 0).unwrap_or_else(|| {
-                notes.push(format!("VICTORY_WORLD_DRAWS={v}: expected a number of draws above 0; {WORLD_DRAWS} used"));
+                notes.push(format!("MIRANDA_WORLD_DRAWS={v}: expected a number of draws above 0; {WORLD_DRAWS} used"));
                 WORLD_DRAWS
             }),
         };
-        let exit_after = set("VICTORY_EXIT_AFTER_WORLD_S").and_then(|v| {
+        let exit_after = set("MIRANDA_EXIT_AFTER_WORLD_S").and_then(|v| {
             let seconds = v.trim().parse::<f64>().ok().filter(|s| s.is_finite() && *s > 0.0);
             seconds.and_then(|s| Duration::try_from_secs_f64(s).ok()).or_else(|| {
-                notes.push(format!("VICTORY_EXIT_AFTER_WORLD_S={v}: expected seconds above 0; the run is not ended"));
+                notes.push(format!("MIRANDA_EXIT_AFTER_WORLD_S={v}: expected seconds above 0; the run is not ended"));
                 None
             })
         });
-        let window = set("VICTORY_BENCH_WINDOW").and_then(|v| {
+        let window = set("MIRANDA_BENCH_WINDOW").and_then(|v| {
             let seconds = |s: &str| {
                 s.trim().parse::<f64>().ok().filter(|s| s.is_finite() && *s >= 0.0).and_then(|s| Duration::try_from_secs_f64(s).ok())
             };
             let window = v.split_once(',').and_then(|(from, len)| Some((seconds(from)?, seconds(len)?)));
             window.filter(|(_, len)| !len.is_zero()).or_else(|| {
-                notes.push(format!("VICTORY_BENCH_WINDOW={v}: expected <from seconds>,<seconds above 0>, e.g. 30,120; no summary"));
+                notes.push(format!("MIRANDA_BENCH_WINDOW={v}: expected <from seconds>,<seconds above 0>, e.g. 30,120; no summary"));
                 None
             })
         });
         // What counts from the moment, or stops at it, needs it found.
         world |=
-            exit_after.is_some() || window.is_some() || set("VICTORY_KEYS_UNTIL_WORLD").is_some();
+            exit_after.is_some() || window.is_some() || set("MIRANDA_KEYS_UNTIL_WORLD").is_some();
         if let (Some(after), Some((from, len))) = (exit_after, window)
             && after < from + len
         {
             notes.push(format!(
-                "VICTORY_EXIT_AFTER_WORLD_S={} ends the run before the window VICTORY_BENCH_WINDOW={},{} is over; its summary will say so",
+                "MIRANDA_EXIT_AFTER_WORLD_S={} ends the run before the window MIRANDA_BENCH_WINDOW={},{} is over; its summary will say so",
                 after.as_secs_f64(),
                 from.as_secs_f64(),
                 len.as_secs_f64()
@@ -117,7 +117,7 @@ fn config() -> &'static Config {
         if config.active() {
             tracing::info!(
                 ?config,
-                "repeatable run switches (VICTORY_WORLD_MOMENT and the others of bench.rs)"
+                "repeatable run switches (MIRANDA_WORLD_MOMENT and the others of bench.rs)"
             );
         }
         config
@@ -276,9 +276,9 @@ struct State {
     last_draws: u64,
     /// The first frame of the world, once found.
     world: Option<Instant>,
-    /// The title was asked to end (`VICTORY_EXIT_AFTER_WORLD_S`).
+    /// The title was asked to end (`MIRANDA_EXIT_AFTER_WORLD_S`).
     exit_sent: bool,
-    /// The frame times of `VICTORY_BENCH_WINDOW`, once its line is written no more are kept.
+    /// The frame times of `MIRANDA_BENCH_WINDOW`, once its line is written no more are kept.
     window: Option<Window>,
     summarised: bool,
 }
@@ -295,7 +295,7 @@ impl State {
 }
 
 /// The run ends (whatever ends it: the timed exit, a closed window, the title): writes the
-/// summary of `VICTORY_BENCH_WINDOW`, if one was asked for and not yet written.
+/// summary of `MIRANDA_BENCH_WINDOW`, if one was asked for and not yet written.
 pub(crate) fn finish() {
     if !enabled() {
         return;
@@ -379,11 +379,11 @@ pub(crate) fn frame(now: Instant, interval_ms: f32, draws_ever: u64) {
 fn end_the_run(after: Duration) {
     tracing::info!(
         target: "miranda_gpu::bench",
-        "ending the run {:.1} s after the world was drawn (VICTORY_EXIT_AFTER_WORLD_S)",
+        "ending the run {:.1} s after the world was drawn (MIRANDA_EXIT_AFTER_WORLD_S)",
         after.as_secs_f64()
     );
     match crate::EXIT_HOOK.get() {
-        Some(end) => end("VICTORY_EXIT_AFTER_WORLD_S"),
+        Some(end) => end("MIRANDA_EXIT_AFTER_WORLD_S"),
         None => {
             tracing::warn!(target: "miranda_gpu::bench", "nothing to end the title with (no exit hook set); the run goes on")
         }
@@ -423,17 +423,17 @@ mod tests {
         assert!(!config.active());
         assert!(notes.is_empty());
         // Off spelled out, and empty values, are off too.
-        let (config, _) = Config::parse(table(&[("VICTORY_WORLD_MOMENT", "0")]));
+        let (config, _) = Config::parse(table(&[("MIRANDA_WORLD_MOMENT", "0")]));
         assert!(!config.active());
-        let (config, _) = Config::parse(table(&[("VICTORY_WORLD_MOMENT", " ")]));
+        let (config, _) = Config::parse(table(&[("MIRANDA_WORLD_MOMENT", " ")]));
         assert!(!config.active());
     }
 
     #[test]
     fn world_moment_and_its_draws() {
         let (config, notes) = Config::parse(table(&[
-            ("VICTORY_WORLD_MOMENT", "1"),
-            ("VICTORY_WORLD_DRAWS", "800"),
+            ("MIRANDA_WORLD_MOMENT", "1"),
+            ("MIRANDA_WORLD_DRAWS", "800"),
         ]));
         assert_eq!(
             config,
@@ -446,31 +446,31 @@ mod tests {
         );
         assert!(notes.is_empty());
         let (config, notes) = Config::parse(table(&[
-            ("VICTORY_WORLD_MOMENT", "1"),
-            ("VICTORY_WORLD_DRAWS", "lots"),
+            ("MIRANDA_WORLD_MOMENT", "1"),
+            ("MIRANDA_WORLD_DRAWS", "lots"),
         ]));
         assert_eq!(config.draws, 500);
         assert_eq!(notes.len(), 1);
-        let (config, notes) = Config::parse(table(&[("VICTORY_WORLD_DRAWS", "0")]));
+        let (config, notes) = Config::parse(table(&[("MIRANDA_WORLD_DRAWS", "0")]));
         assert_eq!((config.draws, notes.len()), (500, 1));
     }
 
     #[test]
     fn keys_until_the_world_turn_the_moment_on() {
-        let (config, _) = Config::parse(table(&[("VICTORY_KEYS_UNTIL_WORLD", "enter:3000")]));
+        let (config, _) = Config::parse(table(&[("MIRANDA_KEYS_UNTIL_WORLD", "enter:3000")]));
         assert!(config.world && config.active());
     }
 
     #[test]
     fn exit_after_turns_the_moment_on() {
-        let (config, notes) = Config::parse(table(&[("VICTORY_EXIT_AFTER_WORLD_S", "150")]));
+        let (config, notes) = Config::parse(table(&[("MIRANDA_EXIT_AFTER_WORLD_S", "150")]));
         assert_eq!(config.exit_after, Some(Duration::from_secs(150)));
         assert!(config.world && config.active() && notes.is_empty());
-        let (config, _) = Config::parse(table(&[("VICTORY_EXIT_AFTER_WORLD_S", "0.5")]));
+        let (config, _) = Config::parse(table(&[("MIRANDA_EXIT_AFTER_WORLD_S", "0.5")]));
         assert_eq!(config.exit_after, Some(Duration::from_millis(500)));
         // Nonsense is said and ignored; it does not turn anything on.
         for bad in ["0", "-3", "soon", "inf", "NaN"] {
-            let (config, notes) = Config::parse(table(&[("VICTORY_EXIT_AFTER_WORLD_S", bad)]));
+            let (config, notes) = Config::parse(table(&[("MIRANDA_EXIT_AFTER_WORLD_S", bad)]));
             assert_eq!(
                 (config.exit_after, config.active(), notes.len()),
                 (None, false, 1),
@@ -481,13 +481,13 @@ mod tests {
 
     #[test]
     fn the_window_is_read_and_checked_against_the_exit() {
-        let (config, notes) = Config::parse(table(&[("VICTORY_BENCH_WINDOW", "30,120")]));
+        let (config, notes) = Config::parse(table(&[("MIRANDA_BENCH_WINDOW", "30,120")]));
         assert_eq!(
             config.window,
             Some((Duration::from_secs(30), Duration::from_secs(120)))
         );
         assert!(config.world && config.active() && notes.is_empty());
-        let (config, _) = Config::parse(table(&[("VICTORY_BENCH_WINDOW", " 0 , 0.5 ")]));
+        let (config, _) = Config::parse(table(&[("MIRANDA_BENCH_WINDOW", " 0 , 0.5 ")]));
         assert_eq!(
             config.window,
             Some((Duration::ZERO, Duration::from_millis(500)))
@@ -495,7 +495,7 @@ mod tests {
         for bad in [
             "30", "30,", ",120", "30,0", "a,b", "-1,10", "30,inf", "30;120",
         ] {
-            let (config, notes) = Config::parse(table(&[("VICTORY_BENCH_WINDOW", bad)]));
+            let (config, notes) = Config::parse(table(&[("MIRANDA_BENCH_WINDOW", bad)]));
             assert_eq!(
                 (config.window, config.active(), notes.len()),
                 (None, false, 1),
@@ -504,13 +504,13 @@ mod tests {
         }
         // An exit before the window is over is said at the start; at or after it, not.
         let early = [
-            ("VICTORY_BENCH_WINDOW", "30,120"),
-            ("VICTORY_EXIT_AFTER_WORLD_S", "100"),
+            ("MIRANDA_BENCH_WINDOW", "30,120"),
+            ("MIRANDA_EXIT_AFTER_WORLD_S", "100"),
         ];
         assert_eq!(Config::parse(table(&early)).1.len(), 1);
         let right = [
-            ("VICTORY_BENCH_WINDOW", "30,120"),
-            ("VICTORY_EXIT_AFTER_WORLD_S", "150"),
+            ("MIRANDA_BENCH_WINDOW", "30,120"),
+            ("MIRANDA_EXIT_AFTER_WORLD_S", "150"),
         ];
         assert!(Config::parse(table(&right)).1.is_empty());
     }

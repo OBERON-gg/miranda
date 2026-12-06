@@ -1,8 +1,8 @@
 //! The heaps' records asked for at the title's submit
-//! (`VICTORY_HEAP_SYNC_AT_SUBMIT=1`, off by default).
+//! (`MIRANDA_HEAP_SYNC_AT_SUBMIT=1`, off by default).
 //!
 //! Ported from Belobug/VIctory-Belobug-AMD 673be0e and a609a2f (renderer
-//! port 7, its heaps' records part; there under `VICTORY_PORT_JOURNAL` with
+//! port 7, its heaps' records part; there under `MIRANDA_PORT_JOURNAL` with
 //! the journal in parts, which is not taken here). There the submitting lane
 //! waited 4.5-5.2 ms a frame for the heaps' records, and port 7 took 2.4 ms
 //! off the lane. Here it waited 2.7-5.8 ms a frame (release run 233354).
@@ -32,7 +32,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 /// Whether the switch is on.
 pub(crate) fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| crate::switch::on("VICTORY_HEAP_SYNC_AT_SUBMIT"))
+    *ON.get_or_init(|| crate::switch::on("MIRANDA_HEAP_SYNC_AT_SUBMIT"))
 }
 
 /// With rounds `asked` asked for and `done` done (one runs at a time, in
@@ -113,7 +113,7 @@ pub(crate) fn line(frames: f64) {
     }
     let f = frames.max(1.0);
     tracing::info!(
-        "the heaps' records asked for at the title's submit, per frame (VICTORY_HEAP_SYNC_AT_SUBMIT=1): the submitting thread \
+        "the heaps' records asked for at the title's submit, per frame (MIRANDA_HEAP_SYNC_AT_SUBMIT=1): the submitting thread \
          waited {:.2} ms in {:.1} preparings; {:.1} rounds asked for at a submit, {:.1} preparings found theirs asked earlier, \
          {:.1} asked it at the preparing, {:.1} had no mark; {:.1} preparings wrote a heap's memory",
         s[HEAPS_NS] / 1e6 / f,

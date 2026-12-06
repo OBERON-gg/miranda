@@ -1,7 +1,7 @@
 //! Presented frames written to PNG files, to see what reaches the screen:
-//! with `VICTORY_CAPTURE=<folder>`, every frame whose number is a power of
+//! with `MIRANDA_CAPTURE=<folder>`, every frame whose number is a power of
 //! two (the frames the log reports) is saved as `frame-<n>.png`, at half
-//! size. Release builds have F9 and the target dumps (`VICTORY_DUMP_TARGETS`);
+//! size. Release builds have F9 and the target dumps (`MIRANDA_DUMP_TARGETS`);
 //! the rest is in builds with diagnostics only.
 #![cfg_attr(not(feature = "diagnostics"), allow(dead_code))]
 
@@ -14,35 +14,35 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 pub(crate) fn folder() -> Option<&'static PathBuf> {
     static FOLDER: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     FOLDER
-        .get_or_init(|| std::env::var_os("VICTORY_CAPTURE").map(PathBuf::from))
+        .get_or_init(|| std::env::var_os("MIRANDA_CAPTURE").map(PathBuf::from))
         .as_ref()
 }
 
-/// Frames listed in `VICTORY_CAPTURE_FRAMES` (comma-separated): saved
+/// Frames listed in `MIRANDA_CAPTURE_FRAMES` (comma-separated): saved
 /// too, and their draws traced at debug level.
 pub(crate) fn listed(n: u64) -> bool {
     static LIST: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
     let named = LIST
         .get_or_init(|| {
-            let list = std::env::var("VICTORY_CAPTURE_FRAMES").unwrap_or_default();
+            let list = std::env::var("MIRANDA_CAPTURE_FRAMES").unwrap_or_default();
             list.split(',')
                 .filter_map(|f| f.trim().parse().ok())
                 .collect()
         })
         .contains(&n);
-    // `VICTORY_CAPTURE_WORLD`: also the 2nd and the 6th frame after the first
+    // `MIRANDA_CAPTURE_WORLD`: also the 2nd and the 6th frame after the first
     // one that ran 500 draws or more (a title's first 3D frames: their
     // numbers depend on how long the menus were shown), and the 30th and
     // the 80th (the title opens with a cutscene made in the
     // engine: later shots of it, in case the first is dark by design).
     //
-    // `VICTORY_CAPTURE_WORLD_ALSO` (comma-separated): more frames counted
+    // `MIRANDA_CAPTURE_WORLD_ALSO` (comma-separated): more frames counted
     // from that first one (the title's blue patches show from
     // about the 118th frame on, when the window's model has arrived and
     // the reflections hold values: none of the four above has them).
     static ALSO: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
     let also = ALSO.get_or_init(|| {
-        let list = std::env::var("VICTORY_CAPTURE_WORLD_ALSO").unwrap_or_default();
+        let list = std::env::var("MIRANDA_CAPTURE_WORLD_ALSO").unwrap_or_default();
         list.split(',')
             .filter_map(|f| f.trim().parse().ok())
             .collect()
@@ -55,7 +55,7 @@ pub(crate) fn listed(n: u64) -> bool {
         || bake_frame(n)
 }
 
-/// `VICTORY_TRACE_BAKES=<n>` (diagnostics, with `VICTORY_CAPTURE`): the frames
+/// `MIRANDA_TRACE_BAKES=<n>` (diagnostics, with `MIRANDA_CAPTURE`): the frames
 /// of the first `n` frames with a decoration bake draw, and the frame after
 /// each, are listed too ([`listed`]): their `frame-<n>-ops.txt` says what the
 /// title does with the bake's targets (a few 2048x2048 canvases every bake
@@ -66,7 +66,7 @@ static BAKE_FRAMES: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new(
 #[cfg(feature = "diagnostics")]
 fn trace_bakes() -> usize {
     static N: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    *N.get_or_init(|| std::env::var("VICTORY_TRACE_BAKES").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0))
+    *N.get_or_init(|| std::env::var("MIRANDA_TRACE_BAKES").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0))
 }
 
 #[cfg(feature = "diagnostics")]
@@ -79,17 +79,17 @@ fn bake_frame(_: u64) -> bool {
     false
 }
 
-/// `VICTORY_TRACE_SHADER=<16-digit hash>` (diagnostics, with `VICTORY_CAPTURE`):
+/// `MIRANDA_TRACE_SHADER=<16-digit hash>` (diagnostics, with `MIRANDA_CAPTURE`):
 /// the frames where a draw or dispatch of a pipeline with that shader is
 /// recorded are listed like bake frames ([`note_bake_frame`], up to
-/// `VICTORY_TRACE_BAKES` of them, 6 if that is unset), so their ops files show
+/// `MIRANDA_TRACE_BAKES` of them, 6 if that is unset), so their ops files show
 /// what it draws into and which later draws read that.
 #[cfg(feature = "diagnostics")]
 pub(crate) fn note_shader_frame(hashes: &mut dyn Iterator<Item = &str>) {
     // One hash, or several separated by commas.
     static TRACED: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     let traced = TRACED.get_or_init(|| {
-        std::env::var("VICTORY_TRACE_SHADER")
+        std::env::var("MIRANDA_TRACE_SHADER")
             .map(|v| v.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect())
             .unwrap_or_default()
     });
@@ -98,15 +98,15 @@ pub(crate) fn note_shader_frame(hashes: &mut dyn Iterator<Item = &str>) {
     }
     for h in hashes {
         if traced.iter().any(|t| t == h) {
-            // `VICTORY_TRACE_SHADER_ON_GO=1`: only when a file `go` appears in
+            // `MIRANDA_TRACE_SHADER_ON_GO=1`: only when a file `go` appears in
             // the capture folder (taken away again), at the moment one picks:
             // a frame where the picture shows the fault, and one where it
             // does not.
             static ON_GO: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-            if *ON_GO.get_or_init(|| crate::switch::on("VICTORY_TRACE_SHADER_ON_GO")) {
+            if *ON_GO.get_or_init(|| crate::switch::on("MIRANDA_TRACE_SHADER_ON_GO")) {
                 let Some(go) = folder().map(|f| f.join("go")) else { return };
                 if std::fs::remove_file(&go).is_ok() {
-                    tracing::info!(frame = crate::queue::presented() + 2, "VICTORY_TRACE_SHADER: traced on go (this frame)");
+                    tracing::info!(frame = crate::queue::presented() + 2, "MIRANDA_TRACE_SHADER: traced on go (this frame)");
                     note_frame_always();
                     note_dump_list();
                 }
@@ -253,13 +253,13 @@ static RING: std::sync::Mutex<std::collections::VecDeque<String>> =
 #[cfg(feature = "diagnostics")]
 const RING_LINES: usize = 6000;
 
-/// Whether `VICTORY_CAPTURE_WORLD` is set.
+/// Whether `MIRANDA_CAPTURE_WORLD` is set.
 fn world_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_CAPTURE_WORLD").is_some())
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_CAPTURE_WORLD").is_some())
 }
 
-/// The first frame that ran 500 draws or more (`VICTORY_CAPTURE_WORLD`).
+/// The first frame that ran 500 draws or more (`MIRANDA_CAPTURE_WORLD`).
 static WORLD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
 
 /// At the present of `frame`: the draws run on the host so far.
@@ -284,7 +284,7 @@ pub(crate) fn frame_drew(frame: u64, drawn: u64) {
 
 /// Whether frame `n` is saved.
 pub(crate) fn wanted(n: u64) -> bool {
-    // Before the world, with `VICTORY_CAPTURE_WORLD`: every 16th frame too
+    // Before the world, with `MIRANDA_CAPTURE_WORLD`: every 16th frame too
     // (small pictures of menus, loading screens and title cards).
     let before_world = world_on() && n.is_multiple_of(16) && WORLD.load(std::sync::atomic::Ordering::Relaxed) == u64::MAX;
     // In the world: every 8th frame's picture, a timeline of the opening
@@ -548,8 +548,8 @@ fn note_dump_list() {
     BAKES_NOTED.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// With `VICTORY_DUMP_TARGETS` set: title textures the frames listed in
-/// `VICTORY_CAPTURE_FRAMES` render to or write, in first-use order, saved
+/// With `MIRANDA_DUMP_TARGETS` set: title textures the frames listed in
+/// `MIRANDA_CAPTURE_FRAMES` render to or write, in first-use order, saved
 /// at that frame's present as `frame-<n>-<i>-<resource>-<w>x<h>-f<format>.png`
 /// (what each holds at the end of the frame; formats normalized to show
 /// structure: floats scaled by their largest value, depth by its range).
@@ -560,7 +560,7 @@ static TARGETS: std::sync::Mutex<Vec<(usize, std::sync::Arc<crate::resource::Hos
 
 fn dump_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| folder().is_some() && crate::switch::on("VICTORY_DUMP_TARGETS"))
+    *ON.get_or_init(|| folder().is_some() && crate::switch::on("MIRANDA_DUMP_TARGETS"))
 }
 
 /// Notes a title texture the frame being built renders to or writes.
@@ -576,7 +576,7 @@ pub(crate) fn note_target(resource: crate::object::This) {
     }
 }
 
-/// `VICTORY_DUMP_BAKES=<n>` (with `VICTORY_CAPTURE=<folder>`): the targets of
+/// `MIRANDA_DUMP_BAKES=<n>` (with `MIRANDA_CAPTURE=<folder>`): the targets of
 /// the first `n` decoration bake draws (`crate::draw` `is_bake_draw`) are
 /// saved at their frame's present, as [`note_target`] saves those of listed
 /// frames. What a bake writes stays for the scene: this shows whether coloured
@@ -587,7 +587,7 @@ pub(crate) fn note_bake_targets(targets: &[usize]) {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
     static LEFT: std::sync::OnceLock<AtomicU64> = std::sync::OnceLock::new();
     let left = LEFT.get_or_init(|| {
-        let n = std::env::var("VICTORY_DUMP_BAKES").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+        let n = std::env::var("MIRANDA_DUMP_BAKES").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
         AtomicU64::new(if folder().is_some() { n } else { 0 })
     });
     if targets.is_empty() || left.fetch_update(Relaxed, Relaxed, |n| n.checked_sub(1)).is_err() {
@@ -779,10 +779,10 @@ fn dump_one(
             "frame-{frame}-{i:02}-{resource:?}-{}x{}-f{}",
             d.Width, d.Height, d.Format.0
         );
-        // `VICTORY_DUMP_RAW=1`: the rows as read back too (`<name>-pitch<p>.raw`), for the values the
+        // `MIRANDA_DUMP_RAW=1`: the rows as read back too (`<name>-pitch<p>.raw`), for the values the
         // PNG's normalization hides; targets up to 1500 texels wide.
         if f.Width <= 1500
-            && std::env::var_os("VICTORY_DUMP_RAW").is_some_and(|v| v == "1")
+            && std::env::var_os("MIRANDA_DUMP_RAW").is_some_and(|v| v == "1")
             && let Some(folder) = folder()
         {
             let _ = std::fs::write(folder.join(format!("{name}-pitch{pitch}.raw")), rows);

@@ -6,7 +6,7 @@
 //!
 //! Ported from DexNom's fork (DexNom/VIctory, `crates/miranda-gpu/src/external.rs`,
 //! GPL-3.0-or-later); the work runs where the title's list is translated
-//! (`crate::list::external`, also with `VICTORY_THIN=1`).
+//! (`crate::list::external`, also with `MIRANDA_THIN=1`).
 
 use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 

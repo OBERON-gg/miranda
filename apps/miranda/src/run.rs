@@ -8,7 +8,7 @@ use crate::{Console, Unimplemented};
 mod native_1440p;
 
 #[cfg(any(windows, test))]
-const SKIP_CPU_CHECK_ENV: &str = "VICTORY_SKIP_CPU_CHECK";
+const SKIP_CPU_CHECK_ENV: &str = "MIRANDA_SKIP_CPU_CHECK";
 
 #[cfg(any(windows, test))]
 fn skip_cpu_check(value: Option<&str>) -> bool {
@@ -120,17 +120,17 @@ pub fn run(
     // A title that relaunched itself: the old process must be gone first.
     miranda_hle::modules::lifecycle::wait_for_previous();
     let cfg = miranda_core::Config::load()?;
-    // DLSS and frame generation (`VICTORY_DLSS`, `VICTORY_FRAMEGEN`): Streamline
+    // DLSS and frame generation (`MIRANDA_DLSS`, `MIRANDA_FRAMEGEN`): Streamline
     // is loaded before anything of the title or the host GPU, and fails soft;
     // only if it offers one of them does the title render through its
     // FidelityFX path, which DLSS takes over (`native_1440p::prepare_upscaler`).
     let mut asked = miranda_hle::streamline::Asked::from_env().map_err(anyhow::Error::msg)?;
     asked.series_s = matches!(console, Console::SeriesS);
     let available = miranda_hle::streamline::init(&asked);
-    // `VICTORY_FSR_PATH=1`: the title's FidelityFX path at VICTORY_DLSS_MODE's
+    // `MIRANDA_FSR_PATH=1`: the title's FidelityFX path at MIRANDA_DLSS_MODE's
     // scale with its own FidelityFX upscaling (no Streamline): DLSS's
     // comparison, and on Series X what that path alone looks like.
-    let fsr_path = std::env::var_os("VICTORY_FSR_PATH").is_some_and(|v| v == "1");
+    let fsr_path = std::env::var_os("MIRANDA_FSR_PATH").is_some_and(|v| v == "1");
     // (FSR 3 frame generation reads the upscaling's inputs as DLSS Frame
     // Generation does: the title renders through its FidelityFX path too.)
     let upscaler = (available.dlss || available.framegen || available.fsr_framegen || fsr_path).then_some(asked.mode);
@@ -139,7 +139,7 @@ pub fn run(
         println!("{}{line}", if i == 0 { "frame gen      " } else { "               " });
     }
     if fsr_path && !asked.any() {
-        println!("upscaling      the title's own FidelityFX at the {} scale (VICTORY_FSR_PATH=1)", asked.mode.name());
+        println!("upscaling      the title's own FidelityFX at the {} scale (MIRANDA_FSR_PATH=1)", asked.mode.name());
     }
     if asked.any() {
         println!(
@@ -162,18 +162,18 @@ pub fn run(
         None => println!("build          unknown ({hash})"),
     }
     // (Not with the title's FidelityFX path asked for: DLSS, frame
-    // generation and `VICTORY_FSR_PATH` take the title's FidelityFX
+    // generation and `MIRANDA_FSR_PATH` take the title's FidelityFX
     // upscaler, which the known build's patches turn off.)
     apply_title_patches(&mut prepared, build, upscaler.is_none())?;
 
     // A 1440p output instead of the Series X's 4K one (`native_1440p`): the
     // patched image goes to a folder of its own, beside the stock one.
-    let render_1080p = std::env::var("VICTORY_RENDER_1080P").as_deref() == Ok("1");
-    let native_1440p = render_1080p || std::env::var("VICTORY_NATIVE_1440P").as_deref() == Ok("1");
+    let render_1080p = std::env::var("MIRANDA_RENDER_1080P").as_deref() == Ok("1");
+    let native_1440p = render_1080p || std::env::var("MIRANDA_NATIVE_1440P").as_deref() == Ok("1");
     let images = if native_1440p {
         anyhow::ensure!(matches!(console, Console::SeriesX), "1440p output needs the Series X profile");
         if upscaler.is_some() && render_1080p {
-            println!("display        VICTORY_RENDER_1080P is left out: VICTORY_DLSS_MODE sets the scene's size");
+            println!("display        MIRANDA_RENDER_1080P is left out: MIRANDA_DLSS_MODE sets the scene's size");
         }
         let (w, h) = native_1440p::prepare(&mut prepared, render_1080p && upscaler.is_none())
             .map_err(|e| if miranda_game::identify(&hash).is_some() { e } else { e.context(changed_copy(exe)) })?;
@@ -182,7 +182,7 @@ pub fn run(
         // title's own settings (`native_1440p::prepare`).
         // SAFETY: nothing else runs yet; the title reads this later.
         unsafe {
-            std::env::set_var("VICTORY_NATIVE_1440P", "1");
+            std::env::set_var("MIRANDA_NATIVE_1440P", "1");
         }
         match upscaler.map(|mode| (mode, native_1440p::prepare_upscaler(&mut prepared, mode))) {
             Some((mode, Ok(()))) => {
@@ -214,10 +214,10 @@ pub fn run(
                 cfg.cache_subdir("images")?
             }
         }
-    } else if std::env::var("VICTORY_RENDERER_TEMPORAL").as_deref() == Ok("1") {
+    } else if std::env::var("MIRANDA_RENDERER_TEMPORAL").as_deref() == Ok("1") {
         match native_1440p::prepare_temporal(&mut prepared) {
             Ok(()) => {
-                println!("display        the title's own temporal pass (renderer 6), not its FidelityFX path (VICTORY_RENDERER_TEMPORAL=1)");
+                println!("display        the title's own temporal pass (renderer 6), not its FidelityFX path (MIRANDA_RENDERER_TEMPORAL=1)");
                 cfg.cache_subdir("images/renderer-temporal")?
             }
             Err(e) => {
@@ -245,7 +245,7 @@ pub fn run(
         // Counts only: the two calls of the title's pager that hand out and take
         // back pool memory are counted and then made as before.
         match build.and_then(|b| b.pool_map_calls) {
-            None => println!("pool calls     not counted: no offsets for this build (VICTORY_POOL_HOOK_COUNT=1)"),
+            None => println!("pool calls     not counted: no offsets for this build (MIRANDA_POOL_HOOK_COUNT=1)"),
             Some(calls) => {
                 // SAFETY: the image is mapped at its base and no title thread
                 // has run yet; the offsets are checked against its bytes first.
@@ -257,7 +257,7 @@ pub fn run(
                     )
                 };
                 match counted {
-                    Ok(()) => println!("pool calls     the title's pool map calls are counted (VICTORY_POOL_HOOK_COUNT=1, counts only)"),
+                    Ok(()) => println!("pool calls     the title's pool map calls are counted (MIRANDA_POOL_HOOK_COUNT=1, counts only)"),
                     Err(e) => println!("pool calls     {e}"),
                 }
             }
@@ -344,7 +344,7 @@ pub fn run(
         dlls: &dlls,
     };
     // The title's Bink exports go through the movie skipper when
-    // VICTORY_SKIP_BINK asks for it (bound as before otherwise); beneath
+    // MIRANDA_SKIP_BINK asks for it (bound as before otherwise); beneath
     // the FidelityFX interposer, which only looks at its own DLL.
     let with_dlls = miranda_hle::modules::bink::SkipMovies { inner: &with_dlls };
     // The builder's two methods get wrappers when compacted sizes are
@@ -373,9 +373,9 @@ pub fn run(
     show(&exe_name, image.bind_imports(&interposed, policy)?);
     // Key caps in the title's button prompts while MOUSE AND KEYBOARD is on (issue #3:
     // the title has gamepad pictures only, and sees the keys as a gamepad).
-    // `VICTORY_PROMPTS=gamepad` keeps the gamepad pictures.
+    // `MIRANDA_PROMPTS=gamepad` keeps the gamepad pictures.
     #[cfg(windows)]
-    if execute && std::env::var_os("VICTORY_PROMPTS").is_none_or(|mode| mode != "gamepad") {
+    if execute && std::env::var_os("MIRANDA_PROMPTS").is_none_or(|mode| mode != "gamepad") {
         show_keys_in_prompts(&image, build);
     }
     #[cfg(windows)]
@@ -387,11 +387,11 @@ pub fn run(
         // SAFETY: the image stays mapped, and nothing of it has run yet.
         unsafe { miranda_loader::write_sites::apply_asked(&image_name, image.base(), size) };
     }
-    // The frame rate. VICTORY_FRAME_INTERVAL_MS, or else
-    // VICTORY_FRAME_INTERVAL_US (the launcher's no-cap default of 1000):
+    // The frame rate. MIRANDA_FRAME_INTERVAL_MS, or else
+    // MIRANDA_FRAME_INTERVAL_US (the launcher's no-cap default of 1000):
     // our frame clock ticks at that interval (miranda-gpu), and the title
     // is given the matching rate in place of its setting's 30
-    // (VICTORY_TITLE_FPS overrides it; `off` leaves the title alone).
+    // (MIRANDA_TITLE_FPS overrides it; `off` leaves the title alone).
     // The US switch used to move only our clock. The title then kept its
     // 30, and a frame that ran past 33.3 ms waited for the next tick of
     // that clock: the present locked at 66.7 ms while the frame was ~30 ms
@@ -402,10 +402,10 @@ pub fn run(
             Patched, SITES, apply, asked_interval_ms, asked_interval_us, title_interval_us, title_rate,
         };
         let clock = asked_interval_ms()
-            .map(|ms| (ms, "VICTORY_FRAME_INTERVAL_MS"))
-            .or_else(|| asked_interval_us().map(|us| (us as f64 / 1000.0, "VICTORY_FRAME_INTERVAL_US")));
+            .map(|ms| (ms, "MIRANDA_FRAME_INTERVAL_MS"))
+            .or_else(|| asked_interval_us().map(|us| (us as f64 / 1000.0, "MIRANDA_FRAME_INTERVAL_US")));
         if let Some((ms, from)) = clock {
-            let asked = std::env::var("VICTORY_TITLE_FPS").ok();
+            let asked = std::env::var("MIRANDA_TITLE_FPS").ok();
             match title_rate(ms, asked.as_deref()) {
                 Some(rate) => {
                     let size = image.info().size_of_image as usize;
@@ -505,10 +505,10 @@ fn diagnostics(image: &miranda_loader::LoadedImage, cfg: &miranda_core::Config) 
     watch(image.base(), image.info().size_of_image as usize);
     timers(image.base(), image.info().size_of_image as usize);
     poke(image.base(), image.info().size_of_image as usize);
-    // Debugging aid: `VICTORY_CRASH_SAVE=<rva>:<len>,...` (hex) writes those
+    // Debugging aid: `MIRANDA_CRASH_SAVE=<rva>:<len>,...` (hex) writes those
     // title ranges to `crash-<rva>.bin` in the cache dir on a crash.
     let size = image.info().size_of_image as usize;
-    let ranges = std::env::var("VICTORY_CRASH_SAVE").unwrap_or_default();
+    let ranges = std::env::var("MIRANDA_CRASH_SAVE").unwrap_or_default();
     let hex = |s: &str| usize::from_str_radix(s.trim().trim_start_matches("0x"), 16).ok();
     miranda_loader::save_on_crash(
         ranges
@@ -524,11 +524,11 @@ fn diagnostics(image: &miranda_loader::LoadedImage, cfg: &miranda_core::Config) 
     );
 }
 
-/// Debugging aid: `VICTORY_WATCH=<rva>,...` (hex) logs the u32 at each
+/// Debugging aid: `MIRANDA_WATCH=<rva>,...` (hex) logs the u32 at each
 /// title+rva whenever it changes, polled every 5 ms (an engine's state, say).
 #[cfg(all(windows, feature = "diagnostics"))]
 fn watch(base: usize, size: usize) {
-    let Ok(list) = std::env::var("VICTORY_WATCH") else {
+    let Ok(list) = std::env::var("MIRANDA_WATCH") else {
         return;
     };
     let rvas: Vec<usize> = list
@@ -552,14 +552,14 @@ fn watch(base: usize, size: usize) {
     });
 }
 
-/// Debugging aid: `VICTORY_TIMER_LOG=1` logs the title's timers once a
+/// Debugging aid: `MIRANDA_TIMER_LOG=1` logs the title's timers once a
 /// second (`miranda_loader::frame_rate`): its frame time and limiter flag,
 /// and each timer's two times, step in seconds and in milliseconds. Whether
 /// game time keeps to the wall clock at any frame rate is read from these.
 #[cfg(all(windows, feature = "diagnostics"))]
 fn timers(base: usize, size: usize) {
     use miranda_loader::frame_rate::{FRAME_US, LIMITER_ON, TIMERS};
-    if std::env::var("VICTORY_TIMER_LOG").ok().as_deref() != Some("1") {
+    if std::env::var("MIRANDA_TIMER_LOG").ok().as_deref() != Some("1") {
         return;
     }
     if TIMERS.iter().chain([&FRAME_US, &LIMITER_ON]).any(|&rva| rva + 0x14 > size) {
@@ -592,14 +592,14 @@ fn timers(base: usize, size: usize) {
     });
 }
 
-/// Debugging aid: `VICTORY_POKE=<rva>:<byte>,...` (hex) writes the byte at
+/// Debugging aid: `MIRANDA_POKE=<rva>:<byte>,...` (hex) writes the byte at
 /// each title+rva twice a second. A title that ends itself when its main
 /// loop has not ticked for a while (the game: 30 s) runs on
 /// through slower frames with its tick flag poked. The address must be
 /// writable title data.
 #[cfg(all(windows, feature = "diagnostics"))]
 fn poke(base: usize, size: usize) {
-    let Ok(list) = std::env::var("VICTORY_POKE") else {
+    let Ok(list) = std::env::var("MIRANDA_POKE") else {
         return;
     };
     let hex = |s: &str| usize::from_str_radix(s.trim().trim_start_matches("0x"), 16).ok();
@@ -722,7 +722,7 @@ impl LateDlls {
                     dlls: &new,
                 };
                 // As at startup: Bink imports of DLLs loaded later too
-                // (VICTORY_SKIP_BINK; bound as before otherwise).
+                // (MIRANDA_SKIP_BINK; bound as before otherwise).
                 let resolver = miranda_hle::modules::bink::SkipMovies { inner: &resolver };
                 for (name, dll) in &new {
                     println!(
@@ -908,11 +908,11 @@ fn hex_str(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The known build's code patches (`VICTORY_TITLE_PATCHES=0`: none; none
+/// The known build's code patches (`MIRANDA_TITLE_PATCHES=0`: none; none
 /// either unless `own_upscaler`: they make the title keep its own upscaler,
 /// and the FidelityFX path of DLSS and frame generation needs the title's
 /// choice left alone), then
-/// any from `VICTORY_TITLE_PATCH=<rva>:<old hex>:<new hex>,...`. The old
+/// any from `MIRANDA_TITLE_PATCH=<rva>:<old hex>:<new hex>,...`. The old
 /// bytes must be there (another build of the title is refused), and the
 /// patched copy has a file name of its own.
 #[cfg(windows)]
@@ -925,22 +925,22 @@ fn apply_title_patches(
     let mut names = Vec::new();
     if !own_upscaler && build.is_some_and(|b| !b.patches.is_empty()) {
         println!("title patch    none: the title's FidelityFX path is asked for, its choice of upscaler is left to it");
-    } else if std::env::var("VICTORY_TITLE_PATCHES").as_deref() != Ok("0") {
+    } else if std::env::var("MIRANDA_TITLE_PATCHES").as_deref() != Ok("0") {
         for p in build.map_or(&[][..], |b| b.patches) {
             patches.push((p.rva, p.expect.to_vec(), p.write.to_vec()));
             names.push(p.name.to_owned());
         }
     }
-    let spec = std::env::var("VICTORY_TITLE_PATCH").unwrap_or_default();
+    let spec = std::env::var("MIRANDA_TITLE_PATCH").unwrap_or_default();
     for one in spec.split(',').filter(|p| !p.trim().is_empty()) {
         let parts: Vec<&str> = one.split(':').collect();
         anyhow::ensure!(
             parts.len() == 3,
-            "VICTORY_TITLE_PATCH entry is not <rva>:<old>:<new>: {one}"
+            "MIRANDA_TITLE_PATCH entry is not <rva>:<old>:<new>: {one}"
         );
         let rva = u32::from_str_radix(parts[0].trim().trim_start_matches("0x"), 16)?;
         patches.push((rva, from_hex(parts[1])?, from_hex(parts[2])?));
-        names.push("VICTORY_TITLE_PATCH".to_owned());
+        names.push("MIRANDA_TITLE_PATCH".to_owned());
     }
     if patches.is_empty() {
         return Ok(());

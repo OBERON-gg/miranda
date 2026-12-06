@@ -2,20 +2,20 @@
 //! frame interpolation swap chain), for cards DLSS Frame Generation does not
 //! run on. Off by default; loaded at run time from a folder of the user's.
 //!
-//! - `VICTORY_FSR_FRAMEGEN=1`: our swap chain is FidelityFX's frame
+//! - `MIRANDA_FSR_FRAMEGEN=1`: our swap chain is FidelityFX's frame
 //!   interpolation swap chain, and every present is told the depth and motion
 //!   vectors of the last upscaling submitted before it (the same inputs DLSS
 //!   Frame Generation is given), so that one frame is generated between each
-//!   two the title renders. With `VICTORY_FRAMEGEN=1` as well, DLSS Frame
+//!   two the title renders. With `MIRANDA_FRAMEGEN=1` as well, DLSS Frame
 //!   Generation is used where it runs, this where it does not; never both.
-//! - `VICTORY_FIDELITYFX_DIR`: the folder of `amd_fidelityfx_loader_dx12.dll`
+//! - `MIRANDA_FIDELITYFX_DIR`: the folder of `amd_fidelityfx_loader_dx12.dll`
 //!   and `amd_fidelityfx_framegeneration_dx12.dll` (AMD's signed DLLs of the
 //!   FidelityFX SDK's `bin`; default: a `fidelityfx` folder beside our exe).
 //!
 //! Anything missing (the folder, a signature, the swap chain) leaves our plain
 //! present as it was, with a warning in the log. Like DLSS Frame Generation,
-//! it needs the line of submissions (`VICTORY_THIN=1` or
-//! `VICTORY_ASYNC_SUBMIT=1`), and the title's upscaling has to run (its own
+//! it needs the line of submissions (`MIRANDA_THIN=1` or
+//! `MIRANDA_ASYNC_SUBMIT=1`), and the title's upscaling has to run (its own
 //! FidelityFX at the Series S sizes, or DLSS).
 
 use std::ffi::{CStr, c_void};
@@ -57,7 +57,7 @@ const FG_MV_JITTER_CANCELLATION: u32 = 1 << 2;
 const FG_DEPTH_INVERTED: u32 = 1 << 3;
 const FG_DEPTH_INFINITE: u32 = 1 << 4;
 const FG_HIGH_DYNAMIC_RANGE: u32 = 1 << 5;
-/// Dispatch flag: draws the tear and pacing lines (`VICTORY_FSR_FRAMEGEN_DEBUG=1`).
+/// Dispatch flag: draws the tear and pacing lines (`MIRANDA_FSR_FRAMEGEN_DEBUG=1`).
 const FG_DRAW_DEBUG_TEAR_LINES: u32 = 1 << 0;
 const FG_DRAW_DEBUG_PACING_LINES: u32 = 1 << 4;
 
@@ -302,14 +302,14 @@ fn live() -> std::sync::MutexGuard<'static, Option<Live>> {
     LIVE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// `VICTORY_FSR_FRAMEGEN=1`.
+/// `MIRANDA_FSR_FRAMEGEN=1`.
 pub(crate) fn asked_from_env() -> bool {
-    std::env::var("VICTORY_FSR_FRAMEGEN").is_ok_and(|v| v.trim() == "1")
+    std::env::var("MIRANDA_FSR_FRAMEGEN").is_ok_and(|v| v.trim() == "1")
 }
 
-/// `VICTORY_FIDELITYFX_DIR`, or a `fidelityfx` folder beside our exe.
+/// `MIRANDA_FIDELITYFX_DIR`, or a `fidelityfx` folder beside our exe.
 pub(crate) fn dir_from_env() -> PathBuf {
-    match std::env::var_os("VICTORY_FIDELITYFX_DIR").filter(|v| !v.is_empty()) {
+    match std::env::var_os("MIRANDA_FIDELITYFX_DIR").filter(|v| !v.is_empty()) {
         Some(dir) => PathBuf::from(dir),
         None => std::env::current_exe()
             .ok()
@@ -443,8 +443,8 @@ pub(crate) fn swap_chain(
     *live() = Some(Live { swap_chain_context: context, swap_chain: swap_chain.as_raw(), framegen: None, frame_id: 0, refused: None });
     SWAP_CHAIN.store(true, Release);
     // The colour without the interface is copied in front of the title's interface composite, as for DLSS
-    // Frame Generation (`VICTORY_FRAMEGEN_HUDLESS=0`: not).
-    let hudless = std::env::var("VICTORY_FRAMEGEN_HUDLESS").map_or(true, |v| v.trim() != "0");
+    // Frame Generation (`MIRANDA_FRAMEGEN_HUDLESS=0`: not).
+    let hudless = std::env::var("MIRANDA_FRAMEGEN_HUDLESS").map_or(true, |v| v.trim() != "0");
     super::HUDLESS_WANTED.store(hudless, Release);
     tracing::info!(
         width = desc.Width,
@@ -780,11 +780,11 @@ fn create_flags(camera: &plan::Camera, format: DXGI_FORMAT) -> u32 {
     flags
 }
 
-/// `VICTORY_FSR_FRAMEGEN_DEBUG=1`: tear and pacing lines drawn.
+/// `MIRANDA_FSR_FRAMEGEN_DEBUG=1`: tear and pacing lines drawn.
 fn debug_flags() -> u32 {
     static FLAGS: OnceLock<u32> = OnceLock::new();
     *FLAGS.get_or_init(|| {
-        if std::env::var("VICTORY_FSR_FRAMEGEN_DEBUG").is_ok_and(|v| v.trim() == "1") {
+        if std::env::var("MIRANDA_FSR_FRAMEGEN_DEBUG").is_ok_and(|v| v.trim() == "1") {
             FG_DRAW_DEBUG_TEAR_LINES | FG_DRAW_DEBUG_PACING_LINES
         } else {
             0

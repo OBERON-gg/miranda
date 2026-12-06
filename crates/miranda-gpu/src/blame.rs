@@ -1,5 +1,5 @@
 //! Who waits, and for what, when the runtime changes what title memory shows
-//! (`VICTORY_POOL_RECYCLE=1`, `VICTORY_MEMORY_POOLS=1`): counts, milliseconds,
+//! (`MIRANDA_POOL_RECYCLE=1`, `MIRANDA_MEMORY_POOLS=1`): counts, milliseconds,
 //! the longest and bytes by cause, and, for each, the threads that paid most.
 //!
 //! What is counted is what a run of the title with the pool recycled in

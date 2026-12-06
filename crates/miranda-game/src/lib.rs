@@ -21,10 +21,10 @@ pub struct KnownBuild {
     /// Where the title keeps its pause flags (read only, for MOUSE AND KEYBOARD).
     pub pause: PauseOffsets,
     /// Where the title keeps its own count of its stream pool, if known
-    /// (read for the memory line `VICTORY_MEMORY_POOLS=1` logs).
+    /// (read for the memory line `MIRANDA_MEMORY_POOLS=1` logs).
     pub stream_pool: Option<StreamPoolCounts>,
     /// The two functions of the title's pager that hand pool memory out and take it back
-    /// (`VICTORY_POOL_HOOK_COUNT=1` counts their calls).
+    /// (`MIRANDA_POOL_HOOK_COUNT=1` counts their calls).
     pub pool_map_calls: Option<PoolMapCalls>,
 }
 
@@ -39,7 +39,7 @@ pub struct TitleFunction {
 /// The pager's calls with `(commands, map)`, `map` a resource map: a count of virtual
 /// chunks at +0, of physical chunks at +1, then 24-byte chunks from +16, each
 /// `{source, destination, size}` as u64s. Taken from another review of this build, not
-/// yet checked here: the memory line `VICTORY_POOL_HOOK_COUNT=1` adds says whether what
+/// yet checked here: the memory line `MIRANDA_POOL_HOOK_COUNT=1` adds says whether what
 /// the calls hand out and take back fits the title's own count of the pool.
 #[derive(Debug, Clone, Copy)]
 pub struct PoolMapCalls {
@@ -108,7 +108,7 @@ pub const KNOWN_BUILDS: &[KnownBuild] = &[KnownBuild {
     // it against 30.9 without, 88 against 38 MB a frame of title memory
     // copied for the card and 21.6 against 0.8 MB a frame copied back.
     // Not applied when the title's FidelityFX path is asked for (DLSS,
-    // frame generation, `VICTORY_FSR_PATH`: `victory run` says so).
+    // frame generation, `MIRANDA_FSR_PATH`: `victory run` says so).
     patches: &[
         CodePatch {
             name: "upscaler choice",

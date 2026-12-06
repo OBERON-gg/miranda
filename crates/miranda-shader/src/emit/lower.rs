@@ -103,11 +103,11 @@ pub(crate) fn lower(parts: &Parts) -> Result<Lowered, ShaderError> {
     lower_counted(parts, counted_in_threads(parts))
 }
 
-/// `VICTORY_NAN_SCRUB=1` (off by default): see `Lower::scrub_nan`. Ported
+/// `MIRANDA_NAN_SCRUB=1` (off by default): see `Lower::scrub_nan`. Ported
 /// from rorodev6's victory-nvidia-megafork.
 pub(crate) fn nan_scrub() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_NAN_SCRUB").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_NAN_SCRUB").is_some_and(|v| v == "1"))
 }
 
 /// Whether the title dispatches the program by a count of threads whose last
@@ -157,11 +157,11 @@ const POPS_PACKER: u16 = 25;
 const POPS_EXITING: u8 = 239;
 
 /// Whether pixel float colour outputs are held to the console's HDR range
-/// `[-65024, 65024]` (`VICTORY_HDR_CLAMP=0`: off). From an upstream runtime,
+/// `[-65024, 65024]` (`MIRANDA_HDR_CLAMP=0`: off). From an upstream runtime,
 /// commit 1411b6c.
 fn hdr_clamp() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_HDR_CLAMP").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_HDR_CLAMP").is_none_or(|v| v != "0"))
 }
 
 const HDR_MAX: f32 = 65024.0;
@@ -722,13 +722,13 @@ pub(super) fn loop_branches(p: &Program, st: &Structured) -> HashSet<usize> {
 }
 
 /// Whether accesses outside a program's own shared memory are done as the console does them
-/// (reads give 0, writes are dropped; `VICTORY_LDS_BOUNDS=0`: taken as inside, as before).
+/// (reads give 0, writes are dropped; `MIRANDA_LDS_BOUNDS=0`: taken as inside, as before).
 fn lds_bounds() -> bool {
-    !std::env::var("VICTORY_LDS_BOUNDS").is_ok_and(|v| v.trim() == "0")
+    !std::env::var("MIRANDA_LDS_BOUNDS").is_ok_and(|v| v.trim() == "0")
         && !lds_bounds_exempt()
 }
 
-/// Programs the bounds above are not applied to (`VICTORY_LDS_BOUNDS_EXEMPT=<16 hex digits>[,..]`,
+/// Programs the bounds above are not applied to (`MIRANDA_LDS_BOUNDS_EXEMPT=<16 hex digits>[,..]`,
 /// the BLAKE3 of the title's container as run logs name shaders; `0` or empty: none; unset: the
 /// face programs below). The face network's operations (`compute_graph_ops`: the matrix
 /// products, dot products and reductions) and the two programs that rebuild the face's normals
@@ -763,7 +763,7 @@ pub fn with_program<T>(hash: &str, f: impl FnOnce() -> T) -> T {
 
 fn lds_bounds_exempt() -> bool {
     static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    let list = LIST.get_or_init(|| match std::env::var("VICTORY_LDS_BOUNDS_EXEMPT") {
+    let list = LIST.get_or_init(|| match std::env::var("MIRANDA_LDS_BOUNDS_EXEMPT") {
         Err(_) => FACE_PROGRAMS.iter().map(|h| (*h).to_owned()).collect(),
         Ok(v) => v
             .split(',')
@@ -1196,7 +1196,7 @@ pub(super) fn wave_local(p: &Program, st: &Structured) -> Result<(), (usize, &'s
 
 /// The mode of a group barrier the translation adds (host waves meeting):
 /// a wait for the group with a shared-memory fence; the fence alone with
-/// `VICTORY_GROUP_SYNC=0` ([`super::group_sync`]).
+/// `MIRANDA_GROUP_SYNC=0` ([`super::group_sync`]).
 fn meeting_mode() -> u32 {
     if super::group_sync() == 0 { 8 } else { 1 | 8 }
 }
@@ -1453,9 +1453,9 @@ fn lane_constant_masks(st: &Structured) -> bool {
 }
 
 /// Whether accumulator initialisations are also stored at the start of the program
-/// ([`lds_init_hoists`]); `VICTORY_LDS_INIT_HOIST=0` turns it off.
+/// ([`lds_init_hoists`]); `MIRANDA_LDS_INIT_HOIST=0` turns it off.
 fn lds_init_hoist_on() -> bool {
-    std::env::var_os("VICTORY_LDS_INIT_HOIST").is_none_or(|v| v != "0")
+    std::env::var_os("MIRANDA_LDS_INIT_HOIST").is_none_or(|v| v != "0")
 }
 
 /// The value an LDS dword must start with for the atomic `name` to accumulate into it (`min`
@@ -1694,7 +1694,7 @@ pub(super) fn with_local_waves<R>(f: impl FnOnce() -> R) -> R {
     r
 }
 
-/// `VICTORY_F16_NEAREST=1`: the results of 16-bit float operations (`v_add_f16`,
+/// `MIRANDA_F16_NEAREST=1`: the results of 16-bit float operations (`v_add_f16`,
 /// `v_mul_f16`, `v_cvt_f16_f32` ...) are rounded to nearest as the console rounds them
 /// ([`Lower::f16_nearest`]) instead of as the host's `f32tof16` does (toward zero on NVIDIA:
 /// the last place of a result that is not exact is then one lower than the console's).
@@ -1706,7 +1706,7 @@ fn f16_nearest_on() -> bool {
         return on;
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_F16_NEAREST").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_F16_NEAREST").is_some_and(|v| v == "1"))
 }
 
 #[cfg(test)]
@@ -1717,7 +1717,7 @@ thread_local! {
     pub(super) static TEST_FILTER_3D: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-/// `VICTORY_FILTER_3D=1`: a level-0 sample of a 3D texture with an immediate
+/// `MIRANDA_FILTER_3D=1`: a level-0 sample of a 3D texture with an immediate
 /// sampler that filters linearly and clamps (`image_sample_lz`: the colour
 /// grading's 33^3 and 64^3 tables in PS_CompositeNMB) is done in the shader:
 /// the eight texels around the point are read as they are (`textureLoad`)
@@ -1735,7 +1735,7 @@ fn filter_3d_on() -> bool {
         return on;
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_FILTER_3D").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_FILTER_3D").is_some_and(|v| v == "1"))
 }
 
 /// Whether immediate sampler words filter linearly in both directions
@@ -1750,20 +1750,20 @@ fn linear_clamp_sampler(words: &[u32]) -> bool {
 }
 
 /// Whether LDS atomics in loops go without a meeting of the host waves ([`LdsOrder::looped`];
-/// `VICTORY_LDS_LOOP_ATOMICS=0`: they meet, as before 2026-11-27).
+/// `MIRANDA_LDS_LOOP_ATOMICS=0`: they meet, as before 2026-11-27).
 fn loop_atomics_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_LDS_LOOP_ATOMICS").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_LDS_LOOP_ATOMICS").is_none_or(|v| v != "0"))
 }
 
-/// `VICTORY_WAVE_OWN_BITS=0`: a wave OR where not every lane runs is refused as before
+/// `MIRANDA_WAVE_OWN_BITS=0`: a wave OR where not every lane runs is refused as before
 /// ([`super::own_bits`]).
 fn own_bits_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_WAVE_OWN_BITS").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_WAVE_OWN_BITS").is_none_or(|v| v != "0"))
 }
 
-/// `VICTORY_QUAD_DIVERGENT=0`: a pixel quad read inside divergent control flow is refused as
+/// `MIRANDA_QUAD_DIVERGENT=0`: a pixel quad read inside divergent control flow is refused as
 /// before, and the whole program with it. On (the default), it is read with the host's quad
 /// operations where it stands. Where its whole quad takes the branch (what the title's
 /// programs do: they branch on what a quad shares, a material or a sample) the read is the
@@ -1772,7 +1772,7 @@ fn own_bits_on() -> bool {
 /// about a quarter of the title's shaders.
 pub(super) fn quad_divergent_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_QUAD_DIVERGENT").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_QUAD_DIVERGENT").is_none_or(|v| v != "0"))
 }
 
 thread_local! {
@@ -1803,7 +1803,7 @@ thread_local! {
     pub(crate) static SAMPLED_MARKS_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-/// `VICTORY_SAMPLED_MARKS=1` (off by default): texture reads and samples
+/// `MIRANDA_SAMPLED_MARKS=1` (off by default): texture reads and samples
 /// through a slot picked from the heap set that slot's bit in
 /// [`super::shader::SLOT_SAMPLED`].
 pub fn sampled_marks_on() -> bool {
@@ -1812,7 +1812,7 @@ pub fn sampled_marks_on() -> bool {
         return on;
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_SAMPLED_MARKS").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_SAMPLED_MARKS").is_some_and(|v| v == "1"))
 }
 
 /// What the translator was told of the host, for a cache's key: the widest
@@ -1886,7 +1886,7 @@ mod host_form_tests {
         assert_eq!(rdna_float() & rdna::ZERO_SIGN, 0);
     }
 
-    /// `VICTORY_HOST_FLOAT`: all its forms by default, `0` none, and never
+    /// `MIRANDA_HOST_FLOAT`: all its forms by default, `0` none, and never
     /// the fraction. No GPU is needed.
     #[test]
     fn the_nvidia_forms_are_all_on_by_default_without_the_fraction() {
@@ -1921,7 +1921,7 @@ thread_local! {
 
 /// Runs `translate` with first halves of interpolations evaluated as the
 /// pair they start: the translation of a program refused with
-/// [`FIRST_HALF`] (`VICTORY_FIRST_HALF=0`: refused again, as before).
+/// [`FIRST_HALF`] (`MIRANDA_FIRST_HALF=0`: refused again, as before).
 pub(super) fn with_first_half_pairs<R>(translate: impl FnOnce() -> R) -> R {
     let before = FIRST_HALF_PAIRS.replace(true);
     let result = translate();
@@ -1930,9 +1930,9 @@ pub(super) fn with_first_half_pairs<R>(translate: impl FnOnce() -> R) -> R {
 }
 
 /// Whether programs with console lanes in groups of several host waves take their console
-/// threads from a group counter (`ticket`). `VICTORY_THREAD_TICKET=0`: as before.
+/// threads from a group counter (`ticket`). `MIRANDA_THREAD_TICKET=0`: as before.
 fn ticket_on() -> bool {
-    std::env::var_os("VICTORY_THREAD_TICKET").is_none_or(|v| v != "0")
+    std::env::var_os("MIRANDA_THREAD_TICKET").is_none_or(|v| v != "0")
 }
 
 pub(super) fn host_max_wave() -> u32 {
@@ -2175,8 +2175,8 @@ fn has_memory_or_export_side_effect(inst: &Inst) -> bool {
 }
 
 /// Whether a program's changes of the FP16 rounding mode are followed into its f32-to-f16
-/// conversions (upstream 1a81b72, from Marvisak/VIctory#2886; `VICTORY_FP16_ROUND_MODES=1`).
-/// Off: they round as before, to nearest even (`VICTORY_F16_NEAREST`) or the legacy way. Off
+/// conversions (upstream 1a81b72, from Marvisak/VIctory#2886; `MIRANDA_FP16_ROUND_MODES=1`).
+/// Off: they round as before, to nearest even (`MIRANDA_F16_NEAREST`) or the legacy way. Off
 /// while hard bands on walls and faces are looked into; not shown to be their cause: one run
 /// with it on was banded (GR1) and two without were not (BS2, BS3), but the bands then came back
 /// in a run with it off (BT1; RTX 5090, 2026-11-28).
@@ -2185,7 +2185,7 @@ fn fp16_round_modes() -> bool {
         return true;
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_FP16_ROUND_MODES").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_FP16_ROUND_MODES").is_some_and(|v| v == "1"))
 }
 
 fn whole_wave_side_effect(inst: &Inst) -> bool {
@@ -2207,7 +2207,7 @@ impl<'a> Lower<'a> {
         s.inputs = x.inputs.clone();
         s.outputs = x.outputs.clone();
         // The console's early depth test, where it asks for one and the
-        // switch is on (`VICTORY_EARLY_DEPTH`).
+        // switch is on (`MIRANDA_EARLY_DEPTH`).
         if let StageIo::Ps { db_shader_control, .. } = &x.native.io
             && super::early_depth_of(*db_shader_control, &s.outputs, super::early_depth())
                 == super::EarlyDepth::Given
@@ -2341,11 +2341,11 @@ impl<'a> Lower<'a> {
                                 s.lds_dwords += 2 * group.div_ceil(64);
                             }
                         }
-                        // `VICTORY_WAVE_WHY=1`: why a program keeps 64-lane waves (one line per reason)
-                        if wave == 64 && std::env::var_os("VICTORY_WAVE_WHY").is_some() {
+                        // `MIRANDA_WAVE_WHY=1`: why a program keeps 64-lane waves (one line per reason)
+                        if wave == 64 && std::env::var_os("MIRANDA_WAVE_WHY").is_some() {
                             log_wave64_why(p, x.st, group, s.lds_dwords > 0, false, lds_refusal);
                         }
-                    } else if wave == 64 && std::env::var_os("VICTORY_WAVE_WHY").is_some() {
+                    } else if wave == 64 && std::env::var_os("MIRANDA_WAVE_WHY").is_some() {
                         log_wave64_why(p, x.st, group, s.lds_dwords > 0, true, None);
                     }
                 }
@@ -2523,7 +2523,7 @@ impl<'a> Lower<'a> {
                 // first half only the second half reads is gone before lowering.
                 // Only in the second translation of a program the first
                 // one refused for it ([`with_first_half_pairs`]).
-                if FIRST_HALF_PAIRS.get() && std::env::var_os("VICTORY_FIRST_HALF").is_none_or(|v| v != "0") {
+                if FIRST_HALF_PAIRS.get() && std::env::var_os("MIRANDA_FIRST_HALF").is_none_or(|v| v != "0") {
                     for (_, i) in &x.io.interps {
                         if let Interp::Interpolated { first, .. } = i {
                             for s in first {
@@ -2558,7 +2558,7 @@ impl<'a> Lower<'a> {
             },
             own_bits: match &exchange {
                 Some((_, false, _)) if !LOCAL_WAVES.get() && own_bits_on() => {
-                    super::own_bits::find(p, x.st, std::env::var_os("VICTORY_WAVE_WHY").is_some())
+                    super::own_bits::find(p, x.st, std::env::var_os("MIRANDA_WAVE_WHY").is_some())
                 }
                 _ => Default::default(),
             },
@@ -3235,7 +3235,7 @@ impl<'a> Lower<'a> {
         let round_modes = if fp16_round_modes() { round16::block_entries(p) } else { None };
         // A host group has 32 KiB of LDS (D3D12): the program's LDS with the meetings' and
         // exchanges' dwords past it must fit (`CS_CollectTriangles_Meshlets` uses all 32 KiB).
-        if self.s.lds_dwords > HOST_LDS_DWORDS && std::env::var_os("VICTORY_WAVE_WHY").is_some() {
+        if self.s.lds_dwords > HOST_LDS_DWORDS && std::env::var_os("MIRANDA_WAVE_WHY").is_some() {
             // (the program's own LDS, then what the translation adds past it)
             let own = match &self.x.native.io {
                 StageIo::Cs(cs) => cs.lds_bytes() / 4,
@@ -4268,7 +4268,7 @@ impl<'a> Lower<'a> {
     /// directory ([`Lower::memory_near`]): the programs that walk the
     /// title's structures. Not the structure builder's (they also store, and
     /// are not what a frame's time goes to), and not with
-    /// `VICTORY_MEMORY_NEAR=0`.
+    /// `MIRANDA_MEMORY_NEAR=0`.
     fn memory_shares(&self) -> bool {
         super::memory_near() && !crate::spill::is_spilled(self.x.native)
     }
@@ -4991,7 +4991,7 @@ impl<'a> Lower<'a> {
         }
     }
 
-    /// With `VICTORY_NAN_SCRUB=1`, `f` or 0 where it is NaN or an infinity. Used on the
+    /// With `MIRANDA_NAN_SCRUB=1`, `f` or 0 where it is NaN or an infinity. Used on the
     /// colours pixel shaders write and on float image stores: one such value reaching the
     /// title's bloom, blur or the upscaler spreads into black patches that stay in its
     /// history (black blobs on NVIDIA). Not what the console does, so it is a switch.
@@ -5166,7 +5166,7 @@ impl<'a> Lower<'a> {
         self.s.m.select(c, keep, r, t)
     }
 
-    /// Holds a pixel float colour output to `[-65024, 65024]` (`VICTORY_HDR_CLAMP`).
+    /// Holds a pixel float colour output to `[-65024, 65024]` (`MIRANDA_HDR_CLAMP`).
     /// Prevents >65504 values from becoming `+Inf` in 16-bit float host targets
     /// (which the title's tonemap turns into black blobs/glitter).
     fn clamp_hdr(&mut self, f: V) -> V {
@@ -6433,8 +6433,8 @@ impl<'a> Lower<'a> {
             // shortcut: outputs past the cap even at the lane count are
             // still emitted with the lower maxima (drivers take them);
             // refuse them here if one hangs.
-            // Experiment (`VICTORY_MESH_OUTPUT_STRICT=1`): they are refused.
-            if !fits(mesh) && std::env::var_os("VICTORY_MESH_OUTPUT_STRICT").is_some() {
+            // Experiment (`MIRANDA_MESH_OUTPUT_STRICT=1`): they are refused.
+            if !fits(mesh) && std::env::var_os("MIRANDA_MESH_OUTPUT_STRICT").is_some() {
                 return Err("a mesh shader whose outputs pass the host's 32 KiB");
             }
             self.s.mesh = Some(mesh);
@@ -6804,7 +6804,7 @@ impl<'a> Lower<'a> {
     /// greatest depth in LDS, set to "none yet" by thread (0,0) after the lanes off the water
     /// have left; of 124 tiles whose first pixel was not water 71 wrote nothing (dark slabs
     /// on the water along the horizon and beside rocks, plants and hulls), of 3,250 others
-    /// none. Here the first thread always sets it up (`VICTORY_LDS_FIRST_INIT=0`: as the
+    /// none. Here the first thread always sets it up (`MIRANDA_LDS_FIRST_INIT=0`: as the
     /// console, only if its lane runs): the tile then works from its own depths alone.
     fn first_thread_init(
         &mut self,
@@ -6814,7 +6814,7 @@ impl<'a> Lower<'a> {
         data: &[Operand],
         elements: &[(u32, u32)],
     ) -> Option<(V, Vec<(u32, u32)>)> {
-        if std::env::var("VICTORY_LDS_FIRST_INIT").is_ok_and(|v| v.trim() == "0") {
+        if std::env::var("MIRANDA_LDS_FIRST_INIT").is_ok_and(|v| v.trim() == "0") {
             return None;
         }
         let StageIo::Cs(cs) = self.x.native.io else { return None };
@@ -7033,7 +7033,7 @@ impl<'a> Lower<'a> {
         // Outside the program's shared memory the console reads 0 and drops writes; group-shared
         // memory of the host is undefined there (and behind the program's dwords lie ours).
         // So: the dword's place, and whether it is inside (`None`: not asked; the place is then
-        // taken as inside, as before 2026-11-27, `VICTORY_LDS_BOUNDS=0`). A place outside is
+        // taken as inside, as before 2026-11-27, `MIRANDA_LDS_BOUNDS=0`). A place outside is
         // given as the last dword inside: reads of it are replaced by 0, writes left out.
         // Seen in `CS_SortRayTiles` (the cloud pass's sort of its ray tiles, 256 threads a group):
         // a counting sort over 256 bins in LDS, the bin a thread clears and reads addressed by
@@ -8230,7 +8230,7 @@ impl<'a> Lower<'a> {
     }
 
     /// Whether the dwords of one console load are read by one call for up
-    /// to four of them (`bitcode::opt::WIDE` of `VICTORY_SHADER_OPT`), not
+    /// to four of them (`bitcode::opt::WIDE` of `MIRANDA_SHADER_OPT`), not
     /// by a call each.
     fn wide_loads() -> bool {
         super::shader_opt() & super::bitcode::opt::WIDE != 0
@@ -8618,7 +8618,7 @@ impl<'a> Lower<'a> {
                 }
                 return Ok(());
             }
-            if std::env::var_os("VICTORY_DESC_WHY").is_some() {
+            if std::env::var_os("MIRANDA_DESC_WHY").is_some() {
                 eprintln!(
                     "DESC-WHY {:#x} {} scalar={:?} lane_copied={}",
                     inst.machine.offset,
@@ -11115,12 +11115,12 @@ impl<'a> Lower<'a> {
                 let (mine, any) = self.first_lane(a, first_guard);
                 let r = if halves && !alike {
                     if !self.all_lanes(self.cur_ir) {
-                        // shortcut: `VICTORY_FIRSTLANE_OWN=1` takes the host wave's own
+                        // shortcut: `MIRANDA_FIRSTLANE_OWN=1` takes the host wave's own
                         // first lane, exact when the value is the same in every lane of
                         // the console wave (the ray-tracing builder's scans read a sum of
                         // scalars this way, inside a loop whose exit is per console wave).
                         static OWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-                        if *OWN.get_or_init(|| std::env::var_os("VICTORY_FIRSTLANE_OWN").is_some_and(|v| v == "1")) {
+                        if *OWN.get_or_init(|| std::env::var_os("MIRANDA_FIRSTLANE_OWN").is_some_and(|v| v == "1")) {
                             return int(self, mine);
                         }
                         need(self.cur_ir);
@@ -11641,7 +11641,7 @@ impl<'a> Lower<'a> {
             }
             // The console rounds to nearest; the host's conversion may round toward zero
             // (NVIDIA's does), one step of the last place lower where the two differ.
-            // shortcut: the host's conversion unless `VICTORY_F16_NEAREST=1`
+            // shortcut: the host's conversion unless `MIRANDA_F16_NEAREST=1`
             // ([`f16_nearest_on`]), which costs a dozen instructions per result.
             let h = l.round_half(f, f16_nearest_on());
             l.write_half(inst, h, guard)
@@ -13261,7 +13261,7 @@ impl<'a> Lower<'a> {
                     self.float_of(v)?
                 });
             }
-            // `VICTORY_NAN_SCRUB=1` (see `scrub_nan`).
+            // `MIRANDA_NAN_SCRUB=1` (see `scrub_nan`).
             for v in &mut vals {
                 *v = self.scrub_nan(*v);
             }
@@ -14688,7 +14688,7 @@ impl<'a> Lower<'a> {
                         Some(&f) => f,
                         None => self.as_float(x),
                     };
-                    // `VICTORY_NAN_SCRUB=1`: a colour a pixel shader writes is
+                    // `MIRANDA_NAN_SCRUB=1`: a colour a pixel shader writes is
                     // 0 where it is NaN, so one bad value does not spread
                     // through the title's blur and temporal passes.
                     let f = if colour { let f = self.scrub_nan(f); self.clamp_hdr(f) } else { f };
@@ -14998,13 +14998,13 @@ impl<'a> Lower<'a> {
         // unmarked, a value without a DXIL form coming into it became zero without a
         // word (the looked-up tint of the material resolve programs, whose size
         // computation had no value, was zero in every lane that way).
-        // shortcut: only with `VICTORY_STRICT_JOINS` set (the offline pack
+        // shortcut: only with `MIRANDA_STRICT_JOINS` set (the offline pack
         // listing sets it to count them): 40 programs that translate today
         // stop by name with it (vehicle paint pixel shaders at "the first
         // half of an interpolation", foliage mesh shaders); until those are
         // lowered they keep drawing with that zero.
         static STRICT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        let strict = *STRICT.get_or_init(|| std::env::var_os("VICTORY_STRICT_JOINS").is_some());
+        let strict = *STRICT.get_or_init(|| std::env::var_os("MIRANDA_STRICT_JOINS").is_some());
         let mut work: Vec<Value> = if strict {
             self.read_phis.iter().copied().collect()
         } else {
@@ -15947,7 +15947,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "ours marks joins read through joins only with VICTORY_STRICT_JOINS (40 programs stop otherwise)"]
+    #[ignore = "ours marks joins read through joins only with MIRANDA_STRICT_JOINS (40 programs stop otherwise)"]
     fn a_missing_value_stays_missing_through_two_live_joins() {
         let mut words = [
             0xF490_0180,

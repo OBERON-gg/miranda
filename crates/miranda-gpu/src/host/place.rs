@@ -1,5 +1,5 @@
 //! The title's buffer copies, done on the card at their place in the list
-//! (`VICTORY_COPIES_IN_PLACE`, on by default; `0`: all at submission, on the
+//! (`MIRANDA_COPIES_IN_PLACE`, on by default; `0`: all at submission, on the
 //! CPU, as before).
 //!
 //! A buffer copy was done in title memory when its list was submitted, before
@@ -33,7 +33,7 @@
 //!
 //! Copies to memory that has no host copy yet are done as before: nothing on
 //! the card has read or written it. So are those of more than 8 MiB out of
-//! memory shaders do not write (streaming). With `VICTORY_BVH_SIZE_COPY=1`,
+//! memory shaders do not write (streaming). With `MIRANDA_BVH_SIZE_COPY=1`,
 //! a small one out of the ray-tracing builder's compacted sizes is done when
 //! its list has run instead ([`late_size_copy`]).
 
@@ -42,7 +42,7 @@ use crate::shadow::Shadow;
 
 pub(super) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_COPIES_IN_PLACE").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_COPIES_IN_PLACE").is_none_or(|v| v != "0"))
 }
 
 /// The most bytes copied out of memory shaders do not write.
@@ -56,10 +56,10 @@ pub(super) static STATS: [std::sync::atomic::AtomicU64; 4] = [const { std::sync:
 pub(super) static CONSTANTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Whether constant buffers reading bytes written earlier in the same list by
-/// [`HostList::place_copy`] are snapshotted on the GPU (`VICTORY_PLACED_CONSTANTS=0`: off).
+/// [`HostList::place_copy`] are snapshotted on the GPU (`MIRANDA_PLACED_CONSTANTS=0`: off).
 fn placed_constants() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| on() && std::env::var_os("VICTORY_PLACED_CONSTANTS").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| on() && std::env::var_os("MIRANDA_PLACED_CONSTANTS").is_none_or(|v| v != "0"))
 }
 
 /// What the CPU does at submission for a copy at its place in a list.
@@ -204,7 +204,7 @@ fn shaders_own(src: usize, len: usize) -> Option<std::sync::Arc<Shadow>> {
     crate::shadow::peek(src as u64, len as u64).filter(|s| owned(s.written(), s.in_place(), s.stores_kept(), by_address_sources()))
 }
 
-/// `VICTORY_BVH_SIZE_COPY=1` (off unless asked for): a source that shaders
+/// `MIRANDA_BVH_SIZE_COPY=1` (off unless asked for): a source that shaders
 /// store in by address without declaring it (the ray-tracing structure
 /// builder's compacted sizes, which the title copies from where the builder
 /// put them to its own structures in the same list) is copied out of its host
@@ -213,7 +213,7 @@ fn shaders_own(src: usize, len: usize) -> Option<std::sync::Arc<Shadow>> {
 /// memory has at submission: the sizes from before the builder stored them.
 pub(crate) fn by_address_sources() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_BVH_SIZE_COPY").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_BVH_SIZE_COPY").is_some_and(|v| v == "1"))
 }
 
 /// Whether a source's host copy is the shaders' ([`shaders_own`]): written by
@@ -228,7 +228,7 @@ fn owned(written: bool, in_place: bool, stores_kept: bool, by_address: bool) -> 
 /// goes behind the list ([`late_size_copy`]).
 const LATE_MOST: usize = 64;
 
-/// `VICTORY_BVH_SIZE_COPY=1`: whether a copy that cannot be placed is one of
+/// `MIRANDA_BVH_SIZE_COPY=1`: whether a copy that cannot be placed is one of
 /// the builder's sizes into memory the card does not hold (the title's own
 /// objects, which its CPU reads): then it is done when the list has run, as a
 /// bottom-of-pipe write, from title memory, which by then has what the card
@@ -448,7 +448,7 @@ mod tests {
     }
 
     /// What copies with two sides cost to make (ignored: a measurement for
-    /// `VICTORY_CARD_ALL`): buffers of 64 KiB on the card and in the PC's
+    /// `MIRANDA_CARD_ALL`): buffers of 64 KiB on the card and in the PC's
     /// memory.
     #[test]
     #[ignore]

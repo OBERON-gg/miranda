@@ -250,7 +250,7 @@ pub extern "system" fn XMemVirtualQuery(
     let size = size_of::<MEMORY_BASIC_INFORMATION>();
     // A lazy view is committed memory to the title.
     materialize_for(address as usize, 1, Touch::TitleCall);
-    // So is a page of a pool committed on first touch (`VICTORY_POOL_LAZY_COMMIT`).
+    // So is a page of a pool committed on first touch (`MIRANDA_POOL_LAZY_COMMIT`).
     lazy_commit::commit_range(address as usize, 1);
     // SAFETY: the title passes room for the whole structure; the host
     // fails on a null one.
@@ -424,15 +424,15 @@ struct Section {
     /// ([`Section::bits`]).
     committed: Box<[std::sync::atomic::AtomicU64]>,
     /// What the section's books say for the memory line
-    /// (`VICTORY_MEMORY_POOLS=1`; counted always: a few atomic additions).
+    /// (`MIRANDA_MEMORY_POOLS=1`; counted always: a few atomic additions).
     /// The chunks of one pool share them.
     counts: Arc<SectionCounts>,
     /// The slot of a section whose pages are committed when first touched,
-    /// not when a view of them is mapped (`VICTORY_POOL_LAZY_COMMIT=1`,
+    /// not when a view of them is mapped (`MIRANDA_POOL_LAZY_COMMIT=1`,
     /// [`lazy_commit`]); `None`: committed when mapped, as before.
     lazy: Option<usize>,
     /// Where this section lies in the title's allocation: the section is a
-    /// chunk of the stream pool, which is cut into sections of `VICTORY_POOL_RECYCLE_MB`
+    /// chunk of the stream pool, which is cut into sections of `MIRANDA_POOL_RECYCLE_MB`
     /// so that one can be given back ([`recycle`]), starting at page `first`
     /// of its `group_pages`; a whole allocation is `first` 0 and all its pages.
     first: usize,
@@ -586,7 +586,7 @@ impl Section {
     /// title's own mapping calls (about 100,000 views of one page) and our
     /// guards asking for the same lock. One view of the section, kept,
     /// costs that once per page.
-    /// `VICTORY_SECTION_WINDOW=0`: a view for each write, as before.
+    /// `MIRANDA_SECTION_WINDOW=0`: a view for each write, as before.
     ///
     /// `who`: what asks, for the counts of a section committed on first
     /// touch ([`lazy_commit::By`]). `n` of 0 commits nothing (the view alone).
@@ -651,7 +651,7 @@ impl Section {
     fn window_base(&self) -> Option<usize> {
         use windows_sys::Win32::System::Memory::{FILE_MAP_WRITE, MapViewOfFile, UnmapViewOfFile};
         static ON: LazyLock<bool> =
-            LazyLock::new(|| std::env::var_os("VICTORY_SECTION_WINDOW").is_none_or(|v| v != "0"));
+            LazyLock::new(|| std::env::var_os("MIRANDA_SECTION_WINDOW").is_none_or(|v| v != "0"));
         if !*ON {
             return None;
         }
@@ -809,7 +809,7 @@ impl Drop for Section {
 static SECTIONS: Mutex<Vec<std::sync::Weak<Section>>> = Mutex::new(Vec::new());
 
 /// Notes a new section for the memory line, and adds the line to those
-/// `VICTORY_MEMORY_POOLS=1` logs (once).
+/// `MIRANDA_MEMORY_POOLS=1` logs (once).
 fn register_section(section: &Arc<Section>) {
     static LINE: std::sync::Once = std::sync::Once::new();
     LINE.call_once(|| {
@@ -1314,21 +1314,21 @@ impl Shown {
     }
 }
 
-/// `VICTORY_POOL_DS_NOTICE=1` (off by default): DirectStorage's notice of a
+/// `MIRANDA_POOL_DS_NOTICE=1` (off by default): DirectStorage's notice of a
 /// write ([`pages_written`]) opens the guarded blocks and tells the
 /// descriptor side, but does not make the views in our books alone real nor
 /// commit pages, as a kernel write's notice does. It matters in a pool
 /// committed on first touch, which is where that notice does so.
 pub(crate) fn ds_notice() -> bool {
     static ON: LazyLock<bool> =
-        LazyLock::new(|| std::env::var_os("VICTORY_POOL_DS_NOTICE").is_some_and(|v| v == "1"));
+        LazyLock::new(|| std::env::var_os("MIRANDA_POOL_DS_NOTICE").is_some_and(|v| v == "1"));
     *ON
 }
 
 /// See [`pages_written`].
 pub(crate) fn stream_notice() -> bool {
     static ON: LazyLock<bool> =
-        LazyLock::new(|| std::env::var_os("VICTORY_STREAM_NOTICE").is_none_or(|v| v != "0"));
+        LazyLock::new(|| std::env::var_os("MIRANDA_STREAM_NOTICE").is_none_or(|v| v != "0"));
     *ON
 }
 
@@ -1586,7 +1586,7 @@ impl Section {
 }
 
 /// [`XMemAllocatePhysicalPages`]; `lazy`: whether the section's pages are
-/// committed on first touch (`None`: as `VICTORY_POOL_LAZY_COMMIT` says, by
+/// committed on first touch (`None`: as `MIRANDA_POOL_LAZY_COMMIT` says, by
 /// the section's size).
 fn allocate_physical_pages(
     flags: u64,
@@ -1604,7 +1604,7 @@ fn allocate_physical_pages(
 }
 
 /// [`allocate_physical_pages`]; `chunk`: the pages of a chunk, if the
-/// allocation is cut into sections of that size (`VICTORY_POOL_RECYCLE=1`,
+/// allocation is cut into sections of that size (`MIRANDA_POOL_RECYCLE=1`,
 /// [`recycle`]); they are committed on first touch, whatever `lazy` says.
 fn allocate_pages_in(
     flags: u64,
@@ -1639,7 +1639,7 @@ fn allocate_pages_in(
             // can be opened as a host heap.
             miranda_gpu::title_memory_section(handle as usize, size as u64, on_wine());
             // A big section may take no commit until its pages are touched
-            // (`VICTORY_POOL_LAZY_COMMIT=1`): the hooks of the GPU side are set
+            // (`MIRANDA_POOL_LAZY_COMMIT=1`): the hooks of the GPU side are set
             // before the first view is mapped, so that no fault of one is unheard.
             let lazy = if lazy.unwrap_or_else(|| lazy_commit::wanted(size)) && !on_wine() {
                 lazy_commit::arm();
@@ -1650,7 +1650,7 @@ fn allocate_pages_in(
             if lazy.is_some() {
                 tracing::info!(
                     mb = size >> 20,
-                    "XMemAllocatePhysicalPages: a section whose pages are committed when first touched, not when mapped (VICTORY_POOL_LAZY_COMMIT=1)"
+                    "XMemAllocatePhysicalPages: a section whose pages are committed when first touched, not when mapped (MIRANDA_POOL_LAZY_COMMIT=1)"
                 );
             }
             vec![Arc::new(Section::new(
@@ -1733,7 +1733,7 @@ fn make_chunks(n: usize, chunk: usize) -> Option<Vec<Arc<Section>>> {
         chunks = count,
         chunk_mb = (chunk * PAGE) >> 20,
         mb = (n * PAGE) >> 20,
-        "XMemAllocatePhysicalPages: the pool is cut into sections that can be given back (VICTORY_POOL_RECYCLE=1); their pages are committed when first touched"
+        "XMemAllocatePhysicalPages: the pool is cut into sections that can be given back (MIRANDA_POOL_RECYCLE=1); their pages are committed when first touched"
     );
     recycle::start();
     Some(sections)
@@ -2016,8 +2016,8 @@ pub(crate) fn shown_at(pages: &[usize], offset: usize, len: usize) -> Vec<(usize
 /// sees them, so that what it copied there before they arrived (a texture
 /// uploaded when its view was written holds whatever the pages held then)
 /// is copied again. Call when the bytes are there.
-/// `VICTORY_STREAM_NOTICE=0`: not told; what is then done is
-/// `VICTORY_PAGE_WRITES`' to say (`miranda_gpu::title_memory_written`).
+/// `MIRANDA_STREAM_NOTICE=0`: not told; what is then done is
+/// `MIRANDA_PAGE_WRITES`' to say (`miranda_gpu::title_memory_written`).
 pub(crate) fn pages_written(pages: &[usize], offset: usize, len: usize) {
     if len == 0 {
         return;
@@ -2053,7 +2053,7 @@ pub(crate) fn pages_written(pages: &[usize], offset: usize, len: usize) {
 static MAPPING: [std::sync::atomic::AtomicU64; 17] = [const { std::sync::atomic::AtomicU64::new(0) }; 17];
 
 /// The streaming log's line of mapping costs ([`MAPPING`]), then, with
-/// `VICTORY_LAZY_VIEWS=1` or `VICTORY_SOFT_VIEWS`, of the views kept in the
+/// `MIRANDA_LAZY_VIEWS=1` or `MIRANDA_SOFT_VIEWS`, of the views kept in the
 /// books alone, since the last line: noted, let go untouched, made real;
 /// noted by the title's mapping calls and by page-mapping copies; made real
 /// by a fault of the title's code, by a fault of other code, asked for by
@@ -2090,7 +2090,7 @@ enum Call {
 }
 
 /// Whether the costs of mapping calls are counted: while the streaming log is
-/// on, and with `VICTORY_MEMORY_POOLS=1` (whose memory line gives them as
+/// on, and with `MIRANDA_MEMORY_POOLS=1` (whose memory line gives them as
 /// means since the start, with or without recycling, to compare).
 fn costs_on() -> bool {
     static ON: LazyLock<bool> =
@@ -2157,7 +2157,7 @@ impl Drop for Costed {
 }
 
 /// The memory line of the title's mapping calls since the start
-/// (`VICTORY_MEMORY_POOLS=1`; the same with or without recycling, so that
+/// (`MIRANDA_MEMORY_POOLS=1`; the same with or without recycling, so that
 /// two runs compare): calls of `XMemMapPhysicalPages` and the page-mapping
 /// copies, the mean of each, and by system call how many and the mean, with
 /// how many a second.
@@ -2182,7 +2182,7 @@ fn mapping_line() -> Option<String> {
         )
     };
     Some(format!(
-        "memory pools, the title's mapping calls since the start ({seconds:.0} s; VICTORY_MEMORY_POOLS=1): \
+        "memory pools, the title's mapping calls since the start ({seconds:.0} s; MIRANDA_MEMORY_POOLS=1): \
          XMemMapPhysicalPages {} calls of {} pages, {:.1} us a call and {:.2} us a page, the longest {:.2} ms, \
          {:.1} us a call waiting for the views' lock and the mapping lock; page-mapping copies {} calls, {:.1} us a call; \
          the host's system calls in them: {}, {}, {}, {}; {:.2} views mapped a call",
@@ -2204,7 +2204,7 @@ fn mapping_line() -> Option<String> {
 
 /// Whether a mapping change asks the host only for what it needs: no split
 /// of a placeholder that is already the view's own, no commit of section
-/// pages that are committed (`VICTORY_MAP_LEAN=0`: both every time, as
+/// pages that are committed (`MIRANDA_MAP_LEAN=0`: both every time, as
 /// before).
 ///
 /// All of the title's streaming goes through one thread, which maps the
@@ -2217,21 +2217,21 @@ fn mapping_line() -> Option<String> {
 /// commit), twice: the title maps a page into its pool and then has the GPU
 /// map it into its tiled heap.
 fn lean() -> bool {
-    static ON: LazyLock<bool> = LazyLock::new(|| std::env::var_os("VICTORY_MAP_LEAN").is_none_or(|v| v != "0"));
+    static ON: LazyLock<bool> = LazyLock::new(|| std::env::var_os("MIRANDA_MAP_LEAN").is_none_or(|v| v != "0"));
     *ON
 }
 
 /// The title's streaming thread runs below normal priority, as do sixteen
 /// workers of ours when pipelines are made; on the console nothing else
 /// wants its core. Called where that thread maps and submits: lifts a
-/// thread that is below normal to above it (`VICTORY_STREAM_PRIORITY=0`:
+/// thread that is below normal to above it (`MIRANDA_STREAM_PRIORITY=0`:
 /// left as the title set it).
 pub(crate) fn lift_thread() {
     use windows_sys::Win32::System::Threading::{
         GetCurrentThread, GetThreadPriority, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL,
     };
     static ON: LazyLock<bool> =
-        LazyLock::new(|| std::env::var_os("VICTORY_STREAM_PRIORITY").is_none_or(|v| v != "0"));
+        LazyLock::new(|| std::env::var_os("MIRANDA_STREAM_PRIORITY").is_none_or(|v| v != "0"));
     if !*ON {
         return;
     }
@@ -2244,10 +2244,10 @@ pub(crate) fn lift_thread() {
     }
 }
 
-/// Renderer port 1 (`VICTORY_PORT_CONSTANTS=1`; the GPU side's half is
+/// Renderer port 1 (`MIRANDA_PORT_CONSTANTS=1`; the GPU side's half is
 /// `miranda_gpu`'s `port`): read here for xmem's part, [`arrange`].
 fn port_on() -> bool {
-    static ON: LazyLock<bool> = LazyLock::new(|| std::env::var("VICTORY_PORT_CONSTANTS").is_ok_and(|v| v.trim() == "1"));
+    static ON: LazyLock<bool> = LazyLock::new(|| std::env::var("MIRANDA_PORT_CONSTANTS").is_ok_and(|v| v.trim() == "1"));
     *ON
 }
 
@@ -2644,7 +2644,7 @@ fn runs_of(slices: &[Slice]) -> Vec<usize> {
 
 /// Whether a page-mapping copy ([`map_alias`]) shows a run of consecutive
 /// section pages through one view rather than a view a page
-/// (`VICTORY_MAP_RUNS=1`; off by default: one view a page, as before).
+/// (`MIRANDA_MAP_RUNS=1`; off by default: one view a page, as before).
 ///
 /// Each view is a system call to map and one to unmap again (unmapping is
 /// the dearest: 110 us a view in a cutscene, 330,000 of them in 4 minutes
@@ -2654,7 +2654,7 @@ fn runs_of(slices: &[Slice]) -> Vec<usize> {
 /// single page inside such a view unmaps all of it and maps the rest again
 /// (`unmap`), three calls where one page alone took one.
 fn alias_runs() -> bool {
-    static ON: LazyLock<bool> = LazyLock::new(|| std::env::var_os("VICTORY_MAP_RUNS").is_some_and(|v| v == "1"));
+    static ON: LazyLock<bool> = LazyLock::new(|| std::env::var_os("MIRANDA_MAP_RUNS").is_some_and(|v| v == "1"));
     *ON
 }
 
@@ -2741,7 +2741,7 @@ fn scatter(wanted: &[(usize, usize)]) -> bool {
 /// Pages changed under the locks at once.
 const GROUP: usize = 64;
 
-/// How many threads map a group of pages side by side (`VICTORY_MAP_THREADS`;
+/// How many threads map a group of pages side by side (`MIRANDA_MAP_THREADS`;
 /// 8 unless set; 1: the caller alone, a page after the other; `auto`: 1 while
 /// mapping takes little of the time, [`WIDE`] while the title streams as fast
 /// as its pages are mapped, [`Busy`]).
@@ -2765,7 +2765,7 @@ fn side_by_side() -> usize {
     }
     // Diagnostics: 1 and 8 by turns.
     #[cfg(all(windows, feature = "diagnostics"))]
-    if let Some(on) = miranda_gpu::switched("VICTORY_MAP_THREADS") {
+    if let Some(on) = miranda_gpu::switched("MIRANDA_MAP_THREADS") {
         return if on { 8 } else { 1 };
     }
     match asked_threads() {
@@ -2779,10 +2779,10 @@ fn side_by_side() -> usize {
 /// by side, each for a millisecond or two a page in the world's first seconds.
 const WIDE: usize = 16;
 
-/// `VICTORY_MAP_THREADS` as a number; `None`: by how much there is to map.
+/// `MIRANDA_MAP_THREADS` as a number; `None`: by how much there is to map.
 fn asked_threads() -> Option<usize> {
     static ASKED: LazyLock<Option<usize>> = LazyLock::new(|| {
-        match std::env::var("VICTORY_MAP_THREADS") {
+        match std::env::var("MIRANDA_MAP_THREADS") {
             Ok(v) if v.trim() == "auto" => None,
             v => Some(v.ok().and_then(|v| v.trim().parse().ok()).unwrap_or(8).clamp(1, 32)),
         }
@@ -2831,7 +2831,7 @@ impl Drop for Busy {
             static SAID: AtomicU64 = AtomicU64::new(0);
             if asked_threads().is_none() && SAID.fetch_add(1, Ordering::Relaxed) < 200 {
                 tracing::info!(
-                    "title pages are mapped by {} (VICTORY_MAP_THREADS): {:.0} ms of the last {:.0} ms went into mapping calls",
+                    "title pages are mapped by {} (MIRANDA_MAP_THREADS): {:.0} ms of the last {:.0} ms went into mapping calls",
                     if is { "several threads" } else { "the caller alone" },
                     all as f64 / 1e6,
                     window.as_secs_f64() * 1e3
@@ -2997,7 +2997,7 @@ mod pool {
             let started = (1..super::asked_threads().unwrap_or(super::WIDE).max(side_by_side()))
                 .filter(|i| std::thread::Builder::new().name(format!("mapping {i}")).spawn(|| serve(pool)).is_ok())
                 .count();
-            tracing::info!(started, "threads that map pages side by side (VICTORY_MAP_THREADS=1: none)");
+            tracing::info!(started, "threads that map pages side by side (MIRANDA_MAP_THREADS=1: none)");
         });
         pool
     }
@@ -3306,7 +3306,7 @@ fn unmap(physical: &mut Physical, base: usize, len: usize) {
 }
 
 /// Whether the title's own mapping calls (`XMemMapPhysicalPages`) map
-/// lazily (`VICTORY_LAZY_VIEWS=1`; off by default): the view is noted, and
+/// lazily (`MIRANDA_LAZY_VIEWS=1`; off by default): the view is noted, and
 /// told to the GPU side, as mapped, and its addresses are made a
 /// placeholder of their own (a split, cheap), but the host maps the view
 /// only when something touches it: a fault in it, the title's or ours (the
@@ -3326,14 +3326,14 @@ fn unmap(physical: &mut Physical, base: usize, len: usize) {
 /// in them (timeline tl.120), on the frame's critical path.
 ///
 /// Page-mapping copies (`map_alias`) map as before: the GPU side reads the
-/// textures there. Mapping side by side (`VICTORY_MAP_THREADS` over 1)
+/// textures there. Mapping side by side (`MIRANDA_MAP_THREADS` over 1)
 /// maps as before too, and lets lazy views go as views of their own.
 fn lazy_views() -> bool {
     static ON: LazyLock<bool> = LazyLock::new(|| {
-        let on = std::env::var_os("VICTORY_LAZY_VIEWS").is_some_and(|v| v == "1");
+        let on = std::env::var_os("MIRANDA_LAZY_VIEWS").is_some_and(|v| v == "1");
         if on {
             miranda_gpu::use_lazy_views(materialize);
-            tracing::info!("title pages are mapped on the host when first touched (VICTORY_LAZY_VIEWS=1)");
+            tracing::info!("title pages are mapped on the host when first touched (MIRANDA_LAZY_VIEWS=1)");
         }
         on
     });
@@ -3347,7 +3347,7 @@ const SOFT_POOL: u8 = 1;
 const SOFT_COPIES: u8 = 2;
 
 /// Which of the title's views are kept in our books alone, with no view of
-/// the host's until the title's CPU touches them (`VICTORY_SOFT_VIEWS`; off
+/// the host's until the title's CPU touches them (`MIRANDA_SOFT_VIEWS`; off
 /// unless asked for). `1`: those of the title's own mapping calls
 /// (`XMemMapPhysicalPages`, into its pool) and those of the GPU's
 /// page-mapping copies (`CopyPageMappingsBatchX`, into its tiled heap);
@@ -3384,7 +3384,7 @@ const SOFT_COPIES: u8 = 2;
 ///   ([`title_virtual_query`]). Not covered: another call of the host's
 ///   that the title makes itself with such memory as an argument.
 ///
-/// What it differs in from `VICTORY_LAZY_VIEWS=1` (2 fps in run xw-lazy,
+/// What it differs in from `MIRANDA_LAZY_VIEWS=1` (2 fps in run xw-lazy,
 /// 2.4 to 3.4 GB of copies a frame): there the GPU side made a lazy view
 /// real whenever it guarded a range (every refresh of a copy or texture
 /// over it), and a view guarded together with a lazy view of the same page
@@ -3398,11 +3398,11 @@ const SOFT_COPIES: u8 = 2;
 /// title's code touches most of them, nothing is gained (a fault and a map
 /// where a map was).
 ///
-/// With it one thread maps (`VICTORY_MAP_THREADS` counts as 1): mapping
+/// With it one thread maps (`MIRANDA_MAP_THREADS` counts as 1): mapping
 /// side by side maps views of the host's.
 fn soft_views() -> u8 {
     static ON: LazyLock<u8> = LazyLock::new(|| {
-        let which = match std::env::var("VICTORY_SOFT_VIEWS").as_deref().map(str::trim) {
+        let which = match std::env::var("MIRANDA_SOFT_VIEWS").as_deref().map(str::trim) {
             Ok("1") => SOFT_POOL | SOFT_COPIES,
             Ok("pool") => SOFT_POOL,
             Ok("copies") => SOFT_COPIES,
@@ -3423,7 +3423,7 @@ fn soft_views() -> u8 {
                 pool = which & SOFT_POOL != 0,
                 copies = which & SOFT_COPIES != 0,
                 line = said.is_ok(),
-                "title views are kept in the books alone until the title's CPU touches them (VICTORY_SOFT_VIEWS)"
+                "title views are kept in the books alone until the title's CPU touches them (MIRANDA_SOFT_VIEWS)"
             );
         }
         which
@@ -3547,7 +3547,7 @@ enum Soft {
     /// Their bytes.
     ReadBytes = 10,
     /// DirectStorage's notices of a write that left the views alone
-    /// (`VICTORY_POOL_DS_NOTICE=1`), not made real as a kernel write would.
+    /// (`MIRANDA_POOL_DS_NOTICE=1`), not made real as a kernel write would.
     DsNotice = 11,
 }
 
@@ -3572,7 +3572,7 @@ fn soft_since(before: &mut [u64; SOFT_FIELDS]) -> [u64; SOFT_FIELDS] {
 /// (0: none yet). Said in the log's line, not from the fault handler.
 static LAST_FAULT: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
 
-/// The memory line (`VICTORY_MEMORY_POOLS=1`) about the views in our books
+/// The memory line (`MIRANDA_MEMORY_POOLS=1`) about the views in our books
 /// alone since the start: how many were made real, and by whose touch.
 fn soft_total_line() -> Option<String> {
     let n: [u64; SOFT_FIELDS] = std::array::from_fn(|i| SOFT_N[i].load(Ordering::Relaxed));
@@ -3581,9 +3581,9 @@ fn soft_total_line() -> Option<String> {
     }
     let of = |what: Soft| n[what as usize];
     Some(format!(
-        "memory pools, views kept in the books alone, since the start (VICTORY_MEMORY_POOLS=1): {} noted ({} by the title's mapping calls, {} by page-mapping copies), \
+        "memory pools, views kept in the books alone, since the start (MIRANDA_MEMORY_POOLS=1): {} noted ({} by the title's mapping calls, {} by page-mapping copies), \
          {} let go untouched; made real {}: {} asked for by the GPU side, {} by a fault of the title's code, {} by a fault of other code, {} by a call of the title's; \
-         {} notices of DirectStorage's writes that left them alone (VICTORY_POOL_DS_NOTICE=1); {} reads of the GPU side served from the pages ({} MB); {} such views now",
+         {} notices of DirectStorage's writes that left them alone (MIRANDA_POOL_DS_NOTICE=1); {} reads of the GPU side served from the pages ({} MB); {} such views now",
         of(Soft::Noted),
         of(Soft::NotedPool),
         of(Soft::NotedCopies),
@@ -3623,7 +3623,7 @@ fn soft_line(before: &mut ([u64; SOFT_FIELDS], [u64; 2]), seconds: u64) -> Optio
         }
     };
     Some(format!(
-        "title views kept in the books alone (VICTORY_SOFT_VIEWS), last {seconds} s: {} noted with no view of the host's ({} by the title's mapping calls, {} by page-mapping copies), \
+        "title views kept in the books alone (MIRANDA_SOFT_VIEWS), last {seconds} s: {} noted with no view of the host's ({} by the title's mapping calls, {} by page-mapping copies), \
          {} let go untouched (no map, no unmap); {} made views of the host's: {} by a fault of the title's code{}, {} by a fault of other code{}, \
          {} asked for by the GPU side, {} by a call of the title's; {} reads of the GPU side served from the pages ({} MB); \
          guarded in the books: {} blocks, {} more as other views of guarded pages; {now} such views now",
@@ -3681,7 +3681,7 @@ fn map_lazy(physical: &mut Physical, base: usize, len: usize, slice: Slice, who:
     // (ours, [`soft_read`]; its own, where it puts bytes in beside a guard),
     // and a page nothing has written yet would fault there. Through the
     // section's view, once a page ([`Section::window`]); without that view
-    // (`VICTORY_SECTION_WINDOW=0`) a view of the host's, as before.
+    // (`MIRANDA_SECTION_WINDOW=0`) a view of the host's, as before.
     // A section committed on first touch commits nothing here: its view of
     // ours is made, and what reads or writes the pages commits them as it
     // goes (reads of the GPU side take zeros for pages not committed,
@@ -4034,7 +4034,7 @@ extern "system" fn title_virtual_query(address: *const c_void, out: *mut MEMORY_
     use windows_sys::Win32::System::Memory::VirtualQuery;
     let began = std::time::Instant::now();
     materialize_for(address as usize, 1, Touch::TitleCall);
-    // And a page of a pool is committed when the title asks about it (`VICTORY_POOL_LAZY_COMMIT`).
+    // And a page of a pool is committed when the title asks about it (`MIRANDA_POOL_LAZY_COMMIT`).
     lazy_commit::commit_range(address as usize, 1);
     // SAFETY: the title's own arguments.
     let answer = unsafe { VirtualQuery(address, out, size) };
@@ -4065,7 +4065,7 @@ pub(crate) fn module() -> HleModule {
     // it does to a log that is not open yet.)
     // (A recycled pool is committed on first touch too: the title's questions
     // about its pages are answered as there, [`recycle`].)
-    let soft = std::env::var_os("VICTORY_SOFT_VIEWS").is_some_and(|v| v != "0")
+    let soft = std::env::var_os("MIRANDA_SOFT_VIEWS").is_some_and(|v| v != "0")
         || lazy_commit::on()
         || recycle::on();
     let asks = [
@@ -4346,7 +4346,7 @@ mod tests {
         assert_eq!(XMemIsToolsMemAvailable(), 0);
     }
 
-    /// Lazy views (`VICTORY_LAZY_VIEWS`): mapped in the books, told of, a
+    /// Lazy views (`MIRANDA_LAZY_VIEWS`): mapped in the books, told of, a
     /// placeholder of their own on the host until touched; a touch (a read
     /// that faults, the GPU side's or the title's own questions) maps them,
     /// with the pages' bytes; one never touched goes with no host view, and
@@ -4432,7 +4432,7 @@ mod tests {
         assert_eq!(XMemFreePhysicalPages(3, pages.as_ptr()), 1);
     }
 
-    /// Views kept in the books alone (`VICTORY_SOFT_VIEWS`), the title's own
+    /// Views kept in the books alone (`MIRANDA_SOFT_VIEWS`), the title's own
     /// and the page-mapping copies': the host has a placeholder, the GPU
     /// side's reads take the bytes from the pages and are told where such
     /// views are; mapped anew or unmapped they change with no view of the
@@ -5154,7 +5154,7 @@ mod tests {
     }
 
     /// `n` pages of a section committed on first touch, whatever its size
-    /// (`VICTORY_POOL_LAZY_COMMIT` is not asked of the environment here).
+    /// (`MIRANDA_POOL_LAZY_COMMIT` is not asked of the environment here).
     fn allocate_lazy(n: usize) -> Vec<usize> {
         let (mut pages, mut given) = (vec![0; n], n);
         assert_eq!(allocate_physical_pages(0, &mut given, pages.as_mut_ptr(), Some(true)), 1);
@@ -5179,7 +5179,7 @@ mod tests {
         at
     }
 
-    /// The point of `VICTORY_POOL_LAZY_COMMIT`: pages mapped of such a
+    /// The point of `MIRANDA_POOL_LAZY_COMMIT`: pages mapped of such a
     /// section take no commit; the first touch of a page, a read or a
     /// write, commits that page alone (the fault handler of the GPU side
     /// asks the books of [`lazy_commit`]) and finds it zero; the commit is
@@ -5697,7 +5697,7 @@ mod tests {
     /// time: another of them committing meanwhile would hide what one gave back.
     static COMMIT_MEASURED: Mutex<()> = Mutex::new(());
 
-    /// Recycling with views kept in the books alone (`VICTORY_SOFT_VIEWS`,
+    /// Recycling with views kept in the books alone (`MIRANDA_SOFT_VIEWS`,
     /// which every real run has on). `soft_pool`: the title's own mapping
     /// calls are kept so too (`1`, `pool`); else only the GPU's page-mapping
     /// copies are (`copies`) and the title's long view is a mapping of the
@@ -6061,7 +6061,7 @@ mod tests {
         drop(changing);
     }
 
-    /// DirectStorage's notice of a write (`VICTORY_POOL_DS_NOTICE=1`) leaves a
+    /// DirectStorage's notice of a write (`MIRANDA_POOL_DS_NOTICE=1`) leaves a
     /// view in the books alone: the bytes it wrote through the section's
     /// window are read from the pages by the GPU side, and no view is made real
     /// for it. A kernel write's notice, which the title's other writes use, does
@@ -6104,14 +6104,14 @@ mod tests {
         assert!(soft_total_line().is_some_and(|l| l.contains("made real")));
     }
 
-    /// `VICTORY_SOFT_VIEWS=copies`: the title's views are the host's, the
+    /// `MIRANDA_SOFT_VIEWS=copies`: the title's views are the host's, the
     /// GPU's page-mapping copies are in the books.
     #[test]
     fn a_pool_is_recycled_with_the_copies_kept_in_the_books() {
         recycle_with_soft_views(false);
     }
 
-    /// `VICTORY_SOFT_VIEWS=1` (or `pool`): the title's long view and its
+    /// `MIRANDA_SOFT_VIEWS=1` (or `pool`): the title's long view and its
     /// aliases are in the books too.
     #[test]
     fn a_pool_is_recycled_with_its_own_views_kept_in_the_books() {

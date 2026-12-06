@@ -21,11 +21,11 @@ const CONTINUE_EXECUTION: i32 = -1;
 /// took 2-9 ms in the title's heaps of 0.6-2.2 GB and 89 ms in its 6.2 GB page pool (run 30),
 /// and the title zeroes blocks of them with `clzero` loops all through a frame: six of its
 /// threads spent 25-78 % of their time inside that query (runs 29 and 30), about 27 s of
-/// processor time in Windows per 9 s frame. On by default; `VICTORY_CLZERO_ASK=1` asks every
+/// processor time in Windows per 9 s frame. On by default; `MIRANDA_CLZERO_ASK=1` asks every
 /// time, as before.
 fn remembers() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_CLZERO_ASK").is_none_or(|v| v != "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_CLZERO_ASK").is_none_or(|v| v != "1"))
 }
 
 /// Answers a remembered region gives before Windows is asked about it again: one freed or
@@ -51,10 +51,10 @@ static ZEROED: AtomicU64 = AtomicU64::new(0);
 /// again. Emulated, each pass of such a wait loop is two trips into Windows and back, through
 /// every vectored handler, and no lighter a wait for it: the emulation does no more than
 /// `pause` either, and the loop looks at its value again after it. On by default;
-/// `VICTORY_PATCH_WAITS=0` emulates each time, as before.
+/// `MIRANDA_PATCH_WAITS=0` emulates each time, as before.
 fn patches_waits() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PATCH_WAITS").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PATCH_WAITS").is_none_or(|v| v != "0"))
 }
 
 /// What replaces the 3 bytes of a wait instruction.
@@ -70,10 +70,10 @@ fn wait_patch(what: ConsoleOnly) -> Option<[u8; 3]> {
 /// by a jump to the same loop with plain stores ([`clzero_stub`]). Run cpu-5 (the dorm): 25,000
 /// exceptions a second, 2,100 a frame, at five such loops of one function of the title, for
 /// some kilobytes each; ten times what the wait instructions raised. On by default;
-/// `VICTORY_PATCH_CLZERO=0` emulates each time, as before.
+/// `MIRANDA_PATCH_CLZERO=0` emulates each time, as before.
 fn patches_clzero() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PATCH_CLZERO").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PATCH_CLZERO").is_none_or(|v| v != "0"))
 }
 
 /// `jmp rel32` at `at` to `to`, if it reaches.

@@ -11,11 +11,11 @@
 //! - At a device loss ([`at_loss`]): who owns the faulting address and who
 //!   owned it, newest first, and every slot of the view heap whose
 //!   descriptor reaches it.
-//! - `VICTORY_SLOT_CHECK=1`: a thread walks the view heap and says which
+//! - `MIRANDA_SLOT_CHECK=1`: a thread walks the view heap and says which
 //!   slots name memory that is gone, while nothing is lost yet ([`check`]).
 //!
-//! The book is kept with device-removed data on (`VICTORY_D3D12_DRED`) or the
-//! check; `VICTORY_BOOK=0` keeps none.
+//! The book is kept with device-removed data on (`MIRANDA_D3D12_DRED`) or the
+//! check; `MIRANDA_BOOK=0` keeps none.
 //!
 //! What the descriptors' bits mean is AMD's (RDNA 2 and 3); on another card
 //! nothing is decoded as an address we know, and nothing is said.
@@ -74,16 +74,16 @@ pub(crate) fn on() -> bool {
     }
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var_os("VICTORY_BOOK").is_none_or(|v| v != "0")
+        std::env::var_os("MIRANDA_BOOK").is_none_or(|v| v != "0")
             && !cfg!(test)
             && (crate::host::dred_any() || checks())
     })
 }
 
-/// `VICTORY_SLOT_CHECK=1`.
+/// `MIRANDA_SLOT_CHECK=1`.
 pub(crate) fn checks() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_SLOT_CHECK").is_some_and(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_SLOT_CHECK").is_some_and(|v| v != "0"))
 }
 
 fn with<T>(f: impl FnOnce(&mut Book) -> T) -> T {
@@ -491,7 +491,7 @@ fn bases(names: Names) -> Vec<(&'static str, u64)> {
     }
 }
 
-/// Starts the thread of `VICTORY_SLOT_CHECK=1`, once.
+/// Starts the thread of `MIRANDA_SLOT_CHECK=1`, once.
 pub(crate) fn check() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     if !checks() || !on() {

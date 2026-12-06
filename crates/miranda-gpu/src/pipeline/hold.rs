@@ -1,5 +1,5 @@
 //! A first start's frames that lack many pipelines are not shown
-//! (`VICTORY_FIRST_HOLD`: on unless `0`; `0`: off, every frame is shown as
+//! (`MIRANDA_FIRST_HOLD`: on unless `0`; `0`: off, every frame is shown as
 //! before).
 //!
 //! On a first start nothing is listed to be made early (the pipeline cache's
@@ -18,10 +18,10 @@ pub(crate) const MANY: u64 = 64;
 /// The longest a run holds frames, from its first frame held.
 pub(crate) const MOST: Duration = Duration::from_secs(120);
 
-/// Whether frames may be held (`VICTORY_FIRST_HOLD`).
+/// Whether frames may be held (`MIRANDA_FIRST_HOLD`).
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| wanted(std::env::var("VICTORY_FIRST_HOLD").ok().as_deref()))
+    *ON.get_or_init(|| wanted(std::env::var("MIRANDA_FIRST_HOLD").ok().as_deref()))
 }
 
 /// [`on`] by the variable's value. Pure, for testing.
@@ -35,7 +35,7 @@ pub(crate) fn log_setting() {
         on = on(),
         many = MANY,
         most_s = MOST.as_secs(),
-        "a first start's frames are held while many pipelines are made (VICTORY_FIRST_HOLD)"
+        "a first start's frames are held while many pipelines are made (MIRANDA_FIRST_HOLD)"
     );
 }
 
@@ -112,7 +112,7 @@ pub(crate) fn present_held() -> bool {
     match change {
         Some(Change::Began { waiting }) => tracing::info!(
             waiting,
-            "first start: the last frame shown stays while the pipelines this place draws with are made (VICTORY_FIRST_HOLD)"
+            "first start: the last frame shown stays while the pipelines this place draws with are made (MIRANDA_FIRST_HOLD)"
         ),
         Some(Change::Ended {
             held,

@@ -1,6 +1,6 @@
 //! Which processors our own threads run on, where a processor has two kinds
 //! of cores, and the whole process where it has two sizes of last-level cache
-//! (`VICTORY_CACHE_CORES`). `cpu_sets` and `keep_on_fast_cores` are fxceless/victory-fork's
+//! (`MIRANDA_CACHE_CORES`). `cpu_sets` and `keep_on_fast_cores` are fxceless/victory-fork's
 //! (`framelog.rs`, commit 0b0074e0, GPL-3.0-or-later, as this).
 
 /// The system's processor sets of group 0: each one's id, its efficiency
@@ -101,7 +101,7 @@ fn split(sets: &[(u32, u8, u8, u8)], caches: &[(usize, u32)]) -> Option<(Vec<u32
 }
 
 /// How the submitting thread is placed on a dual-CCD V-Cache processor
-/// (`VICTORY_SUBMIT_CORE`: `1` (default) = own dedicated physical core on the V-Cache half,
+/// (`MIRANDA_SUBMIT_CORE`: `1` (default) = own dedicated physical core on the V-Cache half,
 /// `0` = share all V-Cache cores, `ccd1` = dedicated physical core on the frequency half).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum SubmitCore {
@@ -112,7 +112,7 @@ enum SubmitCore {
 
 fn submit_core_mode() -> SubmitCore {
     static MODE: std::sync::OnceLock<SubmitCore> = std::sync::OnceLock::new();
-    *MODE.get_or_init(|| match std::env::var("VICTORY_SUBMIT_CORE").ok().as_deref().map(str::trim) {
+    *MODE.get_or_init(|| match std::env::var("MIRANDA_SUBMIT_CORE").ok().as_deref().map(str::trim) {
         Some("0") => SubmitCore::Off,
         Some("ccd1") | Some("other") => SubmitCore::OtherCore,
         _ => SubmitCore::VcacheCore,
@@ -145,7 +145,7 @@ static SUBMIT_SET: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::
 static PROCESS_SETS: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
 
 /// The whole process, the title's threads too, on the part with the larger cache ([`halves`]),
-/// unless `VICTORY_CACHE_CORES=0` or the process was started with an affinity mask.
+/// unless `MIRANDA_CACHE_CORES=0` or the process was started with an affinity mask.
 pub(crate) fn place_process() {
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessAffinityMask, SetProcessDefaultCpuSets};
     static ONCE: std::sync::Once = std::sync::Once::new();
@@ -167,8 +167,8 @@ pub(crate) fn place_process() {
         let lps = sets.iter().filter(|s| proc_sets.contains(&s.0)).fold(0usize, |m, s| m | 1 << s.2);
         let every = sets.iter().fold(0usize, |m, s| m | 1 << s.2);
         let on = format!("{lps:#x}");
-        if std::env::var_os("VICTORY_CACHE_CORES").is_some_and(|v| v == "0") {
-            tracing::info!(on, "VICTORY_CACHE_CORES=0: the process is not put on the logical processors under the larger cache");
+        if std::env::var_os("MIRANDA_CACHE_CORES").is_some_and(|v| v == "0") {
+            tracing::info!(on, "MIRANDA_CACHE_CORES=0: the process is not put on the logical processors under the larger cache");
             return;
         }
         let (mut ours, mut all) = (0usize, 0usize);
@@ -192,7 +192,7 @@ pub(crate) fn place_process() {
             others = rest.len(),
             submit_core = ?mode,
             submit_set = carved.unwrap_or(0),
-            "the process runs on the logical processors under the larger cache, pipeline makers, DirectStorage and the runtime's background compiles on the others (VICTORY_CACHE_CORES=0: not)"
+            "the process runs on the logical processors under the larger cache, pipeline makers, DirectStorage and the runtime's background compiles on the others (MIRANDA_CACHE_CORES=0: not)"
         );
         let watch = std::thread::Builder::new().name("victory-cores".to_owned()).spawn(|| {
             keep_off_the_frames_cores("victory-cores");
@@ -279,27 +279,27 @@ pub(crate) fn off_the_frames_cores() -> usize {
     placed().map_or_else(|| std::thread::available_parallelism().map_or(4, |n| n.get()), |h| h.1.len())
 }
 
-/// `VICTORY_FAST_CORES`: 0: no thread asks; 1: the threads a frame waits for
+/// `MIRANDA_FAST_CORES`: 0: no thread asks; 1: the threads a frame waits for
 /// one by one; 2 (the default): the threads they share their work with too;
 /// 3: those that work beside the rest as well (lists translated, descriptors
 /// made): more threads by then than the fast cores run at a time, while the
 /// slow ones stood idle.
 fn stage() -> u32 {
     static STAGE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-    *STAGE.get_or_init(|| std::env::var("VICTORY_FAST_CORES").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(2))
+    *STAGE.get_or_init(|| std::env::var("MIRANDA_FAST_CORES").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(2))
 }
 
 /// Places the single submitting thread (`victory-submit`): on a dual-CCD V-Cache processor
 /// with [`SubmitCore::VcacheCore`] / [`SubmitCore::OtherCore`], gives it its own dedicated
 /// physical core (no SMT sibling contention) and `THREAD_PRIORITY_HIGHEST` (unless
-/// `VICTORY_SUBMIT_PRIORITY` overrides it).
+/// `MIRANDA_SUBMIT_PRIORITY` overrides it).
 pub(crate) fn keep_submit_core(what: &str) {
     use windows_sys::Win32::System::Threading::{
         GetCurrentThread, SetThreadPriority, SetThreadSelectedCpuSets, THREAD_PRIORITY_ABOVE_NORMAL,
         THREAD_PRIORITY_HIGHEST,
     };
     keep_on_fast_cores(what);
-    let prio = match std::env::var("VICTORY_SUBMIT_PRIORITY").ok().and_then(|v| v.trim().parse::<i32>().ok()) {
+    let prio = match std::env::var("MIRANDA_SUBMIT_PRIORITY").ok().and_then(|v| v.trim().parse::<i32>().ok()) {
         Some(p) => p.clamp(-2, 2),
         None => if PLACED.load(std::sync::atomic::Ordering::Acquire) { THREAD_PRIORITY_HIGHEST } else { THREAD_PRIORITY_ABOVE_NORMAL },
     };
@@ -310,7 +310,7 @@ pub(crate) fn keep_submit_core(what: &str) {
         let ids = [id];
         // SAFETY: our own thread and a valid system CPU set id.
         if unsafe { SetThreadSelectedCpuSets(GetCurrentThread(), ids.as_ptr(), 1) } != 0 {
-            tracing::info!(what, set = id, priority = prio, "submitting thread placed on dedicated core (VICTORY_SUBMIT_CORE)");
+            tracing::info!(what, set = id, priority = prio, "submitting thread placed on dedicated core (MIRANDA_SUBMIT_CORE)");
         } else {
             tracing::warn!(what, error = %std::io::Error::last_os_error(), "could not pin submitting thread to dedicated core");
         }
@@ -338,7 +338,7 @@ pub(crate) fn keep_many_on_fast_cores(what: &str) {
 }
 
 /// The priority our own threads that a frame waits for, and those they share
-/// their work with, run at (`VICTORY_HELPER_PRIORITY=<n>`, a thread priority
+/// their work with, run at (`MIRANDA_HELPER_PRIORITY=<n>`, a thread priority
 /// from -2 to 2; not given: as made, normal, the submitting thread above
 /// normal). A frame's timeline in the first gameplay area (run timeline,
 /// 2026-11-26) had such threads woken and not running yet for 4-11 ms of its
@@ -347,7 +347,7 @@ pub(crate) fn keep_many_on_fast_cores(what: &str) {
 fn helper_priority() -> Option<i32> {
     static PRIORITY: std::sync::OnceLock<Option<i32>> = std::sync::OnceLock::new();
     *PRIORITY.get_or_init(|| {
-        std::env::var("VICTORY_HELPER_PRIORITY").ok().and_then(|v| v.trim().parse::<i32>().ok()).map(|p| p.clamp(-2, 2))
+        std::env::var("MIRANDA_HELPER_PRIORITY").ok().and_then(|v| v.trim().parse::<i32>().ok()).map(|p| p.clamp(-2, 2))
     })
 }
 
@@ -359,7 +359,7 @@ fn ask(what: &str, from: u32) {
     if let Some(priority) = helper_priority() {
         // SAFETY: this thread's own priority.
         let set = unsafe { SetThreadPriority(GetCurrentThread(), priority) } != 0;
-        tracing::debug!(what, priority, set, "the thread's priority (VICTORY_HELPER_PRIORITY)");
+        tracing::debug!(what, priority, set, "the thread's priority (MIRANDA_HELPER_PRIORITY)");
     }
     // SAFETY: this thread of our own process; the handle is kept for good,
     // so it can be placed again when the title pins its own ([`place_again`]).
@@ -435,7 +435,7 @@ pub fn title_affinity(mask: usize, group: u16) {
     }
 }
 
-/// Whether switch `name` is on: on unless `0`, or as `VICTORY_AB` has it
+/// Whether switch `name` is on: on unless `0`, or as `MIRANDA_AB` has it
 /// (diagnostics).
 fn placing_switch(name: &str, at: &'static std::sync::OnceLock<bool>) -> bool {
     #[cfg(feature = "diagnostics")]
@@ -446,7 +446,7 @@ fn placing_switch(name: &str, at: &'static std::sync::OnceLock<bool>) -> bool {
 }
 
 /// Whether the threads that translate lists (`victory-list`) run on the slow
-/// cores the title leaves (on; `VICTORY_PLACE_APART=0`: wherever the system
+/// cores the title leaves (on; `MIRANDA_PLACE_APART=0`: wherever the system
 /// likes, as before).
 ///
 /// The title's threads run where it asks, as on the console: on an
@@ -457,11 +457,11 @@ fn placing_switch(name: &str, at: &'static std::sync::OnceLock<bool>) -> bool {
 /// 17% more processor time for the same work, and frames 1.5 ms shorter.
 fn apart() -> bool {
     static AT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    placing_switch("VICTORY_PLACE_APART", &AT)
+    placing_switch("MIRANDA_PLACE_APART", &AT)
 }
 
 /// Whether the submitting thread (`victory-submit`) runs on the fast cores
-/// the title leaves (on; `VICTORY_PLACE_LANE=0`: on all fast ones): the
+/// the title leaves (on; `MIRANDA_PLACE_LANE=0`: on all fast ones): the
 /// last fast core on a processor of eight fast and sixteen slow cores.
 ///
 /// Measured with both on, i9-13900K + RTX 5090, Series X profile, the
@@ -473,7 +473,7 @@ fn apart() -> bool {
 /// its own ([`keep_submit_core`]).
 fn lane_apart() -> bool {
     static AT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    placing_switch("VICTORY_PLACE_LANE", &AT)
+    placing_switch("MIRANDA_PLACE_LANE", &AT)
 }
 
 /// Where a thread that asked as `what` at stage `from` is to run, and what
@@ -485,9 +485,9 @@ fn chosen(what: &str, from: u32) -> Option<(Vec<u32>, &'static str)> {
     // (The whole process placed on a part of the processor: as before.)
     let placed = PLACED.load(Acquire);
     let kept = match what {
-        "victory-list" if apart() && !placed => Some((false, "the slow cores the title leaves (VICTORY_PLACE_APART)")),
+        "victory-list" if apart() && !placed => Some((false, "the slow cores the title leaves (MIRANDA_PLACE_APART)")),
         "victory-submit" if lane_apart() && !placed && SUBMIT_SET.load(Acquire) == 0 => {
-            Some((true, "the fast cores the title leaves (VICTORY_PLACE_LANE)"))
+            Some((true, "the fast cores the title leaves (MIRANDA_PLACE_LANE)"))
         }
         _ => None,
     };
@@ -505,7 +505,7 @@ fn chosen(what: &str, from: u32) -> Option<(Vec<u32>, &'static str)> {
             tracing::info!(what, title = format_args!("{asked:#x}"), "the title leaves no {cores} cores: the thread stays where it was ({kind})");
         });
     }
-    (stage() >= from && !fast.is_empty()).then(|| (fast.clone(), "the fast cores (VICTORY_FAST_CORES=0: not)"))
+    (stage() >= from && !fast.is_empty()).then(|| (fast.clone(), "the fast cores (MIRANDA_FAST_CORES=0: not)"))
 }
 
 /// Our threads that asked: a handle each, the stage and the name they asked
@@ -548,12 +548,12 @@ fn place_again() {
         apart = apart(),
         lane = lane_apart(),
         title = format_args!("{:#x}", TITLE_ASKED.load(Relaxed)),
-        "our threads are placed again (VICTORY_PLACE_APART, VICTORY_PLACE_LANE)"
+        "our threads are placed again (MIRANDA_PLACE_APART, MIRANDA_PLACE_LANE)"
     );
 }
 
 /// Whether the threads the submitting thread waits for run at its priority
-/// (`VICTORY_HELPER_PRIORITY`, on unless `0`; `VICTORY_AB` can flip it while
+/// (`MIRANDA_HELPER_PRIORITY`, on unless `0`; `MIRANDA_AB` can flip it while
 /// the title runs): above normal, ahead of the title's threads and of the
 /// threads that translate lists. They are the threads that spread its work
 /// (`shadow::wide`, the pools of `land`), the one that makes the heaps'
@@ -562,14 +562,14 @@ fn place_again() {
 /// On a processor with six cores (i5-12400F, 12 threads) the title's threads
 /// and eight translating lists kept every core busy, and the submitting
 /// thread (above normal since `queue::behind`) stood waiting for helpers at
-/// normal priority that were not running. Measured with `VICTORY_AB` in one
+/// normal priority that were not running. Measured with `MIRANDA_AB` in one
 /// run (run10, Series S at 540p, medians of 5-second windows in the world,
 /// off / on): 8.6 / 9.6 fps, refreshes 23.1 / 17.6 ms a frame, waiting for
 /// the heaps' records 6.2 / 2.5 ms, the card idle behind the submitting
 /// thread 24.7 / 13.2 ms. Lowering the translating threads below normal as
 /// well made each list call about 5 % slower, with no clear gain of its own.
 fn helpers_raised() -> bool {
-    crate::toggled!("VICTORY_HELPER_PRIORITY")
+    crate::toggled!("MIRANDA_HELPER_PRIORITY")
 }
 
 /// A helper's priority ([`helpers_raised`]). [`Self::keep`] is called before
@@ -658,13 +658,13 @@ mod tests {
         println!("{} logical processors, {} under the larger cache, halves: {}", sets.len(), big.len(), halves().is_some());
     }
 
-    /// With `VICTORY_TEST_PLACE=1`, for the cost tests after it in one process (`--include-ignored
+    /// With `MIRANDA_TEST_PLACE=1`, for the cost tests after it in one process (`--include-ignored
     /// --test-threads=1 --exact`, by name): the process placed as in a run of the title.
     #[test]
     #[ignore]
     fn the_process_is_placed_for_later_tests() {
         use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessDefaultCpuSets};
-        if std::env::var_os("VICTORY_TEST_PLACE").is_none_or(|v| v != "1") {
+        if std::env::var_os("MIRANDA_TEST_PLACE").is_none_or(|v| v != "1") {
             return;
         }
         place_process();
@@ -675,7 +675,7 @@ mod tests {
         println!("placed on {count} of {} logical processors", cpu_sets().len());
     }
 
-    /// Stand-ins for the title's threads beside the cost tests after this one: `VICTORY_TEST_LOAD=<n>` (none
+    /// Stand-ins for the title's threads beside the cost tests after this one: `MIRANDA_TEST_LOAD=<n>` (none
     /// without), each through 4 MB of its own; prints their passes a second and one more thread's time for 256.
     #[test]
     #[ignore]
@@ -692,7 +692,7 @@ mod tests {
             }
             std::hint::black_box(*sum);
         }
-        let Some(threads) = std::env::var("VICTORY_TEST_LOAD").ok().and_then(|v| v.trim().parse::<usize>().ok()) else { return };
+        let Some(threads) = std::env::var("MIRANDA_TEST_LOAD").ok().and_then(|v| v.trim().parse::<usize>().ok()) else { return };
         for t in 0..threads {
             std::thread::spawn(move || {
                 let (mut words, mut sum) = (vec![t as u64; 4 << 17], 0u64);

@@ -489,9 +489,9 @@ pub(crate) fn twin_plane_resource<'a>(
 /// or R8 for the stencil plane of a format that has one, with unordered
 /// access only. A format with a stencil plane gets a twin for its depth
 /// plane too, R16 for the console's 16-bit depth-stencil formats and R32
-/// otherwise. `VICTORY_DEPTH_TWINS=0` makes none (such views stay null),
-/// `VICTORY_DEPTH_TWINS=stencil` only those of formats with a stencil
-/// plane, `VICTORY_DEPTH_TWINS=nodepth` none for the depth planes of such
+/// otherwise. `MIRANDA_DEPTH_TWINS=0` makes none (such views stay null),
+/// `MIRANDA_DEPTH_TWINS=stencil` only those of formats with a stencil
+/// plane, `MIRANDA_DEPTH_TWINS=nodepth` none for the depth planes of such
 /// formats.
 #[cfg(windows)]
 fn twin_texture(
@@ -509,7 +509,7 @@ fn twin_texture(
         return None;
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if !*ON.get_or_init(|| std::env::var_os("VICTORY_DEPTH_TWINS").is_none_or(|v| v != "0")) {
+    if !*ON.get_or_init(|| std::env::var_os("MIRANDA_DEPTH_TWINS").is_none_or(|v| v != "0")) {
         return None;
     }
     // R32G8X24 and R24G8 typeless: depth with a stencil plane, whose twin
@@ -520,7 +520,7 @@ fn twin_texture(
     let stencil = WITH_STENCIL.contains(&typeless);
     static STENCIL_ONLY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let stencil_only = *STENCIL_ONLY
-        .get_or_init(|| std::env::var_os("VICTORY_DEPTH_TWINS").is_some_and(|v| v == "stencil"));
+        .get_or_init(|| std::env::var_os("MIRANDA_DEPTH_TWINS").is_some_and(|v| v == "stencil"));
     if !stencil && stencil_only {
         return None;
     }
@@ -598,7 +598,7 @@ fn twin_texture(
     // 120), whose shaders write 16-bit steps, R32 typeless (39) otherwise.
     static NO_PLANE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let no_plane = *NO_PLANE
-        .get_or_init(|| std::env::var_os("VICTORY_DEPTH_TWINS").is_some_and(|v| v == "nodepth"));
+        .get_or_init(|| std::env::var_os("MIRANDA_DEPTH_TWINS").is_some_and(|v| v == "nodepth"));
     let plane = if stencil && !no_plane {
         d.format = if (118..=120).contains(&desc.format) {
             53
@@ -1376,7 +1376,7 @@ struct Hosted {
 }
 
 /// Whether a texture the title places in memory is read, kept and uploaded
-/// from the first level its views show on (`VICTORY_HELD_LEVELS=0`: whole,
+/// from the first level its views show on (`MIRANDA_HELD_LEVELS=0`: whole,
 /// as before). Such a title describes every level of a texture and views it
 /// from the first one it holds; the memory of the larger ones is the next
 /// texture's, or nothing. Of two recorded world frames the levels some slot
@@ -1387,7 +1387,7 @@ struct Hosted {
 pub(crate) fn held_only() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var_os("VICTORY_HELD_LEVELS").is_none_or(|v| v != "0") && !crate::tiles::wanted()
+        std::env::var_os("MIRANDA_HELD_LEVELS").is_none_or(|v| v != "0") && !crate::tiles::wanted()
     })
 }
 
@@ -1594,7 +1594,7 @@ static TARGETS_AT: std::sync::Mutex<std::collections::BTreeMap<u64, usize>> =
 /// one layer were found at first, and the programs behind the others read
 /// the title's unwritten memory - the sky light cache's second stage wrote
 /// all zeros from a first stage that held light (run 88).
-/// `VICTORY_ALIAS_COPY=0`: none is found, as before; `=1`: only textures
+/// `MIRANDA_ALIAS_COPY=0`: none is found, as before; `=1`: only textures
 /// of one level and one layer, as at first.
 ///
 /// The texture is pinned under the table's lock and handed back held: once
@@ -1622,13 +1622,13 @@ fn alias_with<R>(this: This, found: impl FnOnce(This) -> R) -> Option<R> {
     use std::sync::atomic::Ordering::Relaxed;
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if this.is_null()
-        || !*ON.get_or_init(|| std::env::var_os("VICTORY_ALIAS_COPY").is_none_or(|v| v != "0"))
+        || !*ON.get_or_init(|| std::env::var_os("MIRANDA_ALIAS_COPY").is_none_or(|v| v != "0"))
     {
         return None;
     }
     static WHOLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let whole =
-        *WHOLE.get_or_init(|| std::env::var_os("VICTORY_ALIAS_COPY").is_none_or(|v| v != "1"));
+        *WHOLE.get_or_init(|| std::env::var_os("MIRANDA_ALIAS_COPY").is_none_or(|v| v != "1"));
     let r = resource(this);
     // A level count of 0 asks for a full chain: not counted here.
     let one = |d: &ResourceDesc| {
@@ -1733,12 +1733,12 @@ fn placed_inside_target(address: u64, this: This) {
 }
 
 /// Whether host copies are made on first use. On by default;
-/// `VICTORY_LAZY_TEXTURES=0` makes each when the title creates its texture,
+/// `MIRANDA_LAZY_TEXTURES=0` makes each when the title creates its texture,
 /// as before.
 #[cfg(windows)]
 fn lazy() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_LAZY_TEXTURES").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_LAZY_TEXTURES").is_none_or(|v| v != "0"))
 }
 
 /// Whether a texture described by `desc` takes its contents from title
@@ -1809,13 +1809,13 @@ fn made_with_view(desc: &ResourceDesc, most: u64) -> bool {
 }
 
 /// Whether texture `this` gets its host copy when a view of it is written
-/// into a view heap ([`made_with_view`]). `VICTORY_UNORDERED_NOW_KB` is the
+/// into a view heap ([`made_with_view`]). `MIRANDA_UNORDERED_NOW_KB` is the
 /// most its texels take, 1024 by default; 0: none does, as before.
 #[cfg(windows)]
 pub(crate) fn made_with_its_view(this: This) -> bool {
     static MOST: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     let most = *MOST.get_or_init(|| {
-        std::env::var("VICTORY_UNORDERED_NOW_KB")
+        std::env::var("MIRANDA_UNORDERED_NOW_KB")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
             .and_then(|kb| kb.checked_mul(1024))
@@ -1946,7 +1946,7 @@ fn hosted(this: This, make: bool) -> Option<Made> {
         // Slots the title wrote with views of it while it had no host copy
         // are made before the next submission runs.
         crate::descriptor::texture_made(this as usize);
-        // Let go by `slot_evict` (`VICTORY_SLOT_EVICT=1`) and back: counted,
+        // Let go by `slot_evict` (`MIRANDA_SLOT_EVICT=1`) and back: counted,
         // and not taken so again for a while (memory stack by skornuta,
         // skornuta/victory-memory-stack 57fb136, GPL-3.0).
         let evicted = r.host.slot_evicted.swap(0, Relaxed);
@@ -1992,12 +1992,12 @@ fn texture_floor_bytes(vram_budget: Option<u64>) -> u64 {
 }
 
 /// The byte limit on host copies of title textures, if
-/// `VICTORY_TEXTURE_BUDGET_MB` is set.
+/// `MIRANDA_TEXTURE_BUDGET_MB` is set.
 #[cfg(windows)]
 fn texture_budget_limit() -> Option<u64> {
     static LIMIT: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
     *LIMIT.get_or_init(|| {
-        let mb = std::env::var("VICTORY_TEXTURE_BUDGET_MB").ok()?;
+        let mb = std::env::var("MIRANDA_TEXTURE_BUDGET_MB").ok()?;
         mb.trim().parse::<u64>().ok().map(|mb| mb << 20)
     })
 }
@@ -2006,7 +2006,7 @@ fn texture_budget_limit() -> Option<u64> {
 /// shaders that pick textures by index (`draw.rs` `heap_textures`): always
 /// up to [`texture_floor_bytes`] bytes of them, beyond that while the card's
 /// memory in use by this process is under nine tenths of the budget the system
-/// gives it ([`room_percent`] says another share; `VICTORY_TEXTURE_BUDGET_MB`
+/// gives it ([`room_percent`] says another share; `MIRANDA_TEXTURE_BUDGET_MB`
 /// sets a limit on those copies' bytes instead). Past the budget the system moves the card's memory into the PC's,
 /// which ended runs 20 and 24.
 #[cfg(windows)]
@@ -2042,14 +2042,14 @@ pub(crate) fn room(memory: Option<[u64; 4]>) -> bool {
     }
 }
 
-/// `VICTORY_TEXTURE_FIRST_UPLOAD_MB` (default 128, 0..=512), the bounded
+/// `MIRANDA_TEXTURE_FIRST_UPLOAD_MB` (default 128, 0..=512), the bounded
 /// allowance over the normal 72% line for slots that draw black until they
 /// have a host texture. 0 keeps the old strict line.
 #[cfg(windows)]
 fn first_upload_allowance_mb() -> u64 {
     static ALLOWANCE_MB: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *ALLOWANCE_MB.get_or_init(|| {
-        std::env::var("VICTORY_TEXTURE_FIRST_UPLOAD_MB")
+        std::env::var("MIRANDA_TEXTURE_FIRST_UPLOAD_MB")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
             .unwrap_or(128)
@@ -2063,7 +2063,7 @@ fn first_upload_allowance_mb() -> u64 {
 /// crosses 80% of the card's budget. Render-target and buffer-copy reserves
 /// still have to fit in the remaining budget, so a burst that would exhaust
 /// the card as a whole shuts it off.
-/// `VICTORY_TEXTURE_FIRST_UPLOAD_MB` (default 128, 0..=512) sets it; 0 keeps
+/// `MIRANDA_TEXTURE_FIRST_UPLOAD_MB` (default 128, 0..=512) sets it; 0 keeps
 /// the old strict line.
 #[cfg(windows)]
 pub(crate) fn room_for_first_upload(memory: Option<[u64; 4]>, reserve: u64) -> bool {
@@ -2190,7 +2190,7 @@ fn first_upload_decision(
 /// this in place of a flat rate cap for its per-window admission, so a slot
 /// that [`room_for_first_upload`] allows is not held back by an arbitrary
 /// number. The guards themselves, the 72% line, and the explicit
-/// `VICTORY_TEXTURE_FIRST_UPLOAD_WINDOW_MB` override are unchanged.
+/// `MIRANDA_TEXTURE_FIRST_UPLOAD_WINDOW_MB` override are unchanged.
 #[cfg(windows)]
 pub(crate) fn first_upload_headroom(memory: Option<[u64; 4]>, reserve: u64) -> u64 {
     let filled = KINDS[1].load(std::sync::atomic::Ordering::Relaxed) + crate::tiles::given_total();
@@ -2241,7 +2241,7 @@ pub(crate) fn first_upload_reasons() -> [u64; 6] {
 
 /// The bytes of the card's memory the texture queue leaves free for
 /// render targets and other host copies the host itself writes that are
-/// not made yet: `VICTORY_CARD_ROOM_FOR_TARGETS_MB` (3,072; 0: none, as
+/// not made yet: `MIRANDA_CARD_ROOM_FOR_TARGETS_MB` (3,072; 0: none, as
 /// before) less what such copies hold now.
 ///
 /// Measured (runs 193, 197, 198): 652 MB of them before the world, 2,255
@@ -2259,7 +2259,7 @@ pub(crate) fn first_upload_reasons() -> [u64; 6] {
 ///
 /// Once the world has made a real set of targets (a quarter of the reserve
 /// or more) and they have not grown by 64 MiB for
-/// `VICTORY_CARD_ROOM_FOR_TARGETS_SETTLE_MS` (20,000; 0: kept for the run,
+/// `MIRANDA_CARD_ROOM_FOR_TARGETS_SETTLE_MS` (20,000; 0: kept for the run,
 /// as before), nothing is kept: at 1440p the targets level off at 2.1-2.9
 /// GB, and at the 1706x960 Quality render scale they level off at about
 /// 1,402 MB. The rest of the 3,072 MB stayed reserved for targets that
@@ -2272,14 +2272,14 @@ pub(crate) fn targets_room_kept() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
     static MOST: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     let most = *MOST.get_or_init(|| {
-        std::env::var("VICTORY_CARD_ROOM_FOR_TARGETS_MB")
+        std::env::var("MIRANDA_CARD_ROOM_FOR_TARGETS_MB")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
             .map_or(3072 << 20, |mb| mb.min(8192) << 20)
     });
     static SETTLE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     let settle = *SETTLE.get_or_init(|| {
-        std::env::var("VICTORY_CARD_ROOM_FOR_TARGETS_SETTLE_MS")
+        std::env::var("MIRANDA_CARD_ROOM_FOR_TARGETS_SETTLE_MS")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
             .unwrap_or(20_000)
@@ -2302,7 +2302,7 @@ pub(crate) fn targets_room_kept() -> u64 {
     GREW[0].store(last, Relaxed);
     GREW[1].store(since, Relaxed);
     static FLAT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *FLAT.get_or_init(|| std::env::var_os("VICTORY_CARD_ROOM_FOR_TARGETS_MB").is_some()) {
+    if *FLAT.get_or_init(|| std::env::var_os("MIRANDA_CARD_ROOM_FOR_TARGETS_MB").is_some()) {
         return targets_kept(most, targets, now.saturating_sub(since), settle);
     }
     targets_kept_from_peak(most, targets, peak)
@@ -2370,11 +2370,11 @@ fn targets_kept_from_peak(most: u64, targets: u64, peak: u64) -> u64 {
 /// What [`room`] weighs now, in MB, for the log: the card's budget, its
 /// use, the free part of the texture blocks, what is kept for card copies
 /// of title buffers and for render targets, and the line. `None` without
-/// the system's numbers, or under `VICTORY_TEXTURE_BUDGET_MB` (which
+/// the system's numbers, or under `MIRANDA_TEXTURE_BUDGET_MB` (which
 /// weighs the textures' own bytes instead).
 #[cfg(windows)]
 pub(crate) fn room_terms(memory: Option<[u64; 4]>) -> Option<[u64; 8]> {
-    if std::env::var_os("VICTORY_TEXTURE_BUDGET_MB").is_some() {
+    if std::env::var_os("MIRANDA_TEXTURE_BUDGET_MB").is_some() {
         return None;
     }
     let [budget, used, ..] = memory?;
@@ -2417,7 +2417,7 @@ pub(crate) fn room_lately() -> bool {
 
 /// The share of the card's budget, in percent, up to which host copies of
 /// textures picked by index are made ([`room`]): 90 unless
-/// `VICTORY_TEXTURE_ROOM_PERCENT` says another (50 to 97). At 90 about a
+/// `MIRANDA_TEXTURE_ROOM_PERCENT` says another (50 to 97). At 90 about a
 /// tenth of the budget, 1,020 MB of 10,200, stays unused while thousands of
 /// textures wait (runs 170-174); the card copies of title buffers from
 /// 1 MiB up take 449 MB more of the card than before (941 against 492),
@@ -2428,7 +2428,7 @@ pub(crate) fn room_lately() -> bool {
 pub(crate) fn room_percent() -> u64 {
     static PERCENT: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *PERCENT.get_or_init(|| {
-        std::env::var("VICTORY_TEXTURE_ROOM_PERCENT")
+        std::env::var("MIRANDA_TEXTURE_ROOM_PERCENT")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
             .map_or(90, |percent| percent.clamp(50, 97))
@@ -2436,15 +2436,15 @@ pub(crate) fn room_percent() -> u64 {
 }
 
 /// Headroom left inside the normal texture line for first uploads of slots
-/// that draw black until they have a host texture (`VICTORY_FACE_HEADROOM_MB`,
+/// that draw black until they have a host texture (`MIRANDA_FACE_HEADROOM_MB`,
 /// default 256, 0..=512). This does not change
-/// `VICTORY_TEXTURE_ROOM_PERCENT`; it stops the ordinary queue from spending
+/// `MIRANDA_TEXTURE_ROOM_PERCENT`; it stops the ordinary queue from spending
 /// the whole allowance before a face gets one.
 #[cfg(windows)]
 fn face_headroom_bytes() -> u64 {
     static MB: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *MB.get_or_init(|| {
-        std::env::var("VICTORY_FACE_HEADROOM_MB")
+        std::env::var("MIRANDA_FACE_HEADROOM_MB")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
             .unwrap_or(256)
@@ -2454,12 +2454,12 @@ fn face_headroom_bytes() -> u64 {
 }
 
 /// The line [`room`] weighs the card's use against, in bytes of a budget
-/// of `budget`: `VICTORY_TEXTURE_ROOM_PERCENT`'s share of it if set, else
+/// of `budget`: `MIRANDA_TEXTURE_ROOM_PERCENT`'s share of it if set, else
 /// [`line_for`] it.
 #[cfg(windows)]
 pub(crate) fn room_line(budget: u64) -> u64 {
     static SET: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *SET.get_or_init(|| std::env::var_os("VICTORY_TEXTURE_ROOM_PERCENT").is_some()) {
+    if *SET.get_or_init(|| std::env::var_os("MIRANDA_TEXTURE_ROOM_PERCENT").is_some()) {
         budget / 100 * room_percent()
     } else {
         line_for(budget)
@@ -2483,7 +2483,7 @@ fn line_for(budget: u64) -> u64 {
 /// under the line the texture queue keeps ([`room_line`]). That leaves the room the queue, the
 /// render targets and DLSS's scratch need: a flat 97 % left 3 % (about 200 MB of an 8 GB card's
 /// budget) and the card went over its budget after two minutes with ray tracing, DLSS recording
-/// no upscale for want of VRAM (RTX 3070, `VICTORY_MEMORY_CARD_MB=768`, #971).
+/// no upscale for want of VRAM (RTX 3070, `MIRANDA_MEMORY_CARD_MB=768`, #971).
 #[cfg(windows)]
 pub(crate) fn card_copy_fits(budget: u64, used: u64, len: u64) -> bool {
     under_line(room_line(budget), used, len)
@@ -2531,7 +2531,7 @@ pub(crate) fn copy_state(this: This) -> Option<(u8, u64, u64)> {
 }
 
 /// One line of where the card's memory is and what the queue of textures
-/// picked by index would need (`VICTORY_CARD_ACCOUNTING=1`; `draw.rs`
+/// picked by index would need (`MIRANDA_CARD_ACCOUNTING=1`; `draw.rs`
 /// `card_accounting` says when, and hands over the queue's side: `room`
 /// as the pass found it, `due` its counts, `never` and `gone` the memory
 /// of the due textures without a host copy). The line holds
@@ -2776,14 +2776,14 @@ fn empty_working_set() -> bool {
 /// makes the list or the slot hold it) is protected by that idle time alone.
 /// Every caller uses it at once, within the title's call.
 /// Called before a submission starts, by the thread that submits.
-/// `VICTORY_TEXTURE_SWEEP=0` lets nothing go.
+/// `MIRANDA_TEXTURE_SWEEP=0` lets nothing go.
 #[cfg(windows)]
 pub(crate) fn let_go_idle() {
     use std::sync::atomic::Ordering::Relaxed;
     const IDLE_FRAMES: u64 = 4;
     let flush = FLUSH_ASKED.swap(0, Relaxed);
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if !*ON.get_or_init(|| std::env::var_os("VICTORY_TEXTURE_SWEEP").is_none_or(|v| v != "0")) {
+    if !*ON.get_or_init(|| std::env::var_os("MIRANDA_TEXTURE_SWEEP").is_none_or(|v| v != "0")) {
         return;
     }
     // Copies replaced by ones with more levels, as any let go.
@@ -2800,7 +2800,7 @@ pub(crate) fn let_go_idle() {
     let memory = crate::host::host().and_then(|h| h.video_memory());
     static KEEP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let keep = *KEEP
-        .get_or_init(|| !matches!(std::env::var("VICTORY_TEXTURE_KEEP").as_deref(), Ok("0") | Ok("1")));
+        .get_or_init(|| !matches!(std::env::var("MIRANDA_TEXTURE_KEEP").as_deref(), Ok("0") | Ok("1")));
     // The card's rule keeps idle copies for ten minutes while the card has
     // room. When the PC's own commit is the limit, only copies for title
     // memory that is no longer mapped are taken, after 5 s (1 s under
@@ -2840,11 +2840,11 @@ pub(crate) fn let_go_idle() {
     }
     // Without one, while textures are kept for minutes, a part of them at
     // each look, the next one at the next: a play has over 100,000
-    // (`VICTORY_TEXTURE_SWEEP=whole`: all each time, as before).
+    // (`MIRANDA_TEXTURE_SWEEP=whole`: all each time, as before).
     const PART: usize = 8192;
     static FROM: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     static WHOLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let whole = *WHOLE.get_or_init(|| std::env::var_os("VICTORY_TEXTURE_SWEEP").is_some_and(|v| v == "whole"));
+    let whole = *WHOLE.get_or_init(|| std::env::var_os("MIRANDA_TEXTURE_SWEEP").is_some_and(|v| v == "whole"));
     let part = if most != u64::MAX {
         0
     } else if flush != 0 || whole || (idle_ms < 60_000 && host_idle.is_none()) {
@@ -2977,14 +2977,14 @@ pub(crate) fn let_go_idle() {
     }
     // The table of textures is let go first: `slot_evict` takes it itself,
     // and a lock taken twice by one thread waits for ever (upstream's patch
-    // 07: the hang of every run with `VICTORY_SLOT_EVICT=1` as soon as the
+    // 07: the hang of every run with `MIRANDA_SLOT_EVICT=1` as soon as the
     // card passed its line).
     drop(all);
     SWEPT_US[0].fetch_add(1, Relaxed);
     SWEPT_US[1].fetch_add(began.elapsed().as_micros() as u64, Relaxed);
     SWEPT_US[2].fetch_max(began.elapsed().as_micros() as u64, Relaxed);
     // Memory stack by skornuta (skornuta/victory-memory-stack 57fb136,
-    // GPL-3.0): `VICTORY_SLOT_EVICT=1`; without it, nothing.
+    // GPL-3.0): `MIRANDA_SLOT_EVICT=1`; without it, nothing.
     let slot_idle_ms = if flush != 0 { flush_idle_ms(flush).1 } else { idle_ms };
     let (slot_went, slot_bytes) = slot_evict(memory, slot_idle_ms, IDLE_FRAMES, flush);
     if flush == FLUSH_HARD {
@@ -3049,12 +3049,12 @@ const FAST_BACK_MS: u64 = 2_000;
 #[cfg(windows)]
 const PROTECT_MS: u64 = 60_000;
 
-/// `VICTORY_SLOT_EVICT=1` (off by default): under pressure, idle host
+/// `MIRANDA_SLOT_EVICT=1` (off by default): under pressure, idle host
 /// copies of textures the title fills are let go although title slots a
 /// draw reads through a table show them. Two lines: eviction starts above
-/// `VICTORY_SLOT_EVICT_PERCENT` of the card's budget (85, 50 to 97) and
-/// goes on, at most `VICTORY_SLOT_EVICT_MB` (256, 16 to 2048) a sweep,
-/// until the card is under `VICTORY_SLOT_EVICT_LOW_PERCENT` (the high one
+/// `MIRANDA_SLOT_EVICT_PERCENT` of the card's budget (85, 50 to 97) and
+/// goes on, at most `MIRANDA_SLOT_EVICT_MB` (256, 16 to 2048) a sweep,
+/// until the card is under `MIRANDA_SLOT_EVICT_LOW_PERCENT` (the high one
 /// less 10, 40 to the high one less 1). The high one, the low one and the
 /// cap in bytes.
 #[cfg(windows)]
@@ -3062,10 +3062,10 @@ fn slot_evict_settings() -> Option<(u64, u64, u64)> {
     static S: std::sync::OnceLock<Option<(u64, u64, u64)>> = std::sync::OnceLock::new();
     *S.get_or_init(|| {
         let num = |k: &str| std::env::var(k).ok().and_then(|v| v.trim().parse::<u64>().ok());
-        (std::env::var("VICTORY_SLOT_EVICT").is_ok_and(|v| v == "1")).then(|| {
-            let high = num("VICTORY_SLOT_EVICT_PERCENT").unwrap_or(85).clamp(50, 97);
-            let low = num("VICTORY_SLOT_EVICT_LOW_PERCENT").unwrap_or(high.saturating_sub(10)).clamp(40, high - 1);
-            (high, low, num("VICTORY_SLOT_EVICT_MB").unwrap_or(256).clamp(16, 2048) << 20)
+        (std::env::var("MIRANDA_SLOT_EVICT").is_ok_and(|v| v == "1")).then(|| {
+            let high = num("MIRANDA_SLOT_EVICT_PERCENT").unwrap_or(85).clamp(50, 97);
+            let low = num("MIRANDA_SLOT_EVICT_LOW_PERCENT").unwrap_or(high.saturating_sub(10)).clamp(40, high - 1);
+            (high, low, num("MIRANDA_SLOT_EVICT_MB").unwrap_or(256).clamp(16, 2048) << 20)
         })
     })
 }
@@ -4309,14 +4309,14 @@ pub(crate) fn texture_at(address: u64, desc: &[u32; 14]) -> Option<This> {
     // its stack held, and two views of one texture that differed only in
     // them each got a resource and a host copy of their own, on a card
     // that fills at world entry. They are not part of what a texture is.
-    // `VICTORY_PLACED_FILLER=1`: kept in the key, as before.
+    // `MIRANDA_PLACED_FILLER=1`: kept in the key, as before.
     static KEPT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     // Only the diagnostics-only filler-twins tracking below reads `raw`;
     // the functional cache key is `key` alone.
     #[cfg(feature = "diagnostics")]
     let raw = *desc;
     let mut key = *desc;
-    if !*KEPT.get_or_init(|| std::env::var_os("VICTORY_PLACED_FILLER").is_some_and(|v| v == "1")) {
+    if !*KEPT.get_or_init(|| std::env::var_os("MIRANDA_PLACED_FILLER").is_some_and(|v| v == "1")) {
         key[1] = 0;
         key[13] = 0;
     }
@@ -5223,7 +5223,7 @@ mod tests {
     /// pattern put into the twin is copied to the depth texture, the twin
     /// is overwritten with zeros, and the pattern comes back from the depth
     /// texture. A copy the host does not allow ends the test (with the
-    /// debug layer's message under `VICTORY_D3D12_DEBUG=1` in a diagnostics
+    /// debug layer's message under `MIRANDA_D3D12_DEBUG=1` in a diagnostics
     /// build).
     #[cfg(windows)]
     #[test]
@@ -6045,7 +6045,7 @@ float4 lit() : SV_Target { return 1.0; }
         // whole-card budget and its slot draws black.
         assert_eq!(targets_kept(most, 1402 * MIB, 60_000, 20_000), 0);
         assert_eq!(targets_kept(most, 1402 * MIB, 5_000, 20_000), 1670 * MIB);
-        // `VICTORY_CARD_ROOM_FOR_TARGETS_SETTLE_MS=0`: kept as before.
+        // `MIRANDA_CARD_ROOM_FOR_TARGETS_SETTLE_MS=0`: kept as before.
         assert_eq!(targets_kept(most, 2432 * MIB, 600_000, 0), 640 * MIB);
 
         // Growth of 64 MiB restarts the clock; less does not.

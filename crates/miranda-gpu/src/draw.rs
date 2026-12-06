@@ -193,15 +193,15 @@ thread_local! {
 }
 
 /// Whether [`State::bring_bake_sources`] synchronously uploads the exact
-/// textures referenced by a decoration bake draw (`VICTORY_BAKE_SOURCES=0`: off).
+/// textures referenced by a decoration bake draw (`MIRANDA_BAKE_SOURCES=0`: off).
 fn bake_sources_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_BAKE_SOURCES").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_BAKE_SOURCES").is_none_or(|v| v != "0"))
 }
 
 /// Resolves the synchronous full-heap texture pass budget before decoration
-/// bakes: when `VICTORY_BAKE_SOURCES` is enabled (the default) and
-/// `VICTORY_BAKE_TEXTURES_MS` is not explicitly set, return `0` so decoration
+/// bakes: when `MIRANDA_BAKE_SOURCES` is enabled (the default) and
+/// `MIRANDA_BAKE_TEXTURES_MS` is not explicitly set, return `0` so decoration
 /// bakes upload only their own referenced sources instead of stalling for up
 /// to 1,500 ms uploading thousands of unrelated world textures synchronously.
 fn resolve_bake_ms(explicit: Option<u64>, sources_on: bool) -> u64 {
@@ -214,10 +214,10 @@ fn resolve_bake_ms(explicit: Option<u64>, sources_on: bool) -> u64 {
 
 /// The milliseconds of every frame the pass that uploads textures picked
 /// by index takes before a shader that picks by index has asked for it
-/// (`VICTORY_EARLY_TEXTURES_MS`, 12; 0: never, as before), and the
+/// (`MIRANDA_EARLY_TEXTURES_MS`, 12; 0: never, as before), and the
 /// milliseconds the full-heap pass may take just before a draw of the title's
-/// decoration bake (`VICTORY_BAKE_TEXTURES_MS`, default 0 when
-/// `VICTORY_BAKE_SOURCES=1`, else 1500).
+/// decoration bake (`MIRANDA_BAKE_TEXTURES_MS`, default 0 when
+/// `MIRANDA_BAKE_SOURCES=1`, else 1500).
 ///
 /// The pass ran only from the first world frame on, where it met some
 /// 24,000 slots at once and needed 60-80 frames for them. The title bakes
@@ -231,14 +231,14 @@ fn early_budgets() -> (u64, u64) {
     *MS.get_or_init(|| {
         let parse = |name: &str| std::env::var(name).ok().and_then(|v| v.trim().parse::<u64>().ok());
         (
-            parse("VICTORY_EARLY_TEXTURES_MS").unwrap_or(12),
-            resolve_bake_ms(parse("VICTORY_BAKE_TEXTURES_MS"), bake_sources_on()),
+            parse("MIRANDA_EARLY_TEXTURES_MS").unwrap_or(12),
+            resolve_bake_ms(parse("MIRANDA_BAKE_TEXTURES_MS"), bake_sources_on()),
         )
     })
 }
 
 /// Whether a draw of the title's bake finds the textures it picks by index
-/// as title memory has them at that moment (`VICTORY_BAKE_EXACT=0`: as the
+/// as title memory has them at that moment (`MIRANDA_BAKE_EXACT=0`: as the
 /// pass leaves them, as before). The pass looks at a slot whose memory was
 /// written or mapped a frame or two later, by when the rest of it has
 /// landed, and at one uploaded whole a few frames later again, for a title
@@ -249,15 +249,15 @@ fn early_budgets() -> (u64, u64) {
 /// wait for title memory that is being remapped (`crate::texture` `BAKING`).
 fn bake_exact() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_BAKE_EXACT").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_BAKE_EXACT").is_none_or(|v| v != "0"))
 }
 
 /// Whether a texture found changed with nothing to tell of it is looked at
-/// again in the next frame (`VICTORY_RECHECK_SOON=0`: after four, as
+/// again in the next frame (`MIRANDA_RECHECK_SOON=0`: after four, as
 /// before).
 fn recheck_soon() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_RECHECK_SOON").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_RECHECK_SOON").is_none_or(|v| v != "0"))
 }
 
 /// Frames ahead the pass before a bake takes slots from that are due only
@@ -336,7 +336,7 @@ fn note_bake_sources(frame: u64, n: [u64; BAKE_SOURCE_COUNTS]) {
             host_written_published = n[5],
             not_mapped = n[6],
             failed = n[8],
-            "a decoration bake's sources were not what title memory holds: brought up to date before the bake (VICTORY_BAKE_SOURCES=0: not)"
+            "a decoration bake's sources were not what title memory holds: brought up to date before the bake (MIRANDA_BAKE_SOURCES=0: not)"
         );
     }
     if all[0].is_power_of_two() {
@@ -363,7 +363,7 @@ struct BakeList(HostList);
 unsafe impl Send for BakeList {}
 
 /// Serializes synchronous one-shot ped/decoration bake uploads across
-/// concurrent `VICTORY_THIN=1` recording threads and owns the reusable
+/// concurrent `MIRANDA_THIN=1` recording threads and owns the reusable
 /// upload-only host command list.
 static BAKE_UPLOAD: std::sync::Mutex<Option<BakeList>> = std::sync::Mutex::new(None);
 
@@ -420,11 +420,11 @@ pub(crate) static EARLY_TEXTURE_PASSES: [AtomicU64; 2] = [AtomicU64::new(0), Ato
 /// The title binds buffers its shaders only read through such views, and
 /// every range declared costs a snapshot and a compare of its bytes: 3.97
 /// GB a frame in 31 submissions, 0.49 s of snapshots and 0.28 s of
-/// comparing (run 28). On by default; `VICTORY_WRITE_SKIP=0` declares
+/// comparing (run 28). On by default; `MIRANDA_WRITE_SKIP=0` declares
 /// every such range, as before.
 fn write_skip() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_WRITE_SKIP").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_WRITE_SKIP").is_none_or(|v| v != "0"))
 }
 
 /// A run of indirect records clamped in one pass ([`windows`]): the host
@@ -448,7 +448,7 @@ struct Window {
 const WINDOW_MOST: u64 = 64;
 
 /// Whether indirect draws that read record after record of one argument
-/// buffer are clamped a window at a time (`VICTORY_INDIRECT_WINDOW=1`; off
+/// buffer are clamped a window at a time (`MIRANDA_INDIRECT_WINDOW=1`; off
 /// by default).
 ///
 /// The title issues its mesh draws one record per call, each from the next
@@ -491,11 +491,11 @@ const WINDOW_MOST: u64 = 64;
 /// before, at the next submission.
 fn windows() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_INDIRECT_WINDOW").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_INDIRECT_WINDOW").is_some_and(|v| v == "1"))
 }
 
 /// Whether indirect executions of one record are clamped in batches
-/// (`crate::indirect::batch`; `VICTORY_INDIRECT_BATCH=0`: each on its own,
+/// (`crate::indirect::batch`; `MIRANDA_INDIRECT_BATCH=0`: each on its own,
 /// or in windows ([`windows`])).
 ///
 /// A frame of gameplay has 4,809 indirect executions (a capture: 3,523 mesh
@@ -515,7 +515,7 @@ fn windows() -> bool {
 /// ours: there is nothing between them to wait for but draws that store to
 /// no buffer.
 ///
-/// `VICTORY_INDIRECT_BATCH=2`: a dispatch does not end the batch before the
+/// `MIRANDA_INDIRECT_BATCH=2`: a dispatch does not end the batch before the
 /// title waits for it (a barrier, or a pipeline sync) or draws: what a
 /// dispatch writes is not there for a later command without a wait, and
 /// dispatches the title runs side by side (its tile classes, up to 92 at a
@@ -523,7 +523,7 @@ fn windows() -> bool {
 /// to wait that do not pass through its lists' methods is not known.
 fn batches() -> u8 {
     static ON: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| match std::env::var("VICTORY_INDIRECT_BATCH").as_deref() {
+    *ON.get_or_init(|| match std::env::var("MIRANDA_INDIRECT_BATCH").as_deref() {
         Ok("0") => 0,
         Ok("2") => 2,
         _ => 1,
@@ -535,7 +535,7 @@ struct Batch {
     table: crate::indirect::batch::Table,
     scratch: ID3D12Resource,
     /// Dispatches since, which may have written arguments
-    /// (`VICTORY_INDIRECT_BATCH=2`).
+    /// (`MIRANDA_INDIRECT_BATCH=2`).
     wrote: bool,
 }
 
@@ -692,7 +692,7 @@ impl State {
     }
 }
 
-/// An experiment on the title's scissor rectangles (`VICTORY_SCISSOR_TEST=full`):
+/// An experiment on the title's scissor rectangles (`MIRANDA_SCISSOR_TEST=full`):
 /// they are all widened to the whole target. The title's room at
 /// the start of the prologue lost its walls in five runs of seven, and in
 /// those runs the player's body and the world outside were cut by one
@@ -702,30 +702,30 @@ impl State {
 /// its picture.
 fn scissor_test() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("VICTORY_SCISSOR_TEST").as_deref() == Ok("full"))
+    *ON.get_or_init(|| std::env::var("MIRANDA_SCISSOR_TEST").as_deref() == Ok("full"))
 }
 
-/// An experiment on mesh draws (`VICTORY_MESH_TEST`): 1 for `skip` (none
+/// An experiment on mesh draws (`MIRANDA_MESH_TEST`): 1 for `skip` (none
 /// is issued), 2 for `scissor` (each runs its shaders but rasterises one
 /// pixel), 0 otherwise. It tells a card hung by a mesh shader from one hung
 /// by what the shader's triangles cover.
 fn mesh_test() -> u8 {
     static ON: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| match std::env::var("VICTORY_MESH_TEST").as_deref() {
+    *ON.get_or_init(|| match std::env::var("MIRANDA_MESH_TEST").as_deref() {
         Ok("skip") => 1,
         Ok("scissor") => 2,
         _ => 0,
     })
 }
 
-/// `VICTORY_MESH_TEST=keep:<hex digits>[:<hex digits>]`: only the mesh
+/// `MIRANDA_MESH_TEST=keep:<hex digits>[:<hex digits>]`: only the mesh
 /// draws whose mesh shader's hash ends in one of the first digits (and
 /// whose digit before it is one of the second, if given) are issued: a
 /// search for the shaders that stop the card.
 fn mesh_kept(pipeline: usize) -> bool {
     static KEEP: std::sync::OnceLock<Option<(String, String)>> = std::sync::OnceLock::new();
     let Some((last, before)) = KEEP.get_or_init(|| {
-        let value = std::env::var("VICTORY_MESH_TEST").ok()?;
+        let value = std::env::var("MIRANDA_MESH_TEST").ok()?;
         let mut parts = value.strip_prefix("keep:")?.split(':');
         Some((parts.next()?.to_owned(), parts.next().unwrap_or("").to_owned()))
     }) else {
@@ -780,7 +780,7 @@ type RootSlot = (u32, Option<std::sync::Arc<crate::shadow::Shadow>>);
 /// Buffer views of the heap whose slot showed another host buffer than
 /// the copy the pass brought up to date for them, since the start
 /// (diagnostics; for the memory line). It stays 0 while the pass and the
-/// slots agree; with `VICTORY_VIEW_EXTENT=0` it counts the views that were
+/// slots agree; with `MIRANDA_VIEW_EXTENT=0` it counts the views that were
 /// read stale.
 #[cfg(feature = "diagnostics")]
 pub(crate) static HEAP_VIEWS_ELSEWHERE: AtomicU64 = AtomicU64::new(0);
@@ -797,7 +797,7 @@ pub(crate) static HEAP_SPLIT: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 const HEAP_ROUND: u64 = 16;
 
 /// Whether the slots looked at again for no write are a part of them at
-/// every pass, each slot at every sixteenth (`VICTORY_HEAP_SPREAD=0`: all of
+/// every pass, each slot at every sixteenth (`MIRANDA_HEAP_SPREAD=0`: all of
 /// them at every sixteenth pass, as before).
 ///
 /// All at once was some 115 ms on a thread that records the frame, every
@@ -806,7 +806,7 @@ const HEAP_ROUND: u64 = 16;
 /// looked at as often as before.
 fn heap_spread() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_HEAP_SPREAD").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_HEAP_SPREAD").is_none_or(|v| v != "0"))
 }
 
 /// The host copy and range the buffer view of each of a heap's slots reads
@@ -990,7 +990,7 @@ pub(crate) static HEAP_TEXTURES_FIRST_FULL: AtomicU64 = AtomicU64::new(0);
 fn first_upload_window_ms() -> u64 {
     static MS: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *MS.get_or_init(|| {
-        std::env::var("VICTORY_TEXTURE_FIRST_UPLOAD_WINDOW_MS")
+        std::env::var("MIRANDA_TEXTURE_FIRST_UPLOAD_WINDOW_MS")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
             .unwrap_or(5000)
@@ -1001,7 +1001,7 @@ fn first_upload_window_ms() -> u64 {
 fn first_upload_window_bytes() -> u64 {
     static MB: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *MB.get_or_init(|| {
-        std::env::var("VICTORY_TEXTURE_FIRST_UPLOAD_WINDOW_MB")
+        std::env::var("MIRANDA_TEXTURE_FIRST_UPLOAD_WINDOW_MB")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
             .unwrap_or(128)
@@ -1018,13 +1018,13 @@ fn first_upload_reserve(bytes: u64, memory: Option<[u64; 4]>, reserve: u64) -> b
     first_upload_spend(&mut window, now, bytes, cap)
 }
 
-/// Without an explicit `VICTORY_TEXTURE_FIRST_UPLOAD_WINDOW_MB`, the window
+/// Without an explicit `MIRANDA_TEXTURE_FIRST_UPLOAD_WINDOW_MB`, the window
 /// spends the real headroom under the hard guards, not a flat 128 MiB. Each
 /// upload is still checked against `room_for_first_upload`, so the 72% line
 /// and 80% ceiling remain the binding limits as the window drains.
 fn first_upload_window_cap(memory: Option<[u64; 4]>, reserve: u64) -> u64 {
     static EXPLICIT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *EXPLICIT.get_or_init(|| std::env::var_os("VICTORY_TEXTURE_FIRST_UPLOAD_WINDOW_MB").is_some()) {
+    if *EXPLICIT.get_or_init(|| std::env::var_os("MIRANDA_TEXTURE_FIRST_UPLOAD_WINDOW_MB").is_some()) {
         first_upload_window_bytes()
     } else {
         crate::resource::first_upload_headroom(memory, reserve)
@@ -1090,7 +1090,7 @@ pub(crate) static HEAP_TEXTURES_RECHECKED: [AtomicU64; 2] = [AtomicU64::new(0), 
 pub(crate) static HEAP_TEXTURES_REUPLOADED_FULL: AtomicU64 = AtomicU64::new(0);
 
 /// Whether a pass over the textures picked by index on a full card holds
-/// back the slots that need a new host copy (`VICTORY_FULL_CARD_PASS=0`:
+/// back the slots that need a new host copy (`MIRANDA_FULL_CARD_PASS=0`:
 /// no, as before: they stay due, each pass looks at the same ones again
 /// and stops at the 257th). Held back, such a slot is looked at again
 /// after about four seconds or as soon as the card has room, and the pass
@@ -1100,22 +1100,22 @@ pub(crate) static HEAP_TEXTURES_REUPLOADED_FULL: AtomicU64 = AtomicU64::new(0);
 /// card has room is the same either way.
 fn full_card_pass() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_FULL_CARD_PASS").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_FULL_CARD_PASS").is_none_or(|v| v != "0"))
 }
 
 /// Whether a texture that has its host copy is still brought up to date
-/// while the card has no room for new ones (`VICTORY_REUPLOAD_WHEN_FULL=0`:
+/// while the card has no room for new ones (`MIRANDA_REUPLOAD_WHEN_FULL=0`:
 /// no).
 fn reupload_when_full() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_REUPLOAD_WHEN_FULL").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_REUPLOAD_WHEN_FULL").is_none_or(|v| v != "0"))
 }
 
 /// Whether textures picked by index are looked at again after their upload
-/// (`VICTORY_HEAP_RECHECK=0`: no).
+/// (`MIRANDA_HEAP_RECHECK=0`: no).
 fn heap_recheck() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_HEAP_RECHECK").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_HEAP_RECHECK").is_none_or(|v| v != "0"))
 }
 /// Times a placed texture's slot was passed over because its memory is not
 /// mapped.
@@ -1143,7 +1143,7 @@ pub(crate) static HEAP_TEXTURES_PARTLY: [AtomicU64; 3] = [const { AtomicU64::new
 /// (`resource::host_resource`: creation, residency); and making the slots'
 /// views (`mirror`, the placed texture's resource). In the first runs with
 /// the line (2026-11-26 16:52) the first four were a third of the passes'
-/// time. The pass stops at `VICTORY_TEXTURE_STAGE_MS` (16 in
+/// time. The pass stops at `MIRANDA_TEXTURE_STAGE_MS` (16 in
 /// the launcher), and in play it ran 18-20 ms a frame for about 20
 /// textures: these say what took the time.
 /// In nanoseconds: in microseconds each call lost what it took below the
@@ -1211,11 +1211,11 @@ fn outcome(which: usize) {
 /// Whether the pass over textures picked by index tells the queue what came
 /// of its slots a batch at a time ([`Tells`]), and takes what the queue
 /// knows of a slot looked at again with the slots due
-/// (`HostHeap::texture_slots_due_known`; `VICTORY_QUEUE_BATCH=0`: each told
+/// (`HostHeap::texture_slots_due_known`; `MIRANDA_QUEUE_BATCH=0`: each told
 /// and asked at its turn, a take of the queue's lock each, as before).
 fn queue_batch() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_QUEUE_BATCH").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_QUEUE_BATCH").is_none_or(|v| v != "0"))
 }
 
 /// What the pass over textures picked by index found of its slots, told to
@@ -1353,11 +1353,11 @@ type TargetKey = (usize, (usize, [u32; 7]));
 /// buffer. (They were taken as 1 MiB: 1,452 of the 2,021 mesh vertex
 /// streams of a cutscene frame reach further, and what lay past the first
 /// megabyte was never brought up to date - meshes without bodies, exploded
-/// triangles. `VICTORY_ROOT_VIEW_MB` sets a limit again.)
+/// triangles. `MIRANDA_ROOT_VIEW_MB` sets a limit again.)
 fn root_view(list: &HostList, address: u64, srv: bool) -> Option<u64> {
     static LIMIT: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     let limit = *LIMIT.get_or_init(|| {
-        std::env::var("VICTORY_ROOT_VIEW_MB")
+        std::env::var("MIRANDA_ROOT_VIEW_MB")
             .ok()
             .and_then(|v| v.parse::<u64>().ok())
             .map_or(u64::MAX, |mb| mb << 20)
@@ -1516,7 +1516,7 @@ fn heap_buffer_pass(heap: &crate::descriptor::Heap, host: &crate::descriptor::ho
     // costs some 30 ms a frame this way.
     static EVERY: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     let every = *EVERY.get_or_init(|| {
-        std::env::var("VICTORY_UNWATCHED_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(1)
+        std::env::var("MIRANDA_UNWATCHED_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(1)
     });
     let mut found = Vec::with_capacity(spans.len());
     if every > 1 {
@@ -1759,7 +1759,7 @@ impl State {
     /// Render targets and depth, set on the host list at once, unless it has
     /// the same ones already: the title sets the same targets again and
     /// again, each time a host view per target and a call of the driver
-    /// (25,662 times in a frame of another fork). `VICTORY_BIND_CACHE=0`
+    /// (25,662 times in a frame of another fork). `MIRANDA_BIND_CACHE=0`
     /// sets them every time.
     pub(crate) fn set_targets(&mut self, list: &HostList, handles: &[u64], depth: u64) {
         let Some(host) = crate::host::host() else {
@@ -1817,7 +1817,7 @@ impl State {
         });
         let now = (keys, dsv.as_ref().map(|(texture, record)| (texture.as_raw() as usize, record.key())));
         static CACHE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *CACHE.get_or_init(|| std::env::var("VICTORY_BIND_CACHE").map_or(true, |v| v != "0"))
+        if *CACHE.get_or_init(|| std::env::var("MIRANDA_BIND_CACHE").map_or(true, |v| v != "0"))
             && self.host_targets.as_ref() == Some(&now)
         {
             return;
@@ -2553,13 +2553,13 @@ impl State {
     /// host copy from `address` on, as a one-view table (a null view
     /// without an address, without a host copy shaders can write, or at an
     /// address not on 16 bytes), or as a root descriptor with
-    /// `VICTORY_ROOT_SRV_DIRECT=1` (the dispatch is dropped then if there
+    /// `MIRANDA_ROOT_SRV_DIRECT=1` (the dispatch is dropped then if there
     /// is nothing to bind). With `writes`, what the shader stored is copied
     /// back into title memory when the list has run. False if the draw
     /// must be dropped.
     /// shortcut: a root view has no size: the view, the refresh and the
     /// copy back cover all that is left of the title's buffer
-    /// (`VICTORY_ROOT_UAV_MB` sets a limit for all three).
+    /// (`MIRANDA_ROOT_UAV_MB` sets a limit for all three).
     fn root_uav(
         &mut self,
         list: &HostList,
@@ -2571,7 +2571,7 @@ impl State {
         const UNORDERED: i32 = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS.0;
         static LIMIT: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
         let limit = *LIMIT.get_or_init(|| {
-            std::env::var("VICTORY_ROOT_UAV_MB")
+            std::env::var("MIRANDA_ROOT_UAV_MB")
                 .ok()
                 .and_then(|v| v.parse::<u64>().ok())
                 .map_or(u64::MAX, |mb| mb << 20)
@@ -2847,8 +2847,8 @@ impl State {
     }
 
     /// Ensures textures claimed by background copy-queue uploads
-    /// (`VICTORY_UPLOAD_AHEAD=1`) or deferred behind the `neutral()` gray
-    /// stand-in (`VICTORY_SHOW_AFTER=1` / `shows_other`) have finished
+    /// (`MIRANDA_UPLOAD_AHEAD=1`) or deferred behind the `neutral()` gray
+    /// stand-in (`MIRANDA_SHOW_AFTER=1` / `shows_other`) have finished
     /// uploading and flipped to their real descriptors before a one-shot
     /// decoration bake draw samples them.
     fn flush_for_bake(
@@ -3123,13 +3123,13 @@ impl State {
     /// for about four seconds), and does not look at a slot it served
     /// before unless something told of a change: a bake that ran with one
     /// of its sources missed baked that slot's stand-in (another texture of
-    /// the same kind, `VICTORY_KEEP_SHOWN`) or the texture's old bytes, for
+    /// the same kind, `MIRANDA_KEEP_SHOWN`) or the texture's old bytes, for
     /// good. Here, a source whose host slot is not made from its present
     /// view, or whose host copy was not filled from the bytes its memory
     /// holds now (`crate::texture::unchanged`), is uploaded on `list` (the
     /// bake's own, run before the bake) whatever the card's room and the
     /// pass's budget, and published with the others in `sync`. Returns
-    /// the counts for the line ([`BAKE_SOURCES`]). `VICTORY_BAKE_SOURCES=0`:
+    /// the counts for the line ([`BAKE_SOURCES`]). `MIRANDA_BAKE_SOURCES=0`:
     /// not done (only the pass, as before).
     fn bring_bake_sources(
         &self,
@@ -3247,7 +3247,7 @@ impl State {
     /// of its own before every draw whose pixel shader is one of the
     /// title's bake programs. For decoration bakes, uploads run synchronously
     /// on a dedicated internal command list and descriptors are published only
-    /// after the GPU copy finishes so concurrent `VICTORY_THIN=1` lists can
+    /// after the GPU copy finishes so concurrent `MIRANDA_THIN=1` lists can
     /// never submit a bake draw ahead of its texture uploads.
     fn early_textures(&self, list: &HostList, p: &HostPipeline, compute: bool) {
         let (early_ms, bake_ms) = early_budgets();
@@ -3325,7 +3325,7 @@ impl State {
                             queued_at_the_last_pass = slots,
                             due_at_the_last_pass = due,
                             uploaded_so_far = HEAP_TEXTURES.load(Ordering::Relaxed),
-                            "a draw of the title's decoration bake: textures picked by index are uploaded synchronously first (VICTORY_BAKE_TEXTURES_MS=0: not)"
+                            "a draw of the title's decoration bake: textures picked by index are uploaded synchronously first (MIRANDA_BAKE_TEXTURES_MS=0: not)"
                         );
                     }
                     BAKE_SERVED.store(0, Ordering::Relaxed);
@@ -3396,7 +3396,7 @@ impl State {
     /// The queue's side of the card accounting line
     /// (`crate::resource::card_accounting`, which says what the line
     /// holds): the slots that are due, by what their texture has on the
-    /// card. Off unless `VICTORY_CARD_ACCOUNTING=1`; then at the first pass
+    /// card. Off unless `MIRANDA_CARD_ACCOUNTING=1`; then at the first pass
     /// that finds the card without room, and every five seconds after it.
     /// Nothing is made, uploaded or counted as used here. For 18,000 due
     /// slots: 18,000 looks at a title slot and at the texture it views, a
@@ -3408,7 +3408,7 @@ impl State {
         room: bool,
     ) {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if !*ON.get_or_init(|| std::env::var_os("VICTORY_CARD_ACCOUNTING").is_some_and(|v| v == "1")) {
+        if !*ON.get_or_init(|| std::env::var_os("MIRANDA_CARD_ACCOUNTING").is_some_and(|v| v == "1")) {
             return;
         }
         // When the next line is due (0: none yet, the card has had room).
@@ -3481,7 +3481,7 @@ impl State {
     /// a second): uploaded again when more of it is mapped. Pages mapped
     /// in place of others, and contents changed with no descriptor write,
     /// are missed (hook the page-mapping events for those).
-    /// `VICTORY_HEAP_TEXTURES=0` turns it off.
+    /// `MIRANDA_HEAP_TEXTURES=0` turns it off.
     fn heap_textures(
         &self,
         list: &HostList,
@@ -3490,7 +3490,7 @@ impl State {
         mut sync: Option<&mut BakeSync>,
     ) -> bool {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if !*ON.get_or_init(|| std::env::var_os("VICTORY_HEAP_TEXTURES").is_none_or(|v| v != "0")) {
+        if !*ON.get_or_init(|| std::env::var_os("MIRANDA_HEAP_TEXTURES").is_none_or(|v| v != "0")) {
             return true;
         }
         /// Marks this thread as the pass's while it runs
@@ -3504,11 +3504,11 @@ impl State {
         let _in_pass = InPass(crate::descriptor::IN_TEXTURE_PASS.replace(true));
         let entered = std::time::Instant::now();
         let memory = crate::host::host().and_then(|h| h.video_memory());
-        // `VICTORY_TEXTURE_STAGE_MB` sets it: a backlog of tens of thousands of
+        // `MIRANDA_TEXTURE_STAGE_MB` sets it: a backlog of tens of thousands of
         // textures (a scene's first minutes) then drains in fewer frames.
         static PER_FRAME_MB: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
         let asked = *PER_FRAME_MB.get_or_init(|| {
-            std::env::var("VICTORY_TEXTURE_STAGE_MB").ok().and_then(|v| v.trim().parse::<u64>().ok())
+            std::env::var("MIRANDA_TEXTURE_STAGE_MB").ok().and_then(|v| v.trim().parse::<u64>().ok())
         });
         let per_frame = match asked {
             Some(mb) => mb << 20,
@@ -3598,7 +3598,7 @@ impl State {
             count.store(now, Ordering::Relaxed);
         }
         // Where the card's memory is, and what the due slots would need
-        // (`VICTORY_CARD_ACCOUNTING=1`; a line when the card first has no
+        // (`MIRANDA_CARD_ACCOUNTING=1`; a line when the card first has no
         // room, and every five seconds after it).
         Self::card_accounting(heap, host, frame, room);
         // The frames in about four seconds, between 16 and 256: how long a
@@ -3628,13 +3628,13 @@ impl State {
         // The rest waits for the next frames, as it does past the bytes.
         static SPAN_MS: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
         let span = std::time::Duration::from_millis(*SPAN_MS.get_or_init(|| {
-            std::env::var("VICTORY_TEXTURE_STAGE_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(250)
+            std::env::var("MIRANDA_TEXTURE_STAGE_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(250)
         }));
         // A backlog (a scene's first minutes: 22,000 slots due, 2-3 minutes of black
         // surfaces at 192 MB a frame) gets three times the bytes and the time until it
-        // drains; `VICTORY_TEXTURE_CATCHUP=0` keeps the plain budget.
+        // drains; `MIRANDA_TEXTURE_CATCHUP=0` keeps the plain budget.
         static CATCHUP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        let catchup = *CATCHUP.get_or_init(|| std::env::var_os("VICTORY_TEXTURE_CATCHUP").is_none_or(|v| v != "0"));
+        let catchup = *CATCHUP.get_or_init(|| std::env::var_os("MIRANDA_TEXTURE_CATCHUP").is_none_or(|v| v != "0"));
         let pressured = crate::residency::pressured();
         let catchup_active = catchup && on_time >= 1024 && room && !pressured;
         let (per_frame, span) = if catchup_active { (per_frame * 3, span * 3) } else { (per_frame, span) };
@@ -3662,7 +3662,7 @@ impl State {
         };
 
         // A frame's runs of the pass (its own and the early ones, not those
-        // before a bake) within `VICTORY_TEXSPK_PASS_MS` together
+        // before a bake) within `MIRANDA_TEXSPK_PASS_MS` together
         // ([`texspk_pass_ms`]).
         let frame_pass = !required && !baking && sync.is_none();
         let vram_budget = memory.map(|[budget, ..]| budget);
@@ -3724,7 +3724,7 @@ impl State {
             // it. The host copy then kept what the memory held at the
             // first look for the rest of the run. The look reads 48 KiB;
             // only a changed texture is uploaded again.
-            // `VICTORY_HEAP_RECHECK=0`: uploaded once, as before.
+            // `MIRANDA_HEAP_RECHECK=0`: uploaded once, as before.
             // One found changed by such a look is looked at in the next frame
             // again: the textures left that change unnoticed are ones the
             // title paints all the time through another view of their pages
@@ -3733,7 +3733,7 @@ impl State {
             let mut again_in = RECHECK_FRAMES[0];
             // What the queue knew of it when the slots due were taken, while
             // its marks say it holds the write handed out still; else (or with
-            // `VICTORY_QUEUE_BATCH=0`) asked now.
+            // `MIRANDA_QUEUE_BATCH=0`) asked now.
             let checked = match mark {
                 Some(cur) if cur == write => knew,
                 Some(0) => None,
@@ -3834,7 +3834,7 @@ impl State {
             // found changed again at every pass and never uploaded (run
             // 179: 33,000 such findings), and the main character's face
             // had its colour only in the launches that entered the world
-            // under the line. `VICTORY_REUPLOAD_WHEN_FULL=0`: refused, as
+            // under the line. `MIRANDA_REUPLOAD_WHEN_FULL=0`: refused, as
             // before.
             if !room {
                 let made = rest(1, || heap.handle(index).is_some_and(|handle| host.texture_slot_made_from(index, handle)));
@@ -4189,10 +4189,10 @@ impl State {
     }
 
     /// A stamp in front of the draw or dispatch about to be recorded, named by
-    /// its pipeline (`VICTORY_GPU_SHADERS`, [`crate::host::shadertime`]).
+    /// its pipeline (`MIRANDA_GPU_SHADERS`, [`crate::host::shadertime`]).
     fn time_mark(&self, list: &HostList) {
         // Diagnostics: frames where a traced shader draws are listed
-        // (`VICTORY_TRACE_SHADER`).
+        // (`MIRANDA_TRACE_SHADER`).
         #[cfg(feature = "diagnostics")]
         if let Some(p) = crate::pipeline::host_pipeline(self.pipeline as This) {
             crate::capture::note_shader_frame(&mut p.stages.iter().map(|s| s.shader.hash.as_str()));
@@ -4312,7 +4312,7 @@ impl State {
     }
 
     /// Whether this dispatch of `p` is the reflections' miss program for opaque or transparent
-    /// surfaces, which is left out (`VICTORY_RAYMISS_KEEP=1`: run, as before). Without the
+    /// surfaces, which is left out (`MIRANDA_RAYMISS_KEEP=1`: run, as before). Without the
     /// ray-tracing structures nearly every ray the screen-space march does not resolve reaches it,
     /// and it gives each the sky's light: on floors seen at a grazing angle, a white grain the
     /// title's denoiser cannot smooth (play session 2026-11-27, the house's parquet). Left out,
@@ -4320,7 +4320,7 @@ impl State {
     /// reflections hold earlier frames' bytes.
     fn sky_miss_left_out(&self, p: &HostPipeline) -> bool {
         static KEEP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        !*KEEP.get_or_init(|| crate::switch::on("VICTORY_RAYMISS_KEEP"))
+        !*KEEP.get_or_init(|| crate::switch::on("MIRANDA_RAYMISS_KEEP"))
             && p.stages.first().and_then(|s| s.shader.ambient) == Some(crate::ambient::Role::Miss)
             && matches!(self.miss_layer(p), crate::ambient::MISS_OPAQUE | crate::ambient::MISS_ALPHA)
     }
@@ -4339,15 +4339,15 @@ impl State {
             Role::Miss => self.miss_layer(p),
             _ => 0,
         };
-        // The alpha layer only with VICTORY_AMBIENT_SPECULAR_ALPHA=1: its pixels
+        // The alpha layer only with MIRANDA_AMBIENT_SPECULAR_ALPHA=1: its pixels
         // are of transparent surfaces (glass, foam, wakes on water) and the
         // depth read is the opaque one behind them; outdoors on water that is
         // the bottom, the reflected direction is wrong and the estimate dark
         // (play session 2026-11-27: dark patches on the water around a boat).
         // On again by default (2026-11-27): those dark patches were water tiles the tile
-        // list had dropped (`VICTORY_LOOPS_WAVE`), not this; without it glass in a dark room
+        // list had dropped (`MIRANDA_LOOPS_WAVE`), not this; without it glass in a dark room
         // mirrors the bright sky (run fix2, spectacles 75 s into the opening). `=0`: off.
-        let alpha_too = !std::env::var("VICTORY_AMBIENT_SPECULAR_ALPHA").is_ok_and(|v| v.trim() == "0");
+        let alpha_too = !std::env::var("MIRANDA_AMBIENT_SPECULAR_ALPHA").is_ok_and(|v| v.trim() == "0");
         if role == Role::Miss
             && !(layer == crate::ambient::MISS_OPAQUE || (alpha_too && layer == crate::ambient::MISS_ALPHA))
         {
@@ -4756,7 +4756,7 @@ impl State {
         text
     }
 
-    /// For the frame listing, after a draw whose shader `VICTORY_LIST_SLOTS`
+    /// For the frame listing, after a draw whose shader `MIRANDA_LIST_SLOTS`
     /// names: the heap slots it will pick textures from by index, and what
     /// the title and the host hold there (one `~slot` line each), with the
     /// words they were read from (`~raw` lines, to decode offline what is
@@ -4924,7 +4924,7 @@ impl State {
         )
     }
 
-    /// A mesh draw under `VICTORY_MESH_TEST=scissor` rasterises one pixel:
+    /// A mesh draw under `MIRANDA_MESH_TEST=scissor` rasterises one pixel:
     /// the scissors before it (`on`), the title's after it.
     fn mesh_scissor(&self, list: &HostList, on: bool) {
         if mesh_test() != 2 {
@@ -5299,7 +5299,7 @@ impl State {
                         }
                     }
                     // (Told once per record and recording; with
-                    // `VICTORY_TABLED_REREAD=1` also of a slot the queue
+                    // `MIRANDA_TABLED_REREAD=1` also of a slot the queue
                     // holds again since: written after its first read.)
                     if let Some(title) = title_first
                         && listed.texture
@@ -5517,7 +5517,7 @@ impl State {
         crate::pipeline::host_pipeline(self.pipeline as This).is_some_and(|p| p.rects)
     }
 
-    /// With a 1440p output (`VICTORY_NATIVE_1440P=1`, set by the runner when
+    /// With a 1440p output (`MIRANDA_NATIVE_1440P=1`, set by the runner when
     /// it patches the image for it): the frontend's last triangle is drawn
     /// in output pixels, but some screens project it against the legacy
     /// 3840x2160 canvas; for that draw the viewport is the canvas, so that
@@ -5526,7 +5526,7 @@ impl State {
     /// GPL-3.0-or-later).
     fn native_frontend_viewport(&self) -> Option<D3D12_VIEWPORT> {
         static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if !*ENABLED.get_or_init(|| std::env::var("VICTORY_NATIVE_1440P").as_deref() == Ok("1"))
+        if !*ENABLED.get_or_init(|| std::env::var("MIRANDA_NATIVE_1440P").as_deref() == Ok("1"))
             || self.depth != 0
         {
             return None;
@@ -5793,7 +5793,7 @@ impl State {
             return false;
         };
         if kind == DISPATCH && self.sky_miss_left_out(p) {
-            once!("reflections' miss program left out for opaque and transparent surfaces (VICTORY_RAYMISS_KEEP=1 runs it)");
+            once!("reflections' miss program left out for opaque and transparent surfaces (MIRANDA_RAYMISS_KEEP=1 runs it)");
             return false;
         }
         // Indirect rectangles (the title's tiled lighting, 256
@@ -5853,7 +5853,7 @@ impl State {
             return false;
         };
         if kind == MESH && (mesh_test() == 1 || !mesh_kept(self.pipeline)) {
-            why("mesh draws are switched off (VICTORY_MESH_TEST=skip)");
+            why("mesh draws are switched off (MIRANDA_MESH_TEST=skip)");
             return false;
         }
         // One record without a count: clamped in a batch (`batches`).
@@ -6111,10 +6111,10 @@ fn unsettle_indirect(list: &HostList) {
 /// and stored over the structures after its own (runs light-1 to light-9).
 const THREAD_DIMENSIONS: u32 = 0x20;
 
-/// `VICTORY_THREAD_DIMENSIONS=0`: such counts are taken for groups, as before.
+/// `MIRANDA_THREAD_DIMENSIONS=0`: such counts are taken for groups, as before.
 fn thread_dimensions() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_THREAD_DIMENSIONS").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_THREAD_DIMENSIONS").is_none_or(|v| v != "0"))
 }
 
 /// The groups of `size` threads that hold `threads`.
@@ -6378,10 +6378,10 @@ impl FreshTable {
 }
 
 /// Whether a table a list reads again, with nothing changed in the list
-/// since, is left as it is (`VICTORY_READY_ONCE=0`: every entry is gone
+/// since, is left as it is (`MIRANDA_READY_ONCE=0`: every entry is gone
 /// through again at every draw).
 fn ready_once() -> bool {
-    crate::toggled!("VICTORY_READY_ONCE")
+    crate::toggled!("MIRANDA_READY_ONCE")
 }
 
 /// A hash of records' words: 64 bits, two multiplications a record. (The
@@ -6457,12 +6457,12 @@ fn readable(list: &HostList, kind: ResourceType, view: &View) {
                 SHADER_RESOURCE
             };
             crate::list::ensure_state(list, *resource as This, state);
-            // `VICTORY_DUMP_READS=1`: textures shaders read are dumped with the targets too
+            // `MIRANDA_DUMP_READS=1`: textures shaders read are dumped with the targets too
             // (a pass's input written in an earlier frame, which no pass of the frame writes).
             {
                 static READS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 // Only textures the card writes (targets, depth, unordered access), not materials.
-                if *READS.get_or_init(|| crate::switch::on("VICTORY_DUMP_READS"))
+                if *READS.get_or_init(|| crate::switch::on("MIRANDA_DUMP_READS"))
                     && crate::resource::host_copy(*resource as This).is_some_and(|t| t.flags() & 0x7 != 0)
                 {
                     crate::capture::note_target(*resource as This);
@@ -6497,13 +6497,13 @@ fn readable(list: &HostList, kind: ResourceType, view: &View) {
 }
 
 /// The pixel shaders whose draws get their slots listed
-/// ([`State::slots_text`]): `VICTORY_LIST_SLOTS`, hash prefixes separated
+/// ([`State::slots_text`]): `MIRANDA_LIST_SLOTS`, hash prefixes separated
 /// by commas. None by default.
 #[cfg(feature = "diagnostics")]
 fn list_slots() -> &'static [String] {
     static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     LIST.get_or_init(|| {
-        std::env::var("VICTORY_LIST_SLOTS")
+        std::env::var("MIRANDA_LIST_SLOTS")
             .unwrap_or_default()
             .split(',')
             .map(|s| s.trim().to_ascii_lowercase())
@@ -6696,8 +6696,8 @@ static PASS_FRAME: AtomicU64 = AtomicU64::new(u64::MAX);
 static PASS_FRAME_NANOS: AtomicU64 = AtomicU64::new(0);
 
 /// The milliseconds a frame's runs of the pass over textures picked by index
-/// take together at most (`VICTORY_TEXSPK_PASS_MS=<n>`, 1 to 1000; unset or
-/// 0: each run within `VICTORY_TEXTURE_STAGE_MS` alone, as before). The
+/// take together at most (`MIRANDA_TEXSPK_PASS_MS=<n>`, 1 to 1000; unset or
+/// 0: each run within `MIRANDA_TEXTURE_STAGE_MS` alone, as before). The
 /// slots left wait for the next frame's runs, as those past a run's time do
 /// now; runs before a bake keep their own budget.
 ///
@@ -6710,11 +6710,11 @@ static PASS_FRAME_NANOS: AtomicU64 = AtomicU64::new(0);
 /// through the first boat mission) the mean went from 39.4 to 47.0 fps.
 /// What changes for the picture: a texture picked by index may show a frame
 /// or more later in such a burst (its slot shows what it showed until then,
-/// `VICTORY_SHOW_NEW_LATER`).
+/// `MIRANDA_SHOW_NEW_LATER`).
 fn texspk_pass_ms() -> Option<u64> {
     static MS: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
     *MS.get_or_init(|| {
-        std::env::var("VICTORY_TEXSPK_PASS_MS")
+        std::env::var("MIRANDA_TEXSPK_PASS_MS")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
             .filter(|&ms| ms > 0)
@@ -6730,7 +6730,7 @@ fn pass_span_left(span: std::time::Duration, cap_ms: u64, spent_ns: u64) -> std:
 }
 
 /// Effective per-frame texture pass cap in milliseconds from the configured
-/// `VICTORY_TEXSPK_PASS_MS` baseline.
+/// `MIRANDA_TEXSPK_PASS_MS` baseline.
 ///
 /// Cards with > 12 GiB VRAM and free room get twice the baseline cap (capped
 /// at 1000 ms) so larger staging budgets can drain, and an active catch-up

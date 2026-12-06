@@ -1,5 +1,5 @@
 //! Physical-page aliasing for transient render targets, depth buffers, and UAV
-//! textures (`VICTORY_ALIAS_TARGETS=1`).
+//! textures (`MIRANDA_ALIAS_TARGETS=1`).
 //!
 //! Xbox Series X fits all transient render-graph targets (G-buffers, shadow
 //! maps, compute scratch UAVs) inside a single 710 MiB physical page pool
@@ -43,10 +43,10 @@ const ST_OVERFLOW: usize = 3;
 const ST_FALLBACK: usize = 4;
 
 /// Whether physical-page transient RT aliasing is enabled (on by default;
-/// `VICTORY_ALIAS_TARGETS=0` disables).
+/// `MIRANDA_ALIAS_TARGETS=0` disables).
 pub(crate) fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_ALIAS_TARGETS").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_ALIAS_TARGETS").is_none_or(|v| v != "0"))
 }
 
 /// Physical local VRAM bytes currently held by aliased RT heap chunks.
@@ -75,7 +75,7 @@ fn tiers(device: &ID3D12Device) -> (bool, i32) {
             heap_tier = opts.ResourceHeapTier.0,
             tiled_tier = tiled,
             supported = heap2 && tiled >= D3D12_TILED_RESOURCES_TIER_2.0,
-            "physical-page transient RT aliasing (VICTORY_ALIAS_TARGETS=0: off)"
+            "physical-page transient RT aliasing (MIRANDA_ALIAS_TARGETS=0: off)"
         );
         (heap2, tiled)
     })

@@ -1,4 +1,4 @@
-//! The title's frame rate (`VICTORY_FRAME_INTERVAL_MS`, off without it): the
+//! The title's frame rate (`MIRANDA_FRAME_INTERVAL_MS`, off without it): the
 //! rate the game asks for is a setting of its own, and two
 //! places in its code are changed at load to read another.
 //!
@@ -46,22 +46,22 @@
 /// (`miranda-gpu`'s `frame`), 0 for no wait at all. `None` if unset or
 /// malformed (said why).
 pub fn asked_interval_ms() -> Option<f64> {
-    let spec = std::env::var("VICTORY_FRAME_INTERVAL_MS").ok()?;
+    let spec = std::env::var("MIRANDA_FRAME_INTERVAL_MS").ok()?;
     let ms = parse_interval_ms(&spec);
     if ms.is_none() {
-        eprintln!("VIctory: VICTORY_FRAME_INTERVAL_MS={spec}: expected milliseconds from 0 (no wait) to 1000");
+        eprintln!("VIctory: MIRANDA_FRAME_INTERVAL_MS={spec}: expected milliseconds from 0 (no wait) to 1000");
     }
     ms
 }
 
-/// `VICTORY_FRAME_INTERVAL_US`, the same range the frame clock accepts
+/// `MIRANDA_FRAME_INTERVAL_US`, the same range the frame clock accepts
 /// (1,000..=1,000,000). The launcher sets 1000 for no cap. `None` if unset
 /// or outside that range (said why).
 pub fn asked_interval_us() -> Option<u64> {
-    let spec = std::env::var("VICTORY_FRAME_INTERVAL_US").ok()?;
+    let spec = std::env::var("MIRANDA_FRAME_INTERVAL_US").ok()?;
     let us = parse_interval_us(&spec);
     if us.is_none() {
-        eprintln!("VIctory: VICTORY_FRAME_INTERVAL_US={spec}: expected microseconds from 1000 to 1000000");
+        eprintln!("VIctory: MIRANDA_FRAME_INTERVAL_US={spec}: expected microseconds from 1000 to 1000000");
     }
     us
 }
@@ -79,7 +79,7 @@ pub fn parse_interval_ms(spec: &str) -> Option<f64> {
 
 /// The frame rate the title is given for an interval: `1000 / ms` rounded
 /// (16.667 â†’ 60, 8.333 â†’ 120, 33.333 â†’ 30), 0 for no wait (the title's own
-/// "no limit"). `VICTORY_TITLE_FPS=<rate>` gives it outright, `off` leaves the
+/// "no limit"). `MIRANDA_TITLE_FPS=<rate>` gives it outright, `off` leaves the
 /// title as it is (only our clock changes).
 pub fn title_rate(interval_ms: f64, title_fps: Option<&str>) -> Option<u32> {
     match title_fps.map(str::trim) {
@@ -155,7 +155,7 @@ pub const SITES: [Site; 3] = [
     },
 ];
 
-/// Title data worth seeing while it runs (`VICTORY_TIMER_LOG=1`): the frame
+/// Title data worth seeing while it runs (`MIRANDA_TIMER_LOG=1`): the frame
 /// time (+0x98f84ac) and the limiter's flag (+0x7453ec9).
 pub const FRAME_US: usize = 0x98f84ac;
 pub const LIMITER_ON: usize = 0x7453ec9;
@@ -228,7 +228,7 @@ pub unsafe fn apply(base: usize, size: usize, rate: u32, sites: &[Site]) -> Vec<
             })();
             let offset = format_args!("{:#x}", site.at);
             match done {
-                Patched::Done => tracing::info!(site = %offset, kind = ?site.kind, rate, "frame rate: the title's read of its frame rate setting patched (VICTORY_FRAME_INTERVAL_MS)"),
+                Patched::Done => tracing::info!(site = %offset, kind = ?site.kind, rate, "frame rate: the title's read of its frame rate setting patched (MIRANDA_FRAME_INTERVAL_MS)"),
                 Patched::Differs => tracing::warn!(site = %offset, "frame rate: not patched, the title's bytes there are not the ones expected (another build?)"),
                 Patched::Failed(why) => tracing::warn!(site = %offset, why, "frame rate: not patched"),
             }

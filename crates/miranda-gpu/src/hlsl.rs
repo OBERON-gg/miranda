@@ -48,7 +48,7 @@ pub(crate) fn compile_compute_by(
                     Ok((code, Compiler::Dxc))
                 }
                 Err(e) => {
-                    tracing::warn!(error = %e, "{name}: DXC failed too (VICTORY_DXC names dxcompiler.dll or its folder)");
+                    tracing::warn!(error = %e, "{name}: DXC failed too (MIRANDA_DXC names dxcompiler.dll or its folder)");
                     Err(e)
                 }
             }
@@ -74,7 +74,7 @@ pub(crate) fn compile_for(name: &str, source: &str, entry: &str, target: &str) -
                     Ok(code)
                 }
                 Err(e) => {
-                    tracing::warn!(error = %e, "{name} ({entry}): DXC failed too (VICTORY_DXC names dxcompiler.dll or its folder)");
+                    tracing::warn!(error = %e, "{name} ({entry}): DXC failed too (MIRANDA_DXC names dxcompiler.dll or its folder)");
                     Err(e)
                 }
             }
@@ -197,7 +197,7 @@ fn blob_bytes(blob: &ID3DBlob) -> &[u8] {
     }
 }
 
-/// `dxcompiler.dll`: at `VICTORY_DXC` (the DLL or its folder), beside the
+/// `dxcompiler.dll`: at `MIRANDA_DXC` (the DLL or its folder), beside the
 /// `dxil.dll` shader validation uses (the SDK ships them together), then in
 /// the executable's folder and System32.
 fn dxc_library() -> windows::core::Result<windows::Win32::Foundation::HMODULE> {
@@ -207,7 +207,7 @@ fn dxc_library() -> windows::core::Result<windows::Win32::Foundation::HMODULE> {
     };
     use windows::core::{HSTRING, w};
     let mut paths: Vec<std::path::PathBuf> = Vec::new();
-    if let Some(p) = std::env::var_os("VICTORY_DXC").map(std::path::PathBuf::from) {
+    if let Some(p) = std::env::var_os("MIRANDA_DXC").map(std::path::PathBuf::from) {
         paths.push(if p.is_dir() {
             p.join("dxcompiler.dll")
         } else {

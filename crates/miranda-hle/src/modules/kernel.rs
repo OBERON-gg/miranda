@@ -418,7 +418,7 @@ pub extern "C" fn __p___argv() -> *mut *mut *mut c_char {
 /// one of them busy such a thread ran once in four seconds or so, when the
 /// host's scheduler took pity, and the loading that waits for it with it
 /// (run stream-3: loads seen to be done 1.1 s late on average, 4.8 s at
-/// worst). `VICTORY_TITLE_PRIORITIES=0`: as the title sets them.
+/// worst). `MIRANDA_TITLE_PRIORITIES=0`: as the title sets them.
 fn title_priority(asked: i32) -> i32 {
     const IDLE: i32 = -15;
     const LOWEST: i32 = -2;
@@ -432,7 +432,7 @@ fn title_priority(asked: i32) -> i32 {
 /// [`title_priority`].
 pub extern "system" fn SetThreadPriority(thread: *mut c_void, priority: i32) -> i32 {
     static AS_SET: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let as_set = *AS_SET.get_or_init(|| std::env::var_os("VICTORY_TITLE_PRIORITIES").is_some_and(|v| v == "0"));
+    let as_set = *AS_SET.get_or_init(|| std::env::var_os("MIRANDA_TITLE_PRIORITIES").is_some_and(|v| v == "0"));
     let priority = if as_set { priority } else { title_priority(priority) };
     // SAFETY: the title passes a thread handle.
     unsafe { windows_sys::Win32::System::Threading::SetThreadPriority(thread, priority) }
@@ -448,7 +448,7 @@ pub struct GroupAffinity {
 
 /// The title pins its threads as on the console: told to the GPU side
 /// (`miranda_gpu::title_affinity`), which can keep our own threads off those
-/// processors (`VICTORY_PLACE_APART`, `VICTORY_PLACE_LANE`); the call itself
+/// processors (`MIRANDA_PLACE_APART`, `MIRANDA_PLACE_LANE`); the call itself
 /// is the host's. Biskwit/VIctory-reloaded's (commit d923220,
 /// GPL-3.0-or-later, as this).
 pub extern "system" fn SetThreadGroupAffinity(

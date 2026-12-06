@@ -1,5 +1,5 @@
 //! What shaders wrote goes into title memory on a few threads
-//! (`VICTORY_LAND`, on by default; `=0` merges piece by piece on the thread
+//! (`MIRANDA_LAND`, on by default; `=0` merges piece by piece on the thread
 //! that lands flights, as before).
 //!
 //! The relay's thread (`crate::host::relay`) was 58-60 ms of a 104 ms frame
@@ -22,7 +22,7 @@
 //! other copies; a landing is done, whole, before the title is told
 //! anything and before the next one starts (`Host::relay_land`).
 //!
-//! With `VICTORY_LAND_BESIDE` (on by default) title memory that is a view of
+//! With `MIRANDA_LAND_BESIDE` (on by default) title memory that is a view of
 //! the title's physical pages is written through a view of our own of the
 //! same pages ([`crate::inplace::beside`]). The guards (`crate::watch`) are
 //! read-only title views: they stay as they are, no protection changes, and
@@ -43,15 +43,15 @@ const JOB: usize = 256 << 10;
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var_os("VICTORY_LAND").is_none_or(|v| v != "0") && crate::safecopy::on() && crate::shadow::exact_back()
+        std::env::var_os("MIRANDA_LAND").is_none_or(|v| v != "0") && crate::safecopy::on() && crate::shadow::exact_back()
     })
 }
 
-/// How many threads land, the relay's own counted (`VICTORY_LAND_THREADS`).
+/// How many threads land, the relay's own counted (`MIRANDA_LAND_THREADS`).
 fn threads() -> usize {
     static THREADS: OnceLock<usize> = OnceLock::new();
     *THREADS.get_or_init(|| {
-        let asked = std::env::var("VICTORY_LAND_THREADS").ok().and_then(|v| v.trim().parse().ok());
+        let asked = std::env::var("MIRANDA_LAND_THREADS").ok().and_then(|v| v.trim().parse().ok());
         asked.unwrap_or_else(|| std::thread::available_parallelism().map_or(2, |n| n.get() / 4).clamp(1, 4)).clamp(1, 16)
     })
 }
@@ -59,14 +59,14 @@ fn threads() -> usize {
 /// Whether views of the title's pages are written through one of ours.
 fn beside_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_LAND_BESIDE").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_LAND_BESIDE").is_none_or(|v| v != "0"))
 }
 
 /// Whether pieces an earlier fetch holds as they are now are left out
-/// ([`Had`]; `VICTORY_LAND_SKIP=1`, off by default: counted either way).
+/// ([`Had`]; `MIRANDA_LAND_SKIP=1`, off by default: counted either way).
 pub(crate) fn skip_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_LAND_SKIP").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_LAND_SKIP").is_some_and(|v| v == "1"))
 }
 
 /// Since the last frame-rate line; microseconds first.
@@ -137,7 +137,7 @@ pub(crate) fn log(frames: f64) {
     if t[0] > 0.0 {
         tracing::info!(
             "blocks landed in beside the guards per frame: {:.0}, {:.0} of them held by the copy they were landed through, which takes \
-             them no more (VICTORY_LAND_TAKEN={})",
+             them no more (MIRANDA_LAND_TAKEN={})",
             t[0],
             t[1],
             u8::from(taken()),
@@ -150,7 +150,7 @@ pub(crate) fn log(frames: f64) {
     let ms = |i: usize| s[i] / 1000.0;
     let mb = |v: f64| v / (1 << 20) as f64;
     tracing::info!(
-        "landing per frame (VICTORY_LAND={}, {} threads): which pieces to fetch {:.2} ms, then the fetches (the relay's line); \
+        "landing per frame (MIRANDA_LAND={}, {} threads): which pieces to fetch {:.2} ms, then the fetches (the relay's line); \
          looking through copies in the PC's memory {:.2} ms beside them and {:.2} ms more; merging what was fetched {:.2} ms \
          ({:.2} ms on all threads, {:.0} jobs), merging the others {:.2} ms ({:.2} on all threads); of the threads' time \
          {:.2} ms waiting for the title's bytes going in, {:.2} ms opening or noting guards; then ranges done with {:.2} ms, \
@@ -175,8 +175,8 @@ pub(crate) fn log(frames: f64) {
     tracing::info!(
         "landed per frame: {:.0} pieces, {:.0} with a new byte; of their {:.0} pages of 4 KiB {:.0} with a new byte ({:.1} MB), \
          {:.1} MB in blocks of 32 bytes with one, {:.2} MB put as dwords; {:.0} pieces through a view of ours \
-         (VICTORY_LAND_BESIDE={}), {:.0} through the title's; {:.0} pages not there; asked for twice in a landing {:.1} MB; \
-         held already by an earlier fetch {:.0} pieces {:.1} MB (VICTORY_LAND_SKIP={})",
+         (MIRANDA_LAND_BESIDE={}), {:.0} through the title's; {:.0} pages not there; asked for twice in a landing {:.1} MB; \
+         held already by an earlier fetch {:.0} pieces {:.1} MB (MIRANDA_LAND_SKIP={})",
         s[stat::PIECES],
         s[stat::NEW_PIECES],
         s[stat::PAGES],
@@ -354,18 +354,18 @@ pub(crate) fn each(count: usize, f: &(dyn Fn(usize) + Sync)) {
 }
 
 /// [`Pool::each`] on threads kept for the title's bytes under flights' writes
-/// (`VICTORY_UNDER_THREADS`, 6 with this one).
+/// (`MIRANDA_UNDER_THREADS`, 6 with this one).
 pub(crate) fn each_under(count: usize, f: &(dyn Fn(usize) + Sync)) {
     static POOL: OnceLock<&'static Pool> = OnceLock::new();
     POOL.get_or_init(|| {
-        let threads = std::env::var("VICTORY_UNDER_THREADS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(6usize);
+        let threads = std::env::var("MIRANDA_UNDER_THREADS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(6usize);
         Pool::new("victory-under", threads.clamp(1, 16))
     })
     .each(count, f);
 }
 
 /// Calls `f` with every number below `count`, on this thread and on threads
-/// kept for making descriptors (`VICTORY_VIEW_THREADS`, 4 with this one, 6 for records; 1:
+/// kept for making descriptors (`MIRANDA_VIEW_THREADS`, 4 with this one, 6 for records; 1:
 /// on this one alone). Those for `records`, the heaps' records copied as
 /// bytes, are others than those for the views picked by index: submissions
 /// wait for the first, lists for the second, and each kept the other waiting.
@@ -373,7 +373,7 @@ pub(crate) fn each_view(records: bool, count: usize, f: &(dyn Fn(usize) + Sync))
     static POOLS: [OnceLock<&'static Pool>; 2] = [const { OnceLock::new() }; 2];
     POOLS[usize::from(records)]
         .get_or_init(|| {
-            let threads = std::env::var("VICTORY_VIEW_THREADS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(if records { 6usize } else { 4 });
+            let threads = std::env::var("MIRANDA_VIEW_THREADS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(if records { 6usize } else { 4 });
             Pool::new(if records { "victory-records" } else { "victory-views" }, threads.clamp(1, 16))
         })
         .each(count, f);
@@ -481,7 +481,7 @@ impl Had {
 }
 
 /// Whether a piece is put through a view of ours while the runtime changes
-/// a mapping too (`VICTORY_LAND_ANYTIME=0`: through the title's address, as
+/// a mapping too (`MIRANDA_LAND_ANYTIME=0`: through the title's address, as
 /// before).
 ///
 /// While the world streams a change is under way nearly all the time (pages
@@ -497,7 +497,7 @@ impl Had {
 /// fences are signalled after the landing).
 fn anytime() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_LAND_ANYTIME").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_LAND_ANYTIME").is_none_or(|v| v != "0"))
 }
 
 /// What a job wrote beside the guards, to be noted ([`Notes::flush`]).
@@ -516,7 +516,7 @@ pub(crate) struct Notes {
 unsafe impl Send for Notes {}
 
 /// Whether a copy a landing went through is noted as up to date with it
-/// (`VICTORY_LAND_TAKEN=0`: it is not, and the next refresh copies the 64
+/// (`MIRANDA_LAND_TAKEN=0`: it is not, and the next refresh copies the 64
 /// KiB again and sends them up to the card, as before).
 ///
 /// What a landing puts into title memory the copy holds already: the card
@@ -533,7 +533,7 @@ unsafe impl Send for Notes {}
 /// same bytes into both. Only where one copy alone landed in the block.
 fn taken() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_LAND_TAKEN").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_LAND_TAKEN").is_none_or(|v| v != "0"))
 }
 
 /// Since the last frame-rate line: blocks landed in beside the guards, and

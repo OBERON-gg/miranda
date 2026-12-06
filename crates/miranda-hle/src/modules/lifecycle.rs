@@ -104,16 +104,16 @@ const BACKDROP_PROP: PCWSTR = w!("victory.backdrop");
 /// Fullscreen, the English keyboard and the mouse capture are asked for
 /// (`=1`, or the F1 menu): left unset, the window and input stay as before.
 pub(super) fn enabled(name: &str) -> bool {
-    std::env::var_os(name).is_some_and(|v| v == "1" || (name == "VICTORY_FULLSCREEN" && v == "stretch"))
+    std::env::var_os(name).is_some_and(|v| v == "1" || (name == "MIRANDA_FULLSCREEN" && v == "stretch"))
 }
 
-/// Opts the process into Per-Monitor V2 DPI awareness (`VICTORY_DPI_AWARE=0`
+/// Opts the process into Per-Monitor V2 DPI awareness (`MIRANDA_DPI_AWARE=0`
 /// leaves Windows virtualization on) so high-DPI 4K and ultrawide displays
 /// report physical pixels instead of DWM-scaled coordinates.
 fn ensure_dpi_aware() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        if std::env::var_os("VICTORY_DPI_AWARE").is_some_and(|v| v == "0") {
+        if std::env::var_os("MIRANDA_DPI_AWARE").is_some_and(|v| v == "0") {
             return;
         }
         use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
@@ -209,11 +209,11 @@ fn spawn_backdrop(hwnd: HWND, screen_w: i32, screen_h: i32) {
 }
 
 fn fullscreen(hwnd: HWND, orig_w: i32, orig_h: i32) {
-    if !enabled("VICTORY_FULLSCREEN") {
+    if !enabled("MIRANDA_FULLSCREEN") {
         return;
     }
     ensure_dpi_aware();
-    let stretch = std::env::var_os("VICTORY_FULLSCREEN").is_some_and(|v| v == "stretch");
+    let stretch = std::env::var_os("MIRANDA_FULLSCREEN").is_some_and(|v| v == "stretch");
     // SAFETY: this thread owns the newly created top-level window.
     unsafe {
         let (cw, ch) = if orig_w > 0 && orig_h > 0 {
@@ -226,7 +226,7 @@ fn fullscreen(hwnd: HWND, orig_w: i32, orig_h: i32) {
                 (0, 0)
             }
         };
-        let (sw, sh) = std::env::var("VICTORY_FULLSCREEN_RES")
+        let (sw, sh) = std::env::var("MIRANDA_FULLSCREEN_RES")
             .ok()
             .as_deref()
             .and_then(parse_window_limit)
@@ -245,7 +245,7 @@ fn fullscreen(hwnd: HWND, orig_w: i32, orig_h: i32) {
             height,
             wm::SWP_FRAMECHANGED | wm::SWP_NOZORDER | wm::SWP_NOACTIVATE,
         );
-        let bars = std::env::var_os("VICTORY_FULLSCREEN_BARS").is_none_or(|v| v != "0");
+        let bars = std::env::var_os("MIRANDA_FULLSCREEN_BARS").is_none_or(|v| v != "0");
         if bars && cw >= 320 && ch >= 200 && (width < sw || height < sh) {
             spawn_backdrop(hwnd, sw, sh);
         }
@@ -261,7 +261,7 @@ fn fullscreen(hwnd: HWND, orig_w: i32, orig_h: i32) {
 
 fn english_input() {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse as kb;
-    if !enabled("VICTORY_IME_ENGLISH") {
+    if !enabled("MIRANDA_IME_ENGLISH") {
         return;
     }
     // SAFETY: enumerate loaded layouts; activate only on the window's thread.
@@ -293,7 +293,7 @@ static MOUSE_CAPTURE: std::sync::LazyLock<Mutex<MouseCapture>> =
 pub(crate) const WM_MOUSE_FREE: u32 = wm::WM_APP + 0x31;
 
 fn capture_mouse(hwnd: HWND, active: bool) {
-    if !enabled("VICTORY_MOUSE_CAPTURE") { return; }
+    if !enabled("MIRANDA_MOUSE_CAPTURE") { return; }
     // Esc let the mouse go: not held, whatever the focus.
     let active = active && !super::gameinput::mnk::mouse_free();
     let mut state = MOUSE_CAPTURE.lock().unwrap_or_else(|e| e.into_inner());
@@ -328,7 +328,7 @@ fn capture_mouse(hwnd: HWND, active: bool) {
 }
 
 pub(super) fn captured_mouse_delta() -> Option<(i64, i64)> {
-    if !enabled("VICTORY_MOUSE_CAPTURE") { return None; }
+    if !enabled("MIRANDA_MOUSE_CAPTURE") { return None; }
     let mut state = MOUSE_CAPTURE.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: sampling and warping serialize with capture/focus messages.
     unsafe {
@@ -336,7 +336,7 @@ pub(super) fn captured_mouse_delta() -> Option<(i64, i64)> {
         let mut point = POINT::default();
         if wm::GetCursorPos(&mut point) == 0 { state.reference = None; return None; }
         let point = (point.x, point.y);
-        let warp = std::env::var_os("VICTORY_MOUSE_WARP").is_some_and(|v| v == "1");
+        let warp = std::env::var_os("MIRANDA_MOUSE_WARP").is_some_and(|v| v == "1");
         let warped = (warp && wm::SetCursorPos(state.center.0, state.center.1) != 0)
             .then_some(state.center);
         Some(mouse_motion(&mut state.reference, point, warped))
@@ -407,7 +407,7 @@ pub extern "system" fn CreateWindowExA(
 /// the title: 3840x2160 on a Series X), which can exceed the host's screen.
 /// A top-level window larger than the work area is shrunk to fit, keeping
 /// its proportions, and centred; what it shows is scaled to it (the swap
-/// chain stretches). `VICTORY_WINDOW_MAX=WIDTHxHEIGHT` applies a smaller
+/// chain stretches). `MIRANDA_WINDOW_MAX=WIDTHxHEIGHT` applies a smaller
 /// limit without changing the title's render targets.
 fn fit(parent: HWND, x: i32, y: i32, width: i32, height: i32) -> (i32, i32, i32, i32) {
     if parent.is_null() && width >= 320 && height >= 200 {
@@ -446,12 +446,12 @@ fn parse_window_limit(value: &str) -> Option<(i32, i32)> {
 fn window_limit() -> Option<(i32, i32)> {
     static LIMIT: std::sync::OnceLock<Option<(i32, i32)>> = std::sync::OnceLock::new();
     *LIMIT.get_or_init(|| {
-        let value = std::env::var_os("VICTORY_WINDOW_MAX")?;
+        let value = std::env::var_os("MIRANDA_WINDOW_MAX")?;
         let parsed = value.to_str().and_then(parse_window_limit);
         if parsed.is_none() {
             tracing::warn!(
                 ?value,
-                "ignoring invalid VICTORY_WINDOW_MAX; expected positive WIDTHxHEIGHT"
+                "ignoring invalid MIRANDA_WINDOW_MAX; expected positive WIDTHxHEIGHT"
             );
         }
         parsed
@@ -645,7 +645,7 @@ fn constrain_then_suspend(constrain: &[Registration], suspend: &[Registration]) 
 
 /// Set in the environment of a relaunched `victory`: an inherited handle
 /// of the process it replaces.
-const RELAUNCHED_FROM: &str = "VICTORY_RELAUNCHED_FROM";
+const RELAUNCHED_FROM: &str = "MIRANDA_RELAUNCHED_FROM";
 
 /// Starts `victory` again with `args` (after the title has suspended); the
 /// new process waits until this one has ended.
@@ -700,7 +700,7 @@ pub fn wait_for_previous() {
 }
 
 fn end() {
-    // The summary of a timed run's window (`VICTORY_BENCH_WINDOW`), if it is not yet written.
+    // The summary of a timed run's window (`MIRANDA_BENCH_WINDOW`), if it is not yet written.
     #[cfg(windows)]
     miranda_gpu::bench_finish();
     // A pad left rumbling would run on until it is switched off.
@@ -717,7 +717,7 @@ fn end() {
 }
 
 pub(crate) fn module() -> HleModule {
-    // A timed run (`VICTORY_EXIT_AFTER_WORLD_S`, crates/miranda-gpu/src/bench.rs) ends the way a
+    // A timed run (`MIRANDA_EXIT_AFTER_WORLD_S`, crates/miranda-gpu/src/bench.rs) ends the way a
     // closed window does.
     #[cfg(windows)]
     let _ = miranda_gpu::EXIT_HOOK.set(|why| end_title(why, Box::new(|| {})));
@@ -744,7 +744,7 @@ mod tests {
 
     #[test]
     fn mouse_reference_handles_focus_reset_and_warp() {
-        if !enabled("VICTORY_MOUSE_CAPTURE") { assert_eq!(captured_mouse_delta(), None); }
+        if !enabled("MIRANDA_MOUSE_CAPTURE") { assert_eq!(captured_mouse_delta(), None); }
         let mut reference = None;
         assert_eq!(mouse_motion(&mut reference, (480, 390), None), (0, 0));
         assert_eq!(mouse_motion(&mut reference, (500, 400), None), (20, 10));
@@ -915,7 +915,7 @@ mod tests {
         let mut text = [0u16; 16];
         // SAFETY: our window; the buffer holds 16 characters.
         unsafe {
-            assert_eq!(wm::GetWindowLongW(hwnd, wm::GWL_STYLE) as u32 & wm::WS_POPUP != 0, enabled("VICTORY_FULLSCREEN"));
+            assert_eq!(wm::GetWindowLongW(hwnd, wm::GWL_STYLE) as u32 & wm::WS_POPUP != 0, enabled("MIRANDA_FULLSCREEN"));
             wm::SetWindowTextW(hwnd, w!("after"));
             let n = wm::GetWindowTextW(hwnd, text.as_mut_ptr(), 16);
             assert_eq!(String::from_utf16_lossy(&text[..n as usize]), "after");

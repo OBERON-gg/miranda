@@ -169,7 +169,7 @@ mod imp {
             CreateThread, INFINITE, Sleep, WaitForSingleObject,
         };
 
-        const CHILD: &str = "VICTORY_HOST_LOCK_CHILD";
+        const CHILD: &str = "MIRANDA_HOST_LOCK_CHILD";
         static ARMED: AtomicBool = AtomicBool::new(false);
         static IN_ATTACH: AtomicBool = AtomicBool::new(false);
         static STARTED: AtomicBool = AtomicBool::new(false);

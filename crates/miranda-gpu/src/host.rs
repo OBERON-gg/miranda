@@ -2,7 +2,7 @@
 //! window to present on.
 //!
 //! shortcut: every submission is waited for, so CPU and GPU never overlap
-//! (unless `VICTORY_LATE_WAIT=1`, see [`late`]);
+//! (unless `MIRANDA_LATE_WAIT=1`, see [`late`]);
 //! overlap them with per-submission fences once more than clears run.
 
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -51,7 +51,7 @@ pub(crate) struct Host {
     dsvs: ID3D12DescriptorHeap,
     dsv_size: u32,
     next_dsv: AtomicU32,
-    /// With `VICTORY_D3D12_DEBUG` set (diagnostics builds): the debug
+    /// With `MIRANDA_D3D12_DEBUG` set (diagnostics builds): the debug
     /// layer's messages.
     messages: Option<ID3D12InfoQueue>,
     next_rtv: AtomicU32,
@@ -149,7 +149,7 @@ pub(crate) fn available_physical_ram() -> Option<u64> {
 /// longest idle first): none but those of ten minutes while what is in use
 /// of the card (`used`: without what our own blocks have free, with what is
 /// kept free for others) is under 88 % of its budget, else enough to come
-/// down to 85 %. `VICTORY_TEXTURE_KEEP=0`: [`vram_idle_ms`]' older rule,
+/// down to 85 %. `MIRANDA_TEXTURE_KEEP=0`: [`vram_idle_ms`]' older rule,
 /// all that are idle; `=1`: that rule with its two longer times.
 ///
 /// (By those times everything idle for 2.5 s went from 75 % of the budget
@@ -190,10 +190,10 @@ pub(crate) fn vram_keep_below(budget: u64, used: u64, line: u64) -> (u64, u64) {
 /// With room on the card nothing has to go: in session play-1125-0127 88,000
 /// of them (31 GB) went after 5 s with 7 GB of the card free, and 24,700
 /// (12 GB) had to be made and uploaded again.
-/// `VICTORY_TEXTURE_KEEP=0`: 5 s there too, as before.
+/// `MIRANDA_TEXTURE_KEEP=0`: 5 s there too, as before.
 pub(crate) fn vram_idle_ms(video_memory: Option<[u64; 4]>) -> u64 {
     static KEEP: OnceLock<bool> = OnceLock::new();
-    let keep = *KEEP.get_or_init(|| std::env::var_os("VICTORY_TEXTURE_KEEP").is_none_or(|v| v != "0"));
+    let keep = *KEEP.get_or_init(|| std::env::var_os("MIRANDA_TEXTURE_KEEP").is_none_or(|v| v != "0"));
     vram_idle_for(video_memory, keep)
 }
 
@@ -224,7 +224,7 @@ fn vram_idle_for(video_memory: Option<[u64; 4]>, keep: bool) -> u64 {
 }
 
 /// Whether new memory is made resident, and waited for, before anything can
-/// name it (on by default; `VICTORY_WAIT_RESIDENT=0`: as before). A heap or
+/// name it (on by default; `MIRANDA_WAIT_RESIDENT=0`: as before). A heap or
 /// resource of the default kind is resident once it is made, but its
 /// mapping into the card's address space is work of the system's that runs
 /// later: only lists sent after it wait for it. Lists sent before run on,
@@ -234,17 +234,17 @@ fn vram_idle_for(video_memory: Option<[u64; 4]>, keep: bool) -> u64 {
 /// lay in a texture made in the same tenth of a second, in a new block).
 fn wait_resident() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_WAIT_RESIDENT").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_WAIT_RESIDENT").is_none_or(|v| v != "0"))
 }
 
 /// Whether plain buffers are waited for as well ([`wait_resident`]).
-/// `VICTORY_WAIT_RESIDENT=textures` waits for texture blocks and textures
+/// `MIRANDA_WAIT_RESIDENT=textures` waits for texture blocks and textures
 /// only: the device losses above lay in texture blocks, and the waits for
 /// buffers are most of them (an RTX 4090 run: 59,000 waits, 18.1 s, the
 /// longest 1.2 s; on an RTX 3080, 212,000 waits, 60.8 s, Belobug issue #346).
 fn wait_resident_buffers() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_WAIT_RESIDENT").is_none_or(|v| v != "0" && v != "textures"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_WAIT_RESIDENT").is_none_or(|v| v != "0" && v != "textures"))
 }
 
 /// The flag memory is made with that [`resident`] waits for.
@@ -352,7 +352,7 @@ pub(crate) fn mapped(device: &ID3D12Device) -> windows::core::Result<()> {
     let n = MAPPED[0].load(Ordering::Relaxed);
     if n == 1 || n.is_multiple_of(200) {
         tracing::info!(
-            "new card memory waited for until it is mapped (VICTORY_WAIT_RESIDENT=0: not), since the start: {n} times, {:.1} ms, the longest {:.1} ms",
+            "new card memory waited for until it is mapped (MIRANDA_WAIT_RESIDENT=0: not), since the start: {n} times, {:.1} ms, the longest {:.1} ms",
             MAPPED[1].load(Ordering::Relaxed) as f64 / 1000.0,
             MAPPED[2].load(Ordering::Relaxed) as f64 / 1000.0
         );
@@ -445,7 +445,7 @@ pub(crate) fn resident(device: &ID3D12Device, object: &impl Interface) -> window
     if n >= 1000 * (SAID.load(Ordering::Relaxed) + 1) {
         SAID.store(n / 1000, Ordering::Relaxed);
         tracing::info!(
-            "new memory waited for (VICTORY_WAIT_RESIDENT=0: not), since the start: {n} times, {:.1} ms, the longest {:.1} ms",
+            "new memory waited for (MIRANDA_WAIT_RESIDENT=0: not), since the start: {n} times, {:.1} ms, the longest {:.1} ms",
             RESIDENT[1].load(Ordering::Relaxed) as f64 / 1000.0,
             RESIDENT[2].load(Ordering::Relaxed) as f64 / 1000.0
         );
@@ -457,7 +457,7 @@ pub(crate) fn resident(device: &ID3D12Device, object: &impl Interface) -> window
 static RESIDENT: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
 
 /// Whether memory the card was given stays with it while there is room (on
-/// by default; `VICTORY_KEEP_FREED=0`: it is given back as before). A shader
+/// by default; `MIRANDA_KEEP_FREED=0`: it is given back as before). A shader
 /// that reads past a view (a raw load through a typed, structured or
 /// constant buffer view has no end on AMD: `indirect::tests::raw_loads_past_views`)
 /// or through a slot that shows wrong data reads whatever lies there, and
@@ -470,7 +470,7 @@ static RESIDENT: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic:
 /// scratch chunks.
 pub(crate) fn keep_freed() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_KEEP_FREED").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_KEEP_FREED").is_none_or(|v| v != "0"))
 }
 
 /// Effective idle timeout (in milliseconds) for system-RAM caches (staging
@@ -526,12 +526,12 @@ pub(crate) fn references(object: &impl Interface) -> u32 {
 /// Once a second, before a submission starts: lets go of what nothing
 /// names any more (copies of windows of title memory, staging buffers,
 /// host copies of textures the title fills).
-/// `VICTORY_SWEEP=0` keeps everything, as before.
+/// `MIRANDA_SWEEP=0` keeps everything, as before.
 fn sweep() {
-    // The in-place probe and census, if asked for (`VICTORY_INPLACE_PROBE`).
+    // The in-place probe and census, if asked for (`MIRANDA_INPLACE_PROBE`).
     crate::inplace::tick();
     static ON: OnceLock<bool> = OnceLock::new();
-    if !*ON.get_or_init(|| std::env::var_os("VICTORY_SWEEP").is_none_or(|v| v != "0")) {
+    if !*ON.get_or_init(|| std::env::var_os("MIRANDA_SWEEP").is_none_or(|v| v != "0")) {
         return;
     }
     static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -627,12 +627,12 @@ pub(crate) fn retire_resources(objects: Vec<ID3D12Resource>) {
 /// is reset, about two frames: the device losses of the night of 2026-11-25
 /// were page faults in memory nothing of ours named any more, at no command
 /// in particular. Objects let go while nothing runs wait as well: lists
-/// recorded and not yet sent may name them. `VICTORY_BURY_LAG=0`: not.
+/// recorded and not yet sent may name them. `MIRANDA_BURY_LAG=0`: not.
 fn bury_lag() -> u64 {
     static LAG: OnceLock<u64> = OnceLock::new();
     *LAG.get_or_init(|| {
         let default = if crate::residency::limited_host_ram() { 16 } else { 64 };
-        std::env::var("VICTORY_BURY_LAG").ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+        std::env::var("MIRANDA_BURY_LAG").ok().and_then(|v| v.parse().ok()).unwrap_or(default)
     })
 }
 
@@ -670,14 +670,14 @@ static RETIREMENTS: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atom
 /// the pass that happens to notice first names only the view it was at:
 /// the three such losses of runs 72, 73 and 82 each came within 5 ms of a
 /// pipeline library call that no line of the log tied to them.
-/// `VICTORY_TRAIL=0`: nothing is kept and nothing is said.
+/// `MIRANDA_TRAIL=0`: nothing is kept and nothing is said.
 static TRAIL: Mutex<std::collections::VecDeque<(u64, u32, String)>> = Mutex::new(std::collections::VecDeque::new());
 /// The entries kept.
 const TRAIL_MOST: usize = 96;
 
 fn trail_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_TRAIL").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_TRAIL").is_none_or(|v| v != "0"))
 }
 
 /// Microseconds since the first call.
@@ -933,7 +933,7 @@ pub fn on_failure(report: fn(&str) -> !) {
 }
 
 /// Ends the run on a host GPU failure: what failed, the removal reason and
-/// the debug layer's first error, if any (`VICTORY_D3D12_DEBUG=1` in a
+/// the debug layer's first error, if any (`MIRANDA_D3D12_DEBUG=1` in a
 /// diagnostics build names the command).
 pub(crate) fn fail(what: std::fmt::Arguments) -> ! {
     let mut text = what.to_string();
@@ -946,7 +946,7 @@ pub(crate) fn fail(what: std::fmt::Arguments) -> ! {
         match host.log_messages() {
             Some(first) => text.push_str(&format!("; debug layer: {first}")),
             None if host.messages.is_none() => text.push_str(
-                "; a diagnostics build with VICTORY_D3D12_DEBUG=1 names the command",
+                "; a diagnostics build with MIRANDA_D3D12_DEBUG=1 names the command",
             ),
             None => {}
         }
@@ -972,7 +972,7 @@ pub(crate) fn made_host() -> Option<&'static Host> {
 /// The host GPU, created on first use; `None` without one (a run then
 /// behaves as before: nothing executes).
 /// The most of the card's memory taken as this process's budget, in bytes, whatever the system
-/// gives (`VICTORY_VRAM_BUDGET_MB=<n>`, 2048 at least; not given: the system's budget). The
+/// gives (`MIRANDA_VRAM_BUDGET_MB=<n>`, 2048 at least; not given: the system's budget). The
 /// texture queue's line, the card copies of title buffers and what is kept for render targets
 /// are all sized from the budget, so a smaller one leaves the rest of the card to other
 /// programs, and keeps a card with little memory from being filled to the point where the
@@ -980,9 +980,9 @@ pub(crate) fn made_host() -> Option<&'static Host> {
 fn vram_budget_cap() -> Option<u64> {
     static CAP: OnceLock<Option<u64>> = OnceLock::new();
     *CAP.get_or_init(|| {
-        let mb = std::env::var("VICTORY_VRAM_BUDGET_MB").ok()?.trim().parse::<u64>().ok()?;
+        let mb = std::env::var("MIRANDA_VRAM_BUDGET_MB").ok()?.trim().parse::<u64>().ok()?;
         let mb = mb.max(2048);
-        tracing::info!(mb, "the card's memory: no more than this is taken as the budget (VICTORY_VRAM_BUDGET_MB)");
+        tracing::info!(mb, "the card's memory: no more than this is taken as the budget (MIRANDA_VRAM_BUDGET_MB)");
         Some(mb << 20)
     })
 }
@@ -1003,7 +1003,7 @@ pub(crate) fn host() -> Option<&'static Host> {
     .as_ref()
 }
 
-/// `VICTORY_PIX=1`: the newest PIX on Windows GPU capturer
+/// `MIRANDA_PIX=1`: the newest PIX on Windows GPU capturer
 /// (`%ProgramFiles%\Microsoft PIX\<version>\WinPixGpuCapturer.dll`) is loaded
 /// before the device is made, as Microsoft's
 /// `PIXLoadLatestWinPixGpuCapturerLibrary` does, so that the PIX app (Attach)
@@ -1018,7 +1018,7 @@ pub(crate) fn host() -> Option<&'static Host> {
 /// capture stopped it with Windows' free commit falling under 4 GB.
 fn load_pix_capturer() {
     use std::os::windows::ffi::OsStrExt;
-    if !crate::switch::on("VICTORY_PIX") {
+    if !crate::switch::on("MIRANDA_PIX") {
         return;
     }
     let root = std::env::var_os("ProgramFiles")
@@ -1036,7 +1036,7 @@ fn load_pix_capturer() {
         .filter(|p| p.join("WinPixGpuCapturer.dll").is_file())
         .max_by_key(|p| p.file_name().map(version).unwrap_or_default());
     let Some(dir) = newest else {
-        tracing::warn!(root = %root.display(), "VICTORY_PIX=1: no PIX GPU capturer found (install PIX on Windows)");
+        tracing::warn!(root = %root.display(), "MIRANDA_PIX=1: no PIX GPU capturer found (install PIX on Windows)");
         return;
     };
     let path = dir.join("WinPixGpuCapturer.dll");
@@ -1044,12 +1044,12 @@ fn load_pix_capturer() {
     // SAFETY: a NUL-terminated path; the module stays loaded for the process.
     let module = unsafe { windows_sys::Win32::System::LibraryLoader::LoadLibraryW(wide.as_ptr()) };
     if module.is_null() {
-        tracing::warn!(path = %path.display(), error = %std::io::Error::last_os_error(), "VICTORY_PIX=1: the PIX GPU capturer did not load");
+        tracing::warn!(path = %path.display(), error = %std::io::Error::last_os_error(), "MIRANDA_PIX=1: the PIX GPU capturer did not load");
     } else {
         tracing::info!(
             path = %path.display(),
             pid = std::process::id(),
-            "VICTORY_PIX=1: PIX GPU capturer loaded; capture from the PIX app (Attach to this pid, then GPU Capture)"
+            "MIRANDA_PIX=1: PIX GPU capturer loaded; capture from the PIX app (Attach to this pid, then GPU Capture)"
         );
     }
 }
@@ -1059,18 +1059,18 @@ fn create() -> anyhow::Result<Host> {
     // SAFETY: plain D3D12 object creation with valid descriptions.
     unsafe {
         // The debug layer only in builds with diagnostics.
-        let debug = cfg!(feature = "diagnostics") && crate::switch::on("VICTORY_D3D12_DEBUG");
+        let debug = cfg!(feature = "diagnostics") && crate::switch::on("MIRANDA_D3D12_DEBUG");
         if debug {
             let mut layer: Option<ID3D12Debug> = None;
             match D3D12GetDebugInterface(&mut layer) {
                 Ok(()) => layer.iter().for_each(|l| l.EnableDebugLayer()),
                 Err(e) => tracing::warn!(error = %e, "no D3D12 debug layer"),
             }
-            // GPU-based validation (`VICTORY_D3D12_GBV`): out-of-range
+            // GPU-based validation (`MIRANDA_D3D12_GBV`): out-of-range
             // descriptor heap indices and the like become messages naming
             // the command instead of page faults. Without state tracking
             // (directly indexed textures are not transitioned).
-            if crate::switch::on("VICTORY_D3D12_GBV")
+            if crate::switch::on("MIRANDA_D3D12_GBV")
                 && let Some(l) = &layer
             {
                 if let Ok(d1) = l.cast::<ID3D12Debug1>() {
@@ -1108,21 +1108,21 @@ fn create() -> anyhow::Result<Host> {
         // Diagnostics: the software adapter, on which a shader's wild access
         // is an access violation in this process (a crash report with the
         // address and instruction) instead of a GPU fault and driver reset.
-        if cfg!(feature = "diagnostics") && crate::switch::on("VICTORY_D3D12_WARP") {
+        if cfg!(feature = "diagnostics") && crate::switch::on("MIRANDA_D3D12_WARP") {
             let adapter = warp_adapter().context("selecting the WARP adapter")?;
             D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device)
                 .context("D3D12CreateDevice(WARP, FL 12_0, ID3D12Device)")?;
             tracing::info!("host device on the software adapter (WARP)");
         } else {
             // The card the monitor is on, else the one with the most memory (or the one
-            // VICTORY_ADAPTER names), not Windows' first adapter, which is
+            // MIRANDA_ADAPTER names), not Windows' first adapter, which is
             // often an integrated GPU.
             if let Some((adapter, name, own)) = miranda_shader::emit::host::hardware_adapter()
                 && D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device)
                     .inspect_err(|e| tracing::warn!(adapter = %name, error = %e, "D3D12CreateDevice(selected adapter, FL 12_0, ID3D12Device) failed"))
                     .is_ok()
             {
-                tracing::info!(adapter = %name, own_memory_mb = own >> 20, "host device on the card the monitor is on, else the one with the most memory of its own (VICTORY_ADAPTER names another)");
+                tracing::info!(adapter = %name, own_memory_mb = own >> 20, "host device on the card the monitor is on, else the one with the most memory of its own (MIRANDA_ADAPTER names another)");
             }
             if device.is_none() {
                 D3D12CreateDevice(None, D3D_FEATURE_LEVEL_12_0, &mut device)
@@ -1135,7 +1135,7 @@ fn create() -> anyhow::Result<Host> {
             .ok_or_else(windows::core::Error::empty)
             .context("D3D12CreateDevice returned an empty device")?;
         require_direct_heaps(&device);
-        // Before anything is made with it (`VICTORY_RECORD`).
+        // Before anything is made with it (`MIRANDA_RECORD`).
         #[cfg(feature = "diagnostics")]
         crate::replay::record::from_env(&device);
         // Before anything else has a static sampler (`pipeline::samplers`): the
@@ -1144,7 +1144,7 @@ fn create() -> anyhow::Result<Host> {
         // run drew a white-painted material black with the pipelines `victory
         // warm` had compiled (launcher run rel4, 2026-11-27).
         crate::pipeline::samplers::prime(&device);
-        // `VICTORY_D3D12_BACKGROUND=0`: the runtime's background work (the
+        // `MIRANDA_D3D12_BACKGROUND=0`: the runtime's background work (the
         // driver compiling shaders again on the "D3D Background Thread"s,
         // for minutes after pipelines were made or loaded) is switched off.
         // An experiment: while those threads ran, the same shot took
@@ -1152,7 +1152,7 @@ fn create() -> anyhow::Result<Host> {
         // stopped (run 54, 08:32:01 to 08:32:06). Left as it is by default:
         // whether the card is slower with the shaders it then keeps is not
         // known.
-        if std::env::var_os("VICTORY_D3D12_BACKGROUND").is_some_and(|v| v == "0")
+        if std::env::var_os("MIRANDA_D3D12_BACKGROUND").is_some_and(|v| v == "0")
             && let Ok(device6) = device.cast::<ID3D12Device6>()
         {
             let set = device6.SetBackgroundProcessingMode(
@@ -1161,7 +1161,7 @@ fn create() -> anyhow::Result<Host> {
                 None,
                 None,
             );
-            tracing::info!(ok = set.is_ok(), "the host's background shader work is switched off (VICTORY_D3D12_BACKGROUND=0)");
+            tracing::info!(ok = set.is_ok(), "the host's background shader work is switched off (MIRANDA_D3D12_BACKGROUND=0)");
         }
         // the widest wave the GPU runs: 32 (NVIDIA) gets console wave64 compute programs whose
         // cross-lane code stays in 32-lane halves translated for waves of 32
@@ -1181,7 +1181,7 @@ fn create() -> anyhow::Result<Host> {
             tracing::info!(
                 nvidia,
                 forms = miranda_shader::emit::host_float(),
-                "float forms written for an NVIDIA card, on one alone (VICTORY_HOST_FLOAT)"
+                "float forms written for an NVIDIA card, on one alone (MIRANDA_HOST_FLOAT)"
             );
         }
         // Every translated shader is SM 6.6: below it each pipeline is refused (E_INVALIDARG),
@@ -1201,8 +1201,8 @@ fn create() -> anyhow::Result<Host> {
         let messages = debug
             .then(|| device.cast::<ID3D12InfoQueue>().ok())
             .flatten();
-        // Streamline is given the device (DLSS, `VICTORY_DLSS`); for frame
-        // generation (`VICTORY_FRAMEGEN`) the direct queue is made through
+        // Streamline is given the device (DLSS, `MIRANDA_DLSS`); for frame
+        // generation (`MIRANDA_FRAMEGEN`) the direct queue is made through
         // its device proxy.
         let queue: ID3D12CommandQueue = match crate::streamline::device_made(&device) {
             Some(queue) => queue,
@@ -1369,7 +1369,7 @@ mod tests {
         }
     }
 
-    /// Views the runtime keeps in its books alone (`VICTORY_SOFT_VIEWS`) are
+    /// Views the runtime keeps in its books alone (`MIRANDA_SOFT_VIEWS`) are
     /// placeholders to the host: their bytes are read from their pages,
     /// beside memory read as before and memory that is not there (zeros),
     /// and they count as committed.
@@ -1568,7 +1568,7 @@ pub(crate) struct HostList {
     /// ([`crate::indirect::merge`]), and its execution if it is held back.
     indirect_run: Mutex<Option<(crate::indirect::merge::Run, Option<crate::indirect::merge::Held>)>>,
     /// The card's time per pipeline: this recording's stamps
-    /// ([`shadertime`], `VICTORY_GPU_SHADERS`).
+    /// ([`shadertime`], `MIRANDA_GPU_SHADERS`).
     pub(crate) shader_stamps: Mutex<shadertime::ListStamps>,
     /// Whether an execution is held back.
     holding: std::sync::atomic::AtomicBool,
@@ -1596,7 +1596,7 @@ pub(crate) struct HostList {
     /// data without marker texts), with the host GPU range a copy reads.
     #[cfg(feature = "diagnostics")]
     notes: std::sync::Arc<Mutex<Vec<Note>>>,
-    /// With `VICTORY_GPU_TIMING`: a GPU timestamp before each noted command
+    /// With `MIRANDA_GPU_TIMING`: a GPU timestamp before each noted command
     /// and at the end, and where they are read back.
     #[cfg(feature = "diagnostics")]
     stamps: OnceLock<Option<(ID3D12QueryHeap, ID3D12Resource)>>,
@@ -1611,7 +1611,7 @@ type Prelude = (ID3D12CommandAllocator, ID3D12GraphicsCommandList);
 /// a list costing the driver about 2.9 MB of the PC's memory at creation. A
 /// prelude is used only while its list's submission runs, so a list takes
 /// one then and gives it back at its reset; the lists in the air hold
-/// theirs. `VICTORY_PRELUDE_POOL=0`: each list keeps its own, as before.
+/// theirs. `MIRANDA_PRELUDE_POOL=0`: each list keeps its own, as before.
 /// (Each with when its allocator was made, for [`allocator_trim`].)
 static PRELUDES: Mutex<Vec<(Prelude, u64)>> = Mutex::new(Vec::new());
 
@@ -1628,7 +1628,7 @@ const PRELUDES_KEPT: usize = 256;
 
 fn prelude_pool() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PRELUDE_POOL").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PRELUDE_POOL").is_none_or(|v| v != "0"))
 }
 
 /// Preludes alive (held by a list or kept), for the memory line.
@@ -1636,11 +1636,11 @@ pub(crate) static PRELUDES_ALIVE: std::sync::atomic::AtomicU64 = std::sync::atom
 
 /// Whether the new host list each of the title's lists gets when it is
 /// submitted is left open for the title's next reset ([`HostList::leave_open`];
-/// `VICTORY_FRESH_OPEN=0`: closed at once and reset again, as before). What
+/// `MIRANDA_FRESH_OPEN=0`: closed at once and reset again, as before). What
 /// runs on the card is the same: those lists are empty either way.
 fn fresh_open() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_FRESH_OPEN").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_FRESH_OPEN").is_none_or(|v| v != "0"))
 }
 
 /// Since the last frame line: host lists left open ([`fresh_open`]), the
@@ -1653,7 +1653,7 @@ fn fresh_open_line(frames: f64) {
     let [open, kept, closed] = [0, 1, 2].map(|i| FRESH_OPEN[i].swap(0, Ordering::Relaxed) as f64 / frames);
     if open + kept + closed > 0.0 {
         tracing::info!(
-            "new host lists for the title's lists left open per frame (VICTORY_FRESH_OPEN=0: closed at once): {open:.1}, \
+            "new host lists for the title's lists left open per frame (MIRANDA_FRESH_OPEN=0: closed at once): {open:.1}, \
              {kept:.1} resets of the title found them so and had nothing to undo, {closed:.2} closed after all"
         );
     }
@@ -1664,17 +1664,17 @@ fn fresh_open_line(frames: f64) {
 /// it; lists that name no texture never have one, and every host list was
 /// made with one all the same: twice the host objects per list, for the
 /// title's 630 lists and for every list made anew.
-/// `VICTORY_LAZY_PRELUDE=0`: made with the list, as before.
+/// `MIRANDA_LAZY_PRELUDE=0`: made with the list, as before.
 fn lazy_prelude() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_LAZY_PRELUDE").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_LAZY_PRELUDE").is_none_or(|v| v != "0"))
 }
 
 // Allocator trim: memory stack by skornuta (skornuta/victory-memory-stack 57fb136, GPL-3.0),
 // patches 13 and 17.
 
 /// Whether host command allocators are taken anew now and then
-/// (`VICTORY_ALLOCATOR_TRIM=1`; off by default), and after how many
+/// (`MIRANDA_ALLOCATOR_TRIM=1`; off by default), and after how many
 /// seconds. A D3D12 command allocator never gives back the memory of the
 /// most its list ever recorded into it: a list that once took a loading
 /// frame's commands keeps that for the run, and upstream 1,600 of them
@@ -1682,7 +1682,7 @@ fn lazy_prelude() -> bool {
 /// beside the card's own. With the switch a list's reset (and a prelude's,
 /// before it records again: the only moments its allocator holds nothing
 /// that runs) takes a new allocator when the one it has is
-/// `VICTORY_ALLOCATOR_TRIM_S` seconds old (30, 5 to 3600), and the old one
+/// `MIRANDA_ALLOCATOR_TRIM_S` seconds old (30, 5 to 3600), and the old one
 /// goes behind the submissions still running ([`retire`]). Idle pooled
 /// lists not taken for that long go too (`crate::list`), and every ten
 /// seconds the spare scratch chunks nobody took all that while
@@ -1691,8 +1691,8 @@ fn lazy_prelude() -> bool {
 pub(crate) fn allocator_trim() -> Option<u64> {
     static S: OnceLock<Option<u64>> = OnceLock::new();
     *S.get_or_init(|| {
-        std::env::var_os("VICTORY_ALLOCATOR_TRIM").is_some_and(|v| v == "1").then(|| {
-            std::env::var("VICTORY_ALLOCATOR_TRIM_S")
+        std::env::var_os("MIRANDA_ALLOCATOR_TRIM").is_some_and(|v| v == "1").then(|| {
+            std::env::var("MIRANDA_ALLOCATOR_TRIM_S")
                 .ok()
                 .and_then(|v| v.trim().parse().ok())
                 .unwrap_or(30u64)
@@ -2148,21 +2148,21 @@ fn record_twin_copy(
     }
 }
 
-/// Whether device-removed data is on (`VICTORY_D3D12_DRED`, diagnostics
+/// Whether device-removed data is on (`MIRANDA_D3D12_DRED`, diagnostics
 /// builds).
 pub(crate) fn dred_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| cfg!(feature = "diagnostics") && crate::switch::on("VICTORY_D3D12_DRED") && !dred_faults() && !dred_light())
+    *ON.get_or_init(|| cfg!(feature = "diagnostics") && crate::switch::on("MIRANDA_D3D12_DRED") && !dred_faults() && !dred_light())
 }
 
 /// Breadcrumbs and the faulting address, but no markers and no texts
-/// (`VICTORY_D3D12_DRED=light`): which list a removed device stopped in, at
+/// (`MIRANDA_D3D12_DRED=light`): which list a removed device stopped in, at
 /// which of its commands, and the pipelines the list binds; formatting a text
 /// for every command is what makes the whole of it slow.
 pub(crate) fn dred_light() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        cfg!(feature = "diagnostics") && std::env::var_os("VICTORY_D3D12_DRED").is_some_and(|v| v == "light")
+        cfg!(feature = "diagnostics") && std::env::var_os("MIRANDA_D3D12_DRED").is_some_and(|v| v == "light")
     })
 }
 
@@ -2172,12 +2172,12 @@ pub(crate) fn dred_any() -> bool {
 }
 
 /// Whether only the faulting address of a removed device is kept
-/// (`VICTORY_D3D12_DRED=faults`): no breadcrumbs, no markers and no texts, so
+/// (`MIRANDA_D3D12_DRED=faults`): no breadcrumbs, no markers and no texts, so
 /// it costs next to nothing and can stay on while the title is played.
 pub(crate) fn dred_faults() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        cfg!(feature = "diagnostics") && std::env::var_os("VICTORY_D3D12_DRED").is_some_and(|v| v == "faults")
+        cfg!(feature = "diagnostics") && std::env::var_os("MIRANDA_D3D12_DRED").is_some_and(|v| v == "faults")
     })
 }
 
@@ -2216,20 +2216,20 @@ static MESH_GROUPS: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atom
 static BUDGET_NOTES: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
 /// Whether a list's indirect-work budget lives in the card's own memory
-/// (`VICTORY_INDIRECT_CARD_BUDGET=0` keeps it in memory the CPU maps, as
+/// (`MIRANDA_INDIRECT_CARD_BUDGET=0` keeps it in memory the CPU maps, as
 /// before). The clamp charges it with atomics, at least two in a row for
 /// every clamp; in mapped memory on a card of its own each of them
 /// crosses the bus.
 fn card_budget() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_INDIRECT_CARD_BUDGET").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_INDIRECT_CARD_BUDGET").is_none_or(|v| v != "0"))
 }
 
 // Indirect budgets packed: memory stack by skornuta (skornuta/victory-memory-stack 57fb136,
 // GPL-3.0), patch 23.
 
 /// Whether host lists' indirect-work budgets in memory the CPU maps share
-/// buffers (`VICTORY_BUDGET_PACK=1`; off by default). Those words are 256
+/// buffers (`MIRANDA_BUDGET_PACK=1`; off by default). Those words are 256
 /// bytes, and each list made a shared buffer of its own for them: a
 /// committed buffer takes 64 KiB, and 602 of them held 37 MB in the first
 /// area upstream. With the switch a list's mapped budget is a 256-byte slot
@@ -2245,7 +2245,7 @@ fn card_budget() -> bool {
 /// buffer of its own: other lists sharing it would see those barriers.
 fn budget_pack() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_BUDGET_PACK").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_BUDGET_PACK").is_some_and(|v| v == "1"))
 }
 
 /// The bytes of one budget, and of one buffer of [`BUDGET_SLABS`].
@@ -2335,17 +2335,17 @@ impl Budget {
 }
 
 /// Whether each list of a submission runs and is timed on its own, slow
-/// ones logged with their commands (`VICTORY_GPU_TIMING`, diagnostics
-/// builds; the commands are noted with `VICTORY_D3D12_DRED` on).
+/// ones logged with their commands (`MIRANDA_GPU_TIMING`, diagnostics
+/// builds; the commands are noted with `MIRANDA_D3D12_DRED` on).
 #[cfg(feature = "diagnostics")]
 fn timing() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| crate::switch::on("VICTORY_GPU_TIMING"))
+    *ON.get_or_init(|| crate::switch::on("MIRANDA_GPU_TIMING"))
 }
 
 /// Names a host object for the device-removed report, which names the
 /// allocations a page fault hit (only with device-removed data on), or for
-/// the frame recorder (`VICTORY_RECORD`).
+/// the frame recorder (`MIRANDA_RECORD`).
 pub(crate) fn name(object: &impl Interface, text: impl FnOnce() -> String) {
     #[cfg(feature = "diagnostics")]
     if crate::book::on()
@@ -2458,10 +2458,10 @@ const SPARE_KEPT: u64 = 1 << 30;
 /// host lists of held submissions, which live for one submission, each
 /// made theirs anew: some 57 upload buffers of 4 MiB made, zeroed and
 /// freed per frame of gameplay (run 60).
-/// `VICTORY_SCRATCH_POOL=0`: chunks of 4 MiB kept by their list, as before.
+/// `MIRANDA_SCRATCH_POOL=0`: chunks of 4 MiB kept by their list, as before.
 fn scratch_pool() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_SCRATCH_POOL").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_SCRATCH_POOL").is_none_or(|v| v != "0"))
 }
 
 /// Things of some sizes that nothing holds now, kept for whoever next asks
@@ -2528,14 +2528,14 @@ static SPARE: Mutex<Spare<Chunk>> = Mutex::new(Spare::new());
 
 /// Whether pooled [`HostList`] scratch chunks (`<= SCRATCH_CHUNK`) use CPU
 /// write-back (`L0`) memory instead of write-combined upload memory
-/// (`VICTORY_SCRATCH_WB=1`; opt-in by default until discrete AMD/Intel PCIe
+/// (`MIRANDA_SCRATCH_WB=1`; opt-in by default until discrete AMD/Intel PCIe
 /// snoop behavior is measured). Scratch chunks hold a small hot working set
 /// (~4–12 MiB of constant buffers, draw arguments, and uniforms) that fits in
 /// L3/3D V-Cache, cutting batch fill and command translation latency while
 /// staying coherent for GPU reads.
 fn scratch_wb() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_SCRATCH_WB").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_SCRATCH_WB").is_some_and(|v| v == "1"))
 }
 
 /// A scratch chunk of `size` bytes: one kept ([`SPARE`]) or a new one.
@@ -2599,7 +2599,7 @@ fn give_chunks(chunks: Vec<(Chunk, u64)>) {
             }
         }
     }
-    // With `VICTORY_ALLOCATOR_TRIM=1`, every ten seconds: the chunks kept all
+    // With `MIRANDA_ALLOCATOR_TRIM=1`, every ten seconds: the chunks kept all
     // that while and never taken go too (memory stack by skornuta,
     // skornuta/victory-memory-stack 57fb136, GPL-3.0). No list holds them.
     if allocator_trim().is_some() {
@@ -2631,14 +2631,14 @@ pub(crate) static SPARE_TRIMMED: std::sync::atomic::AtomicU64 = std::sync::atomi
 static UPLOAD_SPARE: [Mutex<Spare<Chunk>>; 2] = [const { Mutex::new(Spare::new()) }; 2];
 
 /// The most bytes [`UPLOAD_SPARE`] keeps of each kind
-/// (`VICTORY_UPLOAD_POOL_MB`, 1024; 0: no pool, a buffer per copy as
+/// (`MIRANDA_UPLOAD_POOL_MB`, 1024; 0: no pool, a buffer per copy as
 /// before). Every copy a list recorded made a buffer of its own and waited
 /// for it to be resident: 19,324 shared buffers and 9.3 s of waits in a
 /// 5-minute session (RTX 4090).
 fn upload_pool_most() -> u64 {
     static MB: OnceLock<u64> = OnceLock::new();
     *MB.get_or_init(|| {
-        std::env::var("VICTORY_UPLOAD_POOL_MB").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(1024)
+        std::env::var("MIRANDA_UPLOAD_POOL_MB").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(1024)
     }) << 20
 }
 
@@ -2888,7 +2888,7 @@ unsafe fn card_pass(list: &ID3D12GraphicsCommandList, span: &crate::shadow::Card
 
 /// Whether the pieces hashed again after ranges were sent up to a copy in
 /// the card's memory are hashed in runs of pieces that touch, each piece
-/// once (`VICTORY_CARD_REHASH_RUNS=1`; off by default), and not in a pass
+/// once (`MIRANDA_CARD_REHASH_RUNS=1`; off by default), and not in a pass
 /// per range sent up.
 ///
 /// These passes are ours, they run on the card before every submission's
@@ -2898,7 +2898,7 @@ unsafe fn card_pass(list: &ID3D12GraphicsCommandList, span: &crate::shadow::Card
 /// a fetch that finds nothing and loses no shader write.
 fn rehash_runs() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_CARD_REHASH_RUNS").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_CARD_REHASH_RUNS").is_some_and(|v| v == "1"))
 }
 
 /// Since the last frame-rate line, of our own passes over copies in the
@@ -2907,7 +2907,7 @@ fn rehash_runs() -> bool {
 static CARD_PASSES: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
 
 /// Whether what shaders wrote to copies in the card's memory is merged
-/// into title memory on several threads (`VICTORY_WIDE_MERGE=1`; off by
+/// into title memory on several threads (`MIRANDA_WIDE_MERGE=1`; off by
 /// default). The pieces the card's compare found differing come down in
 /// one fetch and were then merged one after the other on the thread that
 /// settles: about 630 pieces and 40 MB a frame (run 104), each compared
@@ -2917,7 +2917,7 @@ static CARD_PASSES: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atom
 /// landings do not come here: `crate::land` has threads of its own.)
 fn wide_merge() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_WIDE_MERGE").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_WIDE_MERGE").is_some_and(|v| v == "1"))
 }
 
 /// One declared range of a copy in the card's memory, in a submission.
@@ -3097,7 +3097,7 @@ impl Drop for Deferred {
 }
 
 /// Whether a queue's submissions go to the card without a wait for each
-/// (`VICTORY_LATE_WAIT=1`; off by default, and off in the timing run, which
+/// (`MIRANDA_LATE_WAIT=1`; off by default, and off in the timing run, which
 /// waits for every list on its own).
 ///
 /// Every submission was prepared, sent, waited for and copied back before
@@ -3147,14 +3147,14 @@ pub(crate) fn late() -> bool {
     late_stage() > 0
 }
 
-/// `VICTORY_LATE_WAIT`: 0 (off), 1, or 2 ([`late_exact`]).
+/// `MIRANDA_LATE_WAIT`: 0 (off), 1, or 2 ([`late_exact`]).
 fn late_stage() -> u8 {
     static STAGE: OnceLock<u8> = OnceLock::new();
     *STAGE.get_or_init(|| {
-        if std::env::var_os("VICTORY_GPU_TIMING").is_some() {
+        if std::env::var_os("MIRANDA_GPU_TIMING").is_some() {
             return 0;
         }
-        match std::env::var("VICTORY_LATE_WAIT").as_deref() {
+        match std::env::var("MIRANDA_LATE_WAIT").as_deref() {
             Ok("1") => 1,
             Ok("2") => 2,
             Ok("3") => 3,
@@ -3165,7 +3165,7 @@ fn late_stage() -> u8 {
     })
 }
 
-/// Stage 2 of [`late`] (`VICTORY_LATE_WAIT=2`): point 3 of its list is no
+/// Stage 2 of [`late`] (`MIRANDA_LATE_WAIT=2`): point 3 of its list is no
 /// longer a point. Where the title wrote a page that lies in a range a
 /// flight's shaders may write, the bytes the title changed are found (the
 /// page as it is now against what the copy held when the flight was
@@ -3188,7 +3188,7 @@ fn late_exact() -> bool {
     late_stage() > 1
 }
 
-/// Stage 3 of [`late`] (`VICTORY_LATE_WAIT=3`: stage 2, and the present is
+/// Stage 3 of [`late`] (`MIRANDA_LATE_WAIT=3`: stage 2, and the present is
 /// no longer a point where flights are settled). The copy to the back
 /// buffer is sent as a flight of its own (`Host::execute_own`, a list of
 /// its own for each present in the air) and the swap chain is told to
@@ -3206,8 +3206,8 @@ pub(crate) fn late_free_present() -> bool {
     late_stage() > 2
 }
 
-/// The relay's first stage (`VICTORY_RELAY=1`; off by default; it turns
-/// [`late`] on at stage 3 unless `VICTORY_LATE_WAIT` says another stage,
+/// The relay's first stage (`MIRANDA_RELAY=1`; off by default; it turns
+/// [`late`] on at stage 3 unless `MIRANDA_LATE_WAIT` says another stage,
 /// and is off with it, in the timing run and with kept snapshots).
 ///
 /// With [`late`] alone every settle does three things on the thread that
@@ -3243,7 +3243,7 @@ pub(crate) fn relay() -> bool {
     *ON.get_or_init(|| late_stage() > 0 && crate::shadow::relay())
 }
 
-/// The relay's second stage (`VICTORY_RELAY=2`): a submission that reads
+/// The relay's second stage (`MIRANDA_RELAY=2`): a submission that reads
 /// title memory a flight's shaders may write (a title buffer copy, a fill
 /// of upload memory, a texture) waits only until the flights that declared
 /// that memory have landed, not for everything in the air; and at
@@ -3251,14 +3251,14 @@ pub(crate) fn relay() -> bool {
 /// both wait for everything.
 fn relay_exact() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    // Stage 2 unless `VICTORY_RELAY=1` asks for the first one (the default
+    // Stage 2 unless `MIRANDA_RELAY=1` asks for the first one (the default
     // since the walls of the first room were found drawn in every run with
     // this set and in fewer than half without it).
-    *ON.get_or_init(|| relay() && std::env::var_os("VICTORY_RELAY").is_none_or(|v| v == "2"))
+    *ON.get_or_init(|| relay() && std::env::var_os("MIRANDA_RELAY").is_none_or(|v| v == "2"))
 }
 
 /// Whether the pieces the relay fetches from the card's memory come over the
-/// card's copy queue (`VICTORY_RELAY_COPY=1`) and not over the queue that
+/// card's copy queue (`MIRANDA_RELAY_COPY=1`) and not over the queue that
 /// draws.
 ///
 /// On the drawing queue a fetch runs behind whatever was sent meanwhile,
@@ -3275,7 +3275,7 @@ fn relay_exact() -> bool {
 /// may be in what is fetched, as before.
 fn relay_copy() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_RELAY_COPY").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_RELAY_COPY").is_some_and(|v| v == "1"))
 }
 
 /// Told when something joins [`LINE`], for the thread that lands flights
@@ -3372,7 +3372,7 @@ mod relay_tests {
 }
 
 /// The most host lists in the air before the flights are settled
-/// (`VICTORY_LATE_WAIT_LISTS`, 256; `=128` is the value before: with the
+/// (`MIRANDA_LATE_WAIT_LISTS`, 256; `=128` is the value before: with the
 /// relay it stopped the submitting thread twice a frame for 92-103 ms in
 /// all while the card stood idle 64-113 ms a frame, runs 158, 159 and 162;
 /// 32 settled the flights three times a
@@ -3384,17 +3384,17 @@ mod relay_tests {
 fn late_most() -> usize {
     static MOST: OnceLock<usize> = OnceLock::new();
     *MOST.get_or_init(|| {
-        std::env::var("VICTORY_LATE_WAIT_LISTS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(256).max(1)
+        std::env::var("MIRANDA_LATE_WAIT_LISTS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(256).max(1)
     })
 }
 
 /// Whether a submission with bottom-of-pipe writes may fly
-/// (`VICTORY_LATE_WAIT_WRITES=0`: it is settled as soon as it is sent, so
+/// (`MIRANDA_LATE_WAIT_WRITES=0`: it is settled as soon as it is sent, so
 /// the title is told at once, as before; for telling a title that polls
 /// such a value from one that does not).
 fn late_writes() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_LATE_WAIT_WRITES").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_LATE_WAIT_WRITES").is_none_or(|v| v != "0"))
 }
 
 /// Per host copy, the ranges a submission's shaders may write, as declared
@@ -3568,7 +3568,7 @@ fn late_blocked(runs: &[&HostList]) -> Option<usize> {
 
 /// Whether a small fill of upload memory, or copy of a title buffer, goes on without waiting for
 /// flights when the title itself wrote the memory since they were given it
-/// (`VICTORY_FILL_TITLE=1`; off by default).
+/// (`MIRANDA_FILL_TITLE=1`; off by default).
 ///
 /// The title's 174 MB heap is declared written as a whole (a root view has
 /// no size), and the title keeps a ring of constants in it: one fill of 480
@@ -3588,7 +3588,7 @@ fn late_blocked(runs: &[&HostList]) -> Option<usize> {
 fn fill_is_titles(src: usize, len: usize) -> bool {
     const SMALL: usize = 64 << 10;
     static ON: OnceLock<bool> = OnceLock::new();
-    let on = *ON.get_or_init(|| std::env::var_os("VICTORY_FILL_TITLE").is_some_and(|v| v == "1"));
+    let on = *ON.get_or_init(|| std::env::var_os("MIRANDA_FILL_TITLE").is_some_and(|v| v == "1"));
     on && len <= SMALL && (crate::watch::written_since_taken(src, len) || !crate::watch::landed_lately(src, len, 600))
 }
 
@@ -3861,7 +3861,7 @@ fn stale_of(
 }
 
 /// How many parts of submissions, and lists, the line's thread gives to the
-/// host as one (`VICTORY_JOIN_PARTS=<n>`; off by default, 1; `VICTORY_JOIN_LISTS`,
+/// host as one (`MIRANDA_JOIN_PARTS=<n>`; off by default, 1; `MIRANDA_JOIN_LISTS`,
 /// 48).
 ///
 /// The idea is fxceless/victory-fork's, commit 39731795 (GPL-3.0-or-later, as
@@ -3882,9 +3882,9 @@ pub(crate) fn joins() -> (usize, usize) {
 fn joins_asked() -> (usize, usize) {
     static MOST: OnceLock<(usize, usize)> = OnceLock::new();
     let of = |name: &str| std::env::var(name).ok().and_then(|v| v.trim().parse::<usize>().ok());
-    let (parts, lists) = *MOST.get_or_init(|| (of("VICTORY_JOIN_PARTS").unwrap_or(1).max(1), of("VICTORY_JOIN_LISTS").unwrap_or(48).max(1)));
+    let (parts, lists) = *MOST.get_or_init(|| (of("MIRANDA_JOIN_PARTS").unwrap_or(1).max(1), of("MIRANDA_JOIN_LISTS").unwrap_or(48).max(1)));
     #[cfg(feature = "diagnostics")]
-    if let Some(on) = crate::ab::pick("VICTORY_JOIN_PARTS") {
+    if let Some(on) = crate::ab::pick("MIRANDA_JOIN_PARTS") {
         return (if on { 8 } else { 1 }, lists);
     }
     (parts, lists)
@@ -3921,7 +3921,7 @@ pub(crate) fn will_meet(list: &HostList, wait: &crate::list::ValueWait) -> bool 
 
 /// Whether a submission sent ahead is cut before its first list that waits
 /// for flights, and the lists in front of it go to the card at once
-/// (`VICTORY_SEND_FREE_FIRST=1`; off by default).
+/// (`MIRANDA_SEND_FREE_FIRST=1`; off by default).
 ///
 /// The card stood 37 ms a frame with nothing of ours queued while the
 /// submitting thread worked, in a play run of 2026-11-27 (game
@@ -3932,7 +3932,7 @@ pub(crate) fn will_meet(list: &HostList, wait: &crate::list::ValueWait) -> bool 
 /// and prepares the rest.
 fn send_free_first() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| crate::switch::on("VICTORY_SEND_FREE_FIRST"))
+    *ON.get_or_init(|| crate::switch::on("MIRANDA_SEND_FREE_FIRST"))
 }
 
 /// Since the last frame-rate line ([`send_free_first`]): submissions cut,
@@ -4103,13 +4103,13 @@ pub(crate) fn settle_now(why: usize) {
 }
 
 /// Whether flights that may write pages land before the pages are remapped
-/// ([`land_before_remap`]; `VICTORY_LAND_BEFORE_REMAP=0` leaves it out, as
+/// ([`land_before_remap`]; `MIRANDA_LAND_BEFORE_REMAP=0` leaves it out, as
 /// before it was there: the remap is made at once and such a flight lands
 /// behind it). On by default, as in the fork it comes from; not run in the
 /// game here, so the switch is there to tell what it changes.
 fn lands_before_remap() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_LAND_BEFORE_REMAP").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_LAND_BEFORE_REMAP").is_none_or(|v| v != "0"))
 }
 
 /// Title memory `[address, address + len)` is about to show other physical
@@ -4118,7 +4118,7 @@ fn lands_before_remap() -> bool {
 /// write that memory land first, so that what they wrote goes to the pages
 /// it was written to; landed after the remap, it went to the pages mapped
 /// in their place (another resource's, which the title shows at other
-/// addresses too). `VICTORY_LAND_BEFORE_REMAP=0` turns it off
+/// addresses too). `MIRANDA_LAND_BEFORE_REMAP=0` turns it off
 /// ([`lands_before_remap`]).
 ///
 /// Ported from Steenax6/VIctory-NVID 20315a5. From a thread of the title's
@@ -4280,16 +4280,16 @@ fn late_threads() {
         tracing::info!(
             most = late_most(),
             writes = late_writes(),
-            "submissions are sent to the card without a wait for each (VICTORY_LATE_WAIT=1)"
+            "submissions are sent to the card without a wait for each (MIRANDA_LATE_WAIT=1)"
         );
         if relay() {
             // Without it nothing would ever land.
             if let Err(e) = std::thread::Builder::new().name("victory-relay".into()).spawn(relay_worker) {
-                fail(format_args!("no thread to land submissions sent ahead (VICTORY_RELAY=1): {e}"));
+                fail(format_args!("no thread to land submissions sent ahead (MIRANDA_RELAY=1): {e}"));
             }
             tracing::info!(
                 exact = relay_exact(),
-                "what shaders wrote is copied back by a thread of its own, beside the submitting thread (VICTORY_RELAY=1)"
+                "what shaders wrote is copied back by a thread of its own, beside the submitting thread (MIRANDA_RELAY=1)"
             );
         }
     });
@@ -4374,7 +4374,7 @@ fn relay_worker() {
     };
     // SAFETY: a plain event of our own.
     let Ok(event) = (unsafe { CreateEventW(None, false, false, None) }) else {
-        fail(format_args!("no event for the thread that lands submissions sent ahead (VICTORY_RELAY=1)"));
+        fail(format_args!("no event for the thread that lands submissions sent ahead (MIRANDA_RELAY=1)"));
     };
     let mut fetch: Option<RelayFetch> = None;
     loop {
@@ -4535,7 +4535,7 @@ fn late_line(frames: f64) {
          settled for: a synchronous submission or present {:.1} (pages remapped under flights' writes {:.1}), the card had run them {:.1}, a wait for a memory value {:.1}, \
          title memory changed under shader writes {:.1}, title memory read {:.1} (by a buffer copy {:.1}, a fill of upload memory {:.1}, \
          a texture {:.1}), a step of ours {:.1}, {} lists in the air {:.1}, \
-         bottom-of-pipe writes (VICTORY_LATE_WAIT_WRITES=0) {:.1}, a blocking fence wait {:.1}; \
+         bottom-of-pipe writes (MIRANDA_LATE_WAIT_WRITES=0) {:.1}, a blocking fence wait {:.1}; \
          {:.1} waits for memory values met by a flight's bottom-of-pipe write, {:.1} fence signals set behind flights",
         s[0],
         s[1],
@@ -4561,7 +4561,7 @@ fn late_line(frames: f64) {
     if send_free_first() {
         let f: Vec<f64> = FREE_FIRST.iter().map(|f| f.swap(0, Ordering::Relaxed) as f64 / frames).collect();
         tracing::info!(
-            "submissions cut in front of their first list that waits for flights, per frame (VICTORY_SEND_FREE_FIRST=1): {:.1},              {:.1} lists sent in front of {:.1}",
+            "submissions cut in front of their first list that waits for flights, per frame (MIRANDA_SEND_FREE_FIRST=1): {:.1},              {:.1} lists sent in front of {:.1}",
             f[0],
             f[1],
             f[2]
@@ -4587,7 +4587,7 @@ fn late_line(frames: f64) {
     if relay() {
         let r: Vec<f64> = RELAY_STATS.iter().map(|r| r.swap(0, Ordering::Relaxed) as f64 / frames).collect();
         tracing::info!(
-            "the relay per frame (VICTORY_RELAY=1): {:.1} flights landed in {:.1} landings by the thread that copies back, \
+            "the relay per frame (MIRANDA_RELAY=1): {:.1} flights landed in {:.1} landings by the thread that copies back, \
              beside the submitting thread; that thread waited {:.1} ms for the card with nothing to land and {:.1} ms for \
              fetches of card copies' pieces, and was {:.1} ms landing in all (the frame line's \"copying back\" is its time; \
              \"settles\" above are waits of other threads for it)",
@@ -4604,7 +4604,7 @@ fn late_line(frames: f64) {
         if send::own() {
             let t: Vec<f64> = send::STATS.iter().map(|r| r.swap(0, Ordering::Relaxed) as f64 / frames).collect();
             tracing::info!(
-                "bytes of submissions' own sent up per frame (VICTORY_SEND_OWN): {:.1} MB in {:.0} runs, {:.0} words in scatters; {:.2} ms \
+                "bytes of submissions' own sent up per frame (MIRANDA_SEND_OWN): {:.1} MB in {:.0} runs, {:.0} words in scatters; {:.2} ms \
                  taking them out of the CPU sides",
                 t[0] / (1 << 20) as f64,
                 t[1],
@@ -4615,7 +4615,7 @@ fn late_line(frames: f64) {
         let t: Vec<f64> = torn::STATS.iter().map(|r| r.swap(0, Ordering::Relaxed) as f64 / frames).collect();
         if t[0] > 0.0 {
             tracing::info!(
-                "fetched pieces checked per frame (VICTORY_FETCH_CHECK): {:.1}, of which {:.2} were not what their flight ended                  with (caught while a later flight was at them, or title bytes went up meanwhile); {:.2} were found whole when                  fetched again",
+                "fetched pieces checked per frame (MIRANDA_FETCH_CHECK): {:.1}, of which {:.2} were not what their flight ended                  with (caught while a later flight was at them, or title bytes went up meanwhile); {:.2} were found whole when                  fetched again",
                 t[0],
                 t[1],
                 t[2],
@@ -4627,7 +4627,7 @@ fn late_line(frames: f64) {
         let t: Vec<f64> = place::STATS.iter().map(|r| r.swap(0, Ordering::Relaxed) as f64 / frames).collect();
         let constants = place::CONSTANTS.swap(0, Ordering::Relaxed) as f64 / frames;
         tracing::info!(
-            "title buffer copies at their place in the lists, per frame (VICTORY_COPIES_IN_PLACE): {:.1} of {:.1} KB, {:.1} of them out \
+            "title buffer copies at their place in the lists, per frame (MIRANDA_COPIES_IN_PLACE): {:.1} of {:.1} KB, {:.1} of them out \
              of what shaders wrote; {:.2} copies into textures out of what shaders wrote; {:.1} constants read in place",
             t[0],
             t[1] / 1024.0,
@@ -4644,7 +4644,7 @@ fn late_line(frames: f64) {
     if late_exact() {
         let [pages, runs, bytes] = crate::shadow::merged_stats().map(|n| n as f64 / frames);
         tracing::info!(
-            "title bytes put in under flights' shader writes per frame (VICTORY_LATE_WAIT=2): {pages:.0} pages looked at, \
+            "title bytes put in under flights' shader writes per frame (MIRANDA_LATE_WAIT=2): {pages:.0} pages looked at, \
              {runs:.0} changed runs, {:.2} MB",
             bytes / (1 << 20) as f64
         );
@@ -4730,7 +4730,7 @@ mod late_tests {
 }
 
 /// Whether a title buffer copy that continues the one recorded before it
-/// in its list becomes one step with it (`VICTORY_JOIN_COPIES=1`; off by
+/// in its list becomes one step with it (`MIRANDA_JOIN_COPIES=1`; off by
 /// default).
 ///
 /// Each copy is done at submission through the kernel, which reports a
@@ -4749,7 +4749,7 @@ mod late_tests {
 /// only the copy that held it did.
 fn join_copies() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_JOIN_COPIES").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_JOIN_COPIES").is_some_and(|v| v == "1"))
 }
 
 /// Since the last frame-rate line: title buffer copies recorded, and those
@@ -4773,7 +4773,7 @@ fn continues(last: (usize, usize, usize), next: (usize, usize, usize)) -> bool {
 /// See [`HostList::defer_gpu_write`].
 fn declare_once() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("VICTORY_DECLARE_ONCE").map_or(true, |v| v != "0"))
+    *ON.get_or_init(|| std::env::var("MIRANDA_DECLARE_ONCE").map_or(true, |v| v != "0"))
 }
 
 /// The ranges the shaders of `runs` may write, per host copy, as declared.
@@ -4802,18 +4802,18 @@ fn declared_writes(runs: &[&HostList]) -> Vec<Declared> {
     back
 }
 
-/// The walls trace (`VICTORY_WALLS_TRACE=1` or `2`; off by default): log
+/// The walls trace (`MIRANDA_WALLS_TRACE=1` or `2`; off by default): log
 /// lines that say what the title's CPU was given while it decided whether
 /// the camera is in a room. The values of the small read-backs
 /// ([`read_backs`]), the frame's main pass by scissor rectangle with its
 /// culling dispatches (`draw.rs`, `walls_census`), the shader-written
 /// buffers merged into title memory (`shadow.rs`, `walls_merged`), host
 /// copies found stale after their refresh (`shadow.rs`; only with
-/// `VICTORY_REFRESH_CHECK=1` as well: it costs about 100 ms a frame), and, in the
+/// `MIRANDA_REFRESH_CHECK=1` as well: it costs about 100 ms a frame), and, in the
 /// runtime, the read requests that fail (with 2: every request).
 pub(crate) fn walls_trace() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_WALLS_TRACE").is_some_and(|v| v == "1" || v == "2"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_WALLS_TRACE").is_some_and(|v| v == "1" || v == "2"))
 }
 
 /// After `list` has run: the texels its read-backs copied into host
@@ -5710,14 +5710,14 @@ impl Host {
             return;
         }
         let Some(f) = fetch.as_mut() else {
-            fail(format_args!("no list, fence or event to fetch what shaders wrote to the card's memory (VICTORY_RELAY=1)"));
+            fail(format_args!("no list, fence or event to fetch what shaders wrote to the card's memory (MIRANDA_RELAY=1)"));
         };
         if f.buffer.as_ref().is_none_or(|b| b.2 < total) {
             let size = total.next_multiple_of(16 << 20);
             f.buffer = self.shared_buffer(size).map(|(buffer, data)| (buffer, data as usize, size));
         }
         let Some((buffer, data, _)) = f.buffer.clone() else {
-            fail(format_args!("no memory to fetch what shaders wrote to the card's memory ({total} bytes, VICTORY_RELAY=1)"));
+            fail(format_args!("no memory to fetch what shaders wrote to the card's memory ({total} bytes, MIRANDA_RELAY=1)"));
         };
         f.sent += 1;
         let ((allocator, list), fence, event, sent) = (f.list.clone(), f.fence.clone(), f.event, f.sent);
@@ -5770,7 +5770,7 @@ impl Host {
         };
         let after = match ran {
             Ok(after) => after,
-            Err(e) => fail(format_args!("what shaders wrote to the card's memory could not be fetched ({e}, VICTORY_RELAY=1)")),
+            Err(e) => fail(format_args!("what shaders wrote to the card's memory could not be fetched ({e}, MIRANDA_RELAY=1)")),
         };
         let us = waiting.elapsed().as_micros() as u64;
         RELAY_STATS[3].fetch_add(us, Ordering::Relaxed);
@@ -5865,7 +5865,7 @@ impl Host {
                 if unsafe { self.device.GetDeviceRemovedReason() }.is_err() {
                     let runs: Vec<&HostList> = flights.iter().flat_map(|f| f.order.iter().map(|&i| f.lists[i].host())).collect();
                     fail(format_args!(
-                        "host GPU device removed after {} submissions sent ahead (VICTORY_RELAY=1) of {} lists{}{}",
+                        "host GPU device removed after {} submissions sent ahead (MIRANDA_RELAY=1) of {} lists{}{}",
                         flights.len(),
                         runs.len(),
                         self.removal_data(&runs),
@@ -6133,7 +6133,7 @@ impl Host {
 
     /// Runs a closed internal upload-only host list synchronously without
     /// draining title queues (`queue::before_sync`), so it is deadlock-safe
-    /// when invoked from `VICTORY_THIN=1` worker threads. Settles in-flight
+    /// when invoked from `MIRANDA_THIN=1` worker threads. Settles in-flight
     /// GPU work and waits for the upload list's fence before returning.
     pub(crate) fn execute_sync_internal(&self, list: &HostList) {
         let _ = self.submit(&[list], &[], false);
@@ -6360,7 +6360,7 @@ impl Host {
                         .flat_map(|f| f.order.iter().map(|&i| f.lists[i].host()))
                         .collect();
                     fail(format_args!(
-                        "host GPU device removed after {flights} submissions sent ahead (VICTORY_LATE_WAIT=1) of {} lists{}{}",
+                        "host GPU device removed after {flights} submissions sent ahead (MIRANDA_LATE_WAIT=1) of {} lists{}{}",
                         runs.len(),
                         self.removal_data(&runs),
                         last_notes(&runs)
@@ -6507,7 +6507,7 @@ impl Host {
         let ahead = Split::begin();
         SPLIT[11].fetch_add(called.elapsed().as_nanos() as u64, Ordering::Relaxed);
         let mut batch = Batch::reused();
-        // `VICTORY_ASK_FIRST`: the submission's one asking begun now, on a
+        // `MIRANDA_ASK_FIRST`: the submission's one asking begun now, on a
         // thread of its own, beside the planning and the look at flights
         // below; it is waited for where it was made before.
         let asked_first = (late && crate::watch::first() && !upcheck::on()).then(|| {
@@ -6608,7 +6608,7 @@ impl Host {
         }
         let behind = late && flying();
         stage.next("submit: gathering what to ask about");
-        // The helpers awake from here to the end (`VICTORY_PASSES_HOT`,
+        // The helpers awake from here to the end (`MIRANDA_PASSES_HOT`,
         // `crate::shadow::passes_hot_us`): this submission's passes find
         // them so, the waking overlapping the asking below.
         let _hot = crate::shadow::hot();
@@ -6630,7 +6630,7 @@ impl Host {
         // frame line (run 92 showed them twice, "preparing" 250 ms for 135).
         let mut settled = std::time::Duration::ZERO;
         // One write-watch asking for everything the submission refreshes
-        // (`VICTORY_ASK_ONCE`): per copy, the span of its refreshed ranges.
+        // (`MIRANDA_ASK_ONCE`): per copy, the span of its refreshed ranges.
         if crate::watch::once() {
             batch.copy_spans(runs);
             let Batch { spans, ranges, .. } = &mut batch;
@@ -6689,7 +6689,7 @@ impl Host {
             batch.refresh_ahead(runs, |list, i| own.as_ref().is_some_and(|own| own.takes(list, i)));
         }
         stage.next("submit: the lists' steps");
-        // The card's own times between the kinds of lists (`VICTORY_GPU_SPLIT`):
+        // The card's own times between the kinds of lists (`MIRANDA_GPU_SPLIT`):
         // only for a submission that goes out as one, with one signal.
         if late && gpusplit::on() {
             // SAFETY: a plain query of this host's fence.
@@ -6699,7 +6699,7 @@ impl Host {
         for (r, list) in runs.iter().enumerate() {
             list.run_deferred(&mut batch, &air, |i| own.as_ref().is_some_and(|own| own.takes(list, i)));
             firsts.push(lists.len());
-            // (None unless `VICTORY_PRELUDE_UPLOADS=1`.)
+            // (None unless `MIRANDA_PRELUDE_UPLOADS=1`.)
             let uploads = list.prelude_uploads(&mut batch);
             if let Some(prelude) = list.prelude(&uploads, this_submission) {
                 if let Some(stamp) = stamper.as_mut().and_then(|s| s.stamp(self, gpusplit::Kind::Prelude)) {
@@ -6844,7 +6844,7 @@ impl Host {
             working(was_working);
             return Some((submitted, sent));
         }
-        // Diagnostics: each list on its own, timed (`VICTORY_GPU_TIMING`).
+        // Diagnostics: each list on its own, timed (`MIRANDA_GPU_TIMING`).
         #[cfg(feature = "diagnostics")]
         let groups: Vec<&[Option<ID3D12CommandList>]> = if timing() {
             firsts
@@ -6995,7 +6995,7 @@ impl Host {
         None
     }
 
-    /// With `VICTORY_D3D12_DRED`: the faulting address and the allocations
+    /// With `MIRANDA_D3D12_DRED`: the faulting address and the allocations
     /// it lies in (by the names we give them) or the title memory copy just
     /// below it; for each list that did not finish, the command it stopped
     /// at and what the draws and dispatches in flight there run (or, in
@@ -7385,7 +7385,7 @@ impl HostList {
             }
         }
         // SAFETY: our list.
-        // The card's time per pipeline (`VICTORY_GPU_SHADERS`): the end stamp
+        // The card's time per pipeline (`MIRANDA_GPU_SHADERS`): the end stamp
         // and the resolve, last.
         shadertime::close(self);
         if let Err(e) = unsafe { self.list.Close() } {
@@ -7530,7 +7530,7 @@ impl HostList {
         if left_open {
             FRESH_OPEN[1].fetch_add(1, Ordering::Relaxed);
         } else {
-            // (`VICTORY_ALLOCATOR_TRIM=1`: an old allocator is taken anew
+            // (`MIRANDA_ALLOCATOR_TRIM=1`: an old allocator is taken anew
             // here, where it holds nothing that runs; memory stack by
             // skornuta, skornuta/victory-memory-stack 57fb136, GPL-3.0.)
             let mut allocator = self.allocator.lock().unwrap_or_else(|e| e.into_inner());
@@ -8100,7 +8100,7 @@ impl HostList {
         let Some(((allocator, list), made)) = held.as_mut() else {
             fail(format_args!("no host list for a state prelude"));
         };
-        // (`VICTORY_ALLOCATOR_TRIM=1`: an old allocator is taken anew here,
+        // (`MIRANDA_ALLOCATOR_TRIM=1`: an old allocator is taken anew here,
         // before the prelude records again; memory stack by skornuta,
         // skornuta/victory-memory-stack 57fb136, GPL-3.0.)
         let fresh = allocator_refresh(allocator, made, &ALLOCATOR_TRIMS[1]);
@@ -8329,7 +8329,7 @@ impl HostList {
     /// Shaders of the list write `[address, address + len)` of a buffer's
     /// host copy: copied back into title memory once the list has run.
     /// Declared once until the list next writes title memory (but with
-    /// `VICTORY_DECLARE_ONCE=0`): the dispatches of a frame declared the
+    /// `MIRANDA_DECLARE_ONCE=0`): the dispatches of a frame declared the
     /// same ranges thousands of times, each a step of its own.
     pub(crate) fn defer_gpu_write(
         &self,
@@ -8389,7 +8389,7 @@ impl HostList {
     }
 
     /// `len` bytes of scratch memory (256-byte aligned; CPU write-back `L0`
-    /// when `VICTORY_SCRATCH_WB=1`, otherwise write-combined upload memory)
+    /// when `MIRANDA_SCRATCH_WB=1`, otherwise write-combined upload memory)
     /// alive until the list is reset: the host GPU address and the CPU pointer.
     pub(crate) fn scratch(&self, len: u64) -> Option<(u64, *mut u8)> {
         let (_, gpu, _, data) = self.scratch_alloc(len, false)?;
@@ -8460,7 +8460,7 @@ impl HostList {
     /// The host address of the list's indirect-work budget, zeroed at each
     /// submission of the list from the first use after a reset on.
     pub(crate) fn budget(&self) -> Option<u64> {
-        // (`VICTORY_BUDGET_PACK=1`: a slot of a shared buffer; memory stack by skornuta,
+        // (`MIRANDA_BUDGET_PACK=1`: a slot of a shared buffer; memory stack by skornuta,
         // skornuta/victory-memory-stack 57fb136, GPL-3.0.)
         let budget = self.budget.get_or_init(Budget::new).as_ref()?;
         let (buffer, offset) = budget.place();
@@ -9032,7 +9032,7 @@ static AFTER_SEND: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 /// Whether a submission sent ahead begins the round of the heaps' records
 /// (`crate::descriptor::begin_sync_heaps`) as soon as it holds the
 /// submission lock, before the steps done on the card are planned and
-/// flights are looked at (`VICTORY_HEAP_SYNC_FIRST=1`; off by default: after
+/// flights are looked at (`MIRANDA_HEAP_SYNC_FIRST=1`; off by default: after
 /// them, as before).
 ///
 /// The submitting thread waited for those rounds at the end of its
@@ -9046,7 +9046,7 @@ static AFTER_SEND: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 /// the wait, as the round began there saw what they landed.
 fn heap_sync_first() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| crate::switch::on("VICTORY_HEAP_SYNC_FIRST"))
+    *ON.get_or_init(|| crate::switch::on("MIRANDA_HEAP_SYNC_FIRST"))
 }
 
 /// Since the last frame line, with [`heap_sync_first`]: submissions whose
@@ -9054,7 +9054,7 @@ fn heap_sync_first() -> bool {
 /// another after a wait for flights.
 static HEAP_SYNC_FIRST: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
-/// Since the last frame line, with `VICTORY_ASK_FIRST` (`crate::watch::first`):
+/// Since the last frame line, with `MIRANDA_ASK_FIRST` (`crate::watch::first`):
 /// submissions whose asking was begun beside their first steps; those that
 /// made it again after flights were waited for or settled; and those that
 /// asked for more where it was made before.
@@ -9097,7 +9097,7 @@ fn submit_split_line(frames: f64) {
          finding what to ask), {:.1} putting the title's bytes under flights' writes, {:.1} in the lists' steps (refreshes {:.1} \
          in {:.0} flushes of {:.0}, {:.0} of them known to copy nothing, {:.0} on several threads, {:.1} one at a time in {:.0} \
          before shader writes; copies and fills {:.1}, the refreshes before copies among them), {:.1} snapshots, {:.1} for copies \
-         in the card's memory, {:.1} sending the lists (VICTORY_LIGHT_REFRESH is {}); ahead of these {:.1} waiting for the \
+         in the card's memory, {:.1} sending the lists (MIRANDA_LIGHT_REFRESH is {}); ahead of these {:.1} waiting for the \
          submission lock, {:.1} planning steps done on the card, {:.1} waiting for flights, {:.1} the heaps' records and what is \
          swept; at the end {:.1} waiting for the heaps' records; after the sending {after:.1} (the flight noted, landed lists \
          reset and given back)",
@@ -9126,14 +9126,14 @@ fn submit_split_line(frames: f64) {
     let [begun, made_again, more] = [0, 1, 2].map(|i| ASKED_FIRST[i].swap(0, Ordering::Relaxed) as f64 / frames);
     if begun > 0.0 {
         tracing::info!(
-            "the submissions' asking begun beside their first steps, per frame (VICTORY_ASK_FIRST=1): {begun:.1}, {made_again:.1} \
+            "the submissions' asking begun beside their first steps, per frame (MIRANDA_ASK_FIRST=1): {begun:.1}, {made_again:.1} \
              made again after flights were waited for, {more:.1} asked for more where it was made before"
         );
     }
     let [first, again] = [0, 1].map(|i| HEAP_SYNC_FIRST[i].swap(0, Ordering::Relaxed) as f64 / frames);
     if first + again > 0.0 {
         tracing::info!(
-            "the heaps' records begun as a submission took the lock, per frame (VICTORY_HEAP_SYNC_FIRST=1): {first:.1}, and \
+            "the heaps' records begun as a submission took the lock, per frame (MIRANDA_HEAP_SYNC_FIRST=1): {first:.1}, and \
              {again:.1} begun again after a wait for flights"
         );
     }
@@ -9148,7 +9148,7 @@ fn split_line(frames: f64) {
     let s: Vec<f64> = crate::shadow::send_stats().iter().map(|&n| n as f64 / frames).collect();
     if e[0] > 0.0 {
         tracing::info!(
-            "asked early by a thread of its own per frame: {:.0} pieces of 2 MiB, {:.1} ms (VICTORY_ASK_EARLY)",
+            "asked early by a thread of its own per frame: {:.0} pieces of 2 MiB, {:.1} ms (MIRANDA_ASK_EARLY)",
             e[0],
             e[1] / 1e3
         );
@@ -9158,7 +9158,7 @@ fn split_line(frames: f64) {
          written, {:.0} askings refused); {:.0} questions about holes; view ranges: {:.0} answered by their \
          bits, {:.0} by the guards whole, {:.0} block by block; {:.0} blocks made read-only, {:.0} opened by ourselves; {:.1} ms \
          waiting for the guards, {:.1} ms changing protections; pages taken for the card: {:.1} MB compared, {:.1} MB of them \
-         as they were, {:.1} MB to go up in {:.0} runs (VICTORY_SEND_CHANGED)",
+         as they were, {:.1} MB to go up in {:.0} runs (MIRANDA_SEND_CHANGED)",
         a[0],
         a[1] / 1024.0,
         a[11] / 1e6,
@@ -9179,7 +9179,7 @@ fn split_line(frames: f64) {
     );
     tracing::info!(
         "the pass over the heap's views per frame: {:.1} ms looking at slots, {:.1} their copies' spans and refreshes, {:.1} textures; the \
-         first two beside the recording (VICTORY_HEAP_PASS_ASIDE), {:.1} ms waited for at the lists' close",
+         first two beside the recording (MIRANDA_HEAP_PASS_ASIDE), {:.1} ms waited for at the lists' close",
         h[0],
         h[1],
         h[2],
@@ -9188,7 +9188,7 @@ fn split_line(frames: f64) {
 }
 
 /// Whether a submission's refreshes of host copies run on several threads,
-/// a copy to a thread (`VICTORY_WIDE_REFRESH=0` disables it; `=1` forces it).
+/// a copy to a thread (`MIRANDA_WIDE_REFRESH=0` disables it; `=1` forces it).
 ///
 /// A submission brings some sixty copies up to date, one after the other
 /// on the submitting thread: for each, the pages the title wrote are asked
@@ -9203,7 +9203,7 @@ fn wide_refresh() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         wide_refresh_enabled(
-            std::env::var("VICTORY_WIDE_REFRESH").ok().as_deref(),
+            std::env::var("MIRANDA_WIDE_REFRESH").ok().as_deref(),
             std::thread::available_parallelism().ok().map(|n| n.get()),
         )
     })
@@ -9288,18 +9288,18 @@ thread_local! {
 
 /// Whether the copies that a submission's shaders write are brought up to
 /// date together, on several threads, ahead of its steps
-/// (`VICTORY_REFRESH_AHEAD=0`: each before the step that gives it to them).
+/// (`MIRANDA_REFRESH_AHEAD=0`: each before the step that gives it to them).
 ///
 /// 580 copies a frame, one after the other on the submitting thread, 3.4 to
 /// 6.5 ms (session play-1125-0203).
 fn ahead_of_writes() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_REFRESH_AHEAD").is_none_or(|v| v != "0") && wide_refresh() && crate::watch::light())
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_REFRESH_AHEAD").is_none_or(|v| v != "0") && wide_refresh() && crate::watch::light())
 }
 
 /// Whether everything a submission refreshes is brought up to date in one go,
-/// on several threads, ahead of its steps (`VICTORY_REFRESH_FRONT=1`, and with
-/// `VICTORY_JOIN_PARTS`, which needs it; else in groups where the steps ask
+/// on several threads, ahead of its steps (`MIRANDA_REFRESH_FRONT=1`, and with
+/// `MIRANDA_JOIN_PARTS`, which needs it; else in groups where the steps ask
 /// for it). Measured on its own at nothing (run submit-1: refreshes 17.1 ms a
 /// frame without, 18.3 with).
 ///
@@ -9313,7 +9313,7 @@ fn ahead_of_writes() -> bool {
 /// was.
 fn refresh_front() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    ahead_of_writes() && (joins_asked().0 > 1 || *ON.get_or_init(|| crate::switch::on("VICTORY_REFRESH_FRONT")))
+    ahead_of_writes() && (joins_asked().0 > 1 || *ON.get_or_init(|| crate::switch::on("MIRANDA_REFRESH_FRONT")))
 }
 
 /// Per copy what is refreshed in front of a submission's steps, as
@@ -9475,7 +9475,7 @@ mod written_spans_tests {
 }
 
 /// Whether the fills of a submission's upload memory are done together on
-/// several threads (`VICTORY_WIDE_FILLS=0`: one after the other, where the
+/// several threads (`MIRANDA_WIDE_FILLS=0`: one after the other, where the
 /// lists name them).
 ///
 /// They are 7,000 to 12,000 a frame, some 500 bytes each, 5 ms of the
@@ -9485,11 +9485,11 @@ mod written_spans_tests {
 /// submission goes on from its steps.
 fn wide_fills() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_WIDE_FILLS").is_none_or(|v| v != "0") && wide_refresh())
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_WIDE_FILLS").is_none_or(|v| v != "0") && wide_refresh())
 }
 
 /// Whether a submission's textures are brought up to date on several
-/// threads (`VICTORY_WIDE_TEXTURES=0`: one after the other, where the lists
+/// threads (`MIRANDA_WIDE_TEXTURES=0`: one after the other, where the lists
 /// name them, as before).
 ///
 /// They are read, hashed and, if they changed, detiled into their staging
@@ -9503,7 +9503,7 @@ fn wide_fills() -> bool {
 /// is then uploaded by a later list too, once more than needed.
 fn wide_textures() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_WIDE_TEXTURES").is_none_or(|v| v != "0") && wide_refresh())
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_WIDE_TEXTURES").is_none_or(|v| v != "0") && wide_refresh())
 }
 
 impl Batch {
@@ -9711,7 +9711,7 @@ impl Batch {
         let ahead_snap = &self.ahead_snap;
         FLUSHES[3].fetch_add(spans.len() as u64, Ordering::Relaxed);
         // When `!many`, no-ops were already filtered out so every remaining span
-        // is real copy work: schedule 1 per task (or `VICTORY_WIDE_CHUNK`) for
+        // is real copy work: schedule 1 per task (or `MIRANDA_WIDE_CHUNK`) for
         // maximum parallelism.
         let chunk = if many { MANY_CHUNK } else { crate::shadow::wide_chunk() };
         let span_chunks = spans.len().div_ceil(chunk);
@@ -9967,10 +9967,10 @@ pub(crate) fn copy_mapped(dst: *mut u8, src: *const u8, len: usize, title_dst: b
     // milliseconds a copy, and it was a seventh of the submitting thread's
     // time in gameplay (run 60: 71 of 500 looks). The kernel's copy below
     // says the same when it fails, so the question is only asked then.
-    // `VICTORY_COPY_ASK=1` asks first, as before.
+    // `MIRANDA_COPY_ASK=1` asks first, as before.
     static ASK: OnceLock<bool> = OnceLock::new();
     let ask_first = title_dst
-        && *ASK.get_or_init(|| std::env::var_os("VICTORY_COPY_ASK").is_some_and(|v| v == "1"));
+        && *ASK.get_or_init(|| std::env::var_os("MIRANDA_COPY_ASK").is_some_and(|v| v == "1"));
     if ask_first && !crate::texture::committed(dst, len) {
         return;
     }
@@ -10022,7 +10022,7 @@ fn read_sparse(src: *const u8, dst: *mut u8, len: usize) {
         let at = src.wrapping_add(offset);
         let to = dst.wrapping_add(offset);
         let remaining = len - offset;
-        // A view in the runtime's books alone (`VICTORY_SOFT_VIEWS`) is a
+        // A view in the runtime's books alone (`MIRANDA_SOFT_VIEWS`) is a
         // placeholder to the host, which would have it read as zeros: its
         // bytes come from the pages, and the host is asked only about what
         // lies before the next such view.
@@ -10143,7 +10143,7 @@ pub(crate) fn read_there(src: *const u8, dst: &mut [u8]) -> usize {
 /// Copies `len` bytes from `src` to `dst` unless a source page is not
 /// readable.
 fn read(src: *const u8, dst: *mut u8, len: usize) -> bool {
-    // Views the runtime keeps in its books alone (`VICTORY_SOFT_VIEWS`) are
+    // Views the runtime keeps in its books alone (`MIRANDA_SOFT_VIEWS`) are
     // read from their pages, and stay as they are: no view of the host's is
     // made for our reading. What lies between them is read as before.
     if let Some(soft) = crate::watch::soft() {
@@ -10205,10 +10205,10 @@ unsafe extern "system" {
 /// what the pages are (as `VirtualQuery` does: about 2 ms a call in the
 /// title's big pools, see [`copy_mapped`]): putting back what shaders wrote
 /// cost 1.2-1.9 s a frame for 430-800 pieces, 2 ms each whatever their size
-/// (run 24). On by default; `VICTORY_DIRECT_WRITES=0` writes as before.
+/// (run 24). On by default; `MIRANDA_DIRECT_WRITES=0` writes as before.
 fn direct_writes() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_DIRECT_WRITES").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_DIRECT_WRITES").is_none_or(|v| v != "0"))
 }
 
 /// Copies host memory into title memory after a submission (what shaders
@@ -10218,7 +10218,7 @@ pub(crate) fn write_mapped(dst: *mut u8, src: *const u8, len: usize) {
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
     crate::watch::materialize(dst as usize, len);
     // The kernel's write fails on a page of a pool that is not committed yet
-    // (`VICTORY_POOL_LAZY_COMMIT`); ours (`safecopy`) would fault and commit it.
+    // (`MIRANDA_POOL_LAZY_COMMIT`); ours (`safecopy`) would fault and commit it.
     crate::watch::pool_commit(dst as usize, len);
     let direct = direct_writes();
     let since = crate::watch::changes();
@@ -10251,7 +10251,7 @@ pub(crate) fn write_mapped(dst: *mut u8, src: *const u8, len: usize) {
                 if write(at, n) {
                     return;
                 }
-                // The kernel's write (`VICTORY_SAFE_COPY=0`) fails where a
+                // The kernel's write (`MIRANDA_SAFE_COPY=0`) fails where a
                 // refresh guarded the block again since the caller opened
                 // it; and any where the runtime was changing a mapping.
                 crate::watch::writing(at, n);
@@ -10573,13 +10573,13 @@ struct Presenter {
 }
 
 /// Whether the swap chain lets a frame be shown as soon as it is presented, not at the screen's
-/// next refresh (`DXGI_FEATURE_PRESENT_ALLOW_TEARING`; `VICTORY_TEARING=0`: not). Without it a
+/// next refresh (`DXGI_FEATURE_PRESENT_ALLOW_TEARING`; `MIRANDA_TEARING=0`: not). Without it a
 /// window in front, which Windows then shows without its compositor ("independent flip"), had
 /// each frame wait for a refresh with two buffers: frame times rounded up to whole refreshes,
 /// about 2 fps fewer than the same window behind another (2026-11-28). On a G-SYNC or FreeSync
 /// screen nothing tears; on others a frame may.
 fn tearing(factory: &IDXGIFactory2) -> bool {
-    if std::env::var("VICTORY_TEARING").is_ok_and(|v| v.trim() == "0") {
+    if std::env::var("MIRANDA_TEARING").is_ok_and(|v| v.trim() == "0") {
         return false;
     }
     let Ok(factory) = factory.cast::<IDXGIFactory5>() else { return false };
@@ -10750,8 +10750,8 @@ impl Meter {
             if passes + compares + wc_left > 0.0 {
                 tracing::info!(
                     "our passes over copies in the card's memory per frame: {passes:.0} hash passes over {pieces:.0} pieces after \
-                     ranges were sent up (VICTORY_CARD_REHASH_RUNS=1 joins them: now {}), {compares:.0} compare passes; \
-                     {wc_left:.1} MB declared written in write-combined memory left on the card (VICTORY_WC_NO_BACK)",
+                     ranges were sent up (MIRANDA_CARD_REHASH_RUNS=1 joins them: now {}), {compares:.0} compare passes; \
+                     {wc_left:.1} MB declared written in write-combined memory left on the card (MIRANDA_WC_NO_BACK)",
                     if rehash_runs() { "on" } else { "off" }
                 );
             }
@@ -10781,12 +10781,12 @@ impl Meter {
             if cpu_bytes + card_bytes > 0.0 {
                 tracing::info!(
                     "texture detiling per frame: on the PC {:.2} ms for {:.1} MB ({cpu_textures:.1} textures); on the card \
-                     (VICTORY_GPU_DETILE={}) {card_textures:.1} textures in {card_dispatches:.0} dispatches, the PC copying \
+                     (MIRANDA_GPU_DETILE={}) {card_textures:.1} textures in {card_dispatches:.0} dispatches, the PC copying \
                      {:.1} MB as laid out in {:.2} ms, {card_made:.1} stagings made for the card, {card_refused:.1} refused; \
                      MB by swizzle mode: {}",
                     cpu_us / 1e3,
                     cpu_bytes / 1e6,
-                    std::env::var("VICTORY_GPU_DETILE").unwrap_or_else(|_| "0".into()),
+                    std::env::var("MIRANDA_GPU_DETILE").unwrap_or_else(|_| "0".into()),
                     card_bytes / 1e6,
                     card_us / 1e3,
                     modes.join(", ")
@@ -10796,9 +10796,9 @@ impl Meter {
                 [0, 1, 2, 3].map(|i| crate::texture::UNLOCKED[i].swap(0, Ordering::Relaxed) as f64 / frames);
             if through + left + filled > 0.0 {
                 tracing::info!(
-                    "texture refreshes that did not wait for title memory to hold still, per frame (VICTORY_TEXTURE_NO_WAIT=1): \
+                    "texture refreshes that did not wait for title memory to hold still, per frame (MIRANDA_TEXTURE_NO_WAIT=1): \
                      {through:.1} read through the kernel, {left:.1} left for the next refresh (a page was not there), \
-                     {filled:.1} first fillings from the pages there (VICTORY_TEXTURE_FILL=0: left empty), {short:.1} of them \
+                     {filled:.1} first fillings from the pages there (MIRANDA_TEXTURE_FILL=0: left empty), {short:.1} of them \
                      with less than was mapped (looked at again)"
                 );
             }
@@ -10808,7 +10808,7 @@ impl Meter {
                 tracing::info!(
                     "exact texture refreshes (uploads before a bake) that found title memory being remapped, per frame: \
                      {read:.1} read whole through the kernel without waiting, {waited:.1} waited (a page was not there) \
-                     (VICTORY_EXACT_NO_WAIT=0: all wait)"
+                     (MIRANDA_EXACT_NO_WAIT=0: all wait)"
                 );
             }
         }
@@ -10817,7 +10817,7 @@ impl Meter {
             if copies > 0.0 {
                 tracing::info!(
                     "title buffer copies recorded per frame: {copies:.0}, of them {joined:.0} continue the one before \
-                     (VICTORY_JOIN_COPIES=1 makes those one copy with it: now {})",
+                     (MIRANDA_JOIN_COPIES=1 makes those one copy with it: now {})",
                     if join_copies() { "on" } else { "off" }
                 );
             }
@@ -10983,7 +10983,7 @@ impl Meter {
                 if crate::descriptor::host::show_new_later() {
                     tracing::info!(
                         "slots of textures made while lists sent before them ran, shown once those had run \
-                         (VICTORY_SHOW_NEW_LATER=1), since the start: {}",
+                         (MIRANDA_SHOW_NEW_LATER=1), since the start: {}",
                         crate::descriptor::host::NEW_LATER.load(Ordering::Relaxed)
                     );
                 }
@@ -10998,8 +10998,8 @@ impl Meter {
                          stale views, {} else); waited for {} ms ({}, {}, {}, {}, {}, {}, {} ms by the same places); held {} ms \
                          taking the slots due, {} ms making slots due, {} ms for stale views; not taken {} times, as nothing would \
                          have changed ({} noting a slot's record, {} by table reads, {} for stale views); since the start, {} slots \
-                         taken out by a table read after the first of their frame (VICTORY_TABLED_REREAD=1), {} records of textures \
-                         the host writes left out of the queue (VICTORY_QUEUE_HOST_TEXTURES=0)",
+                         taken out by a table read after the first of their frame (MIRANDA_TABLED_REREAD=1), {} records of textures \
+                         the host writes left out of the queue (MIRANDA_QUEUE_HOST_TEXTURES=0)",
                         taken.iter().sum::<u64>(),
                         taken[0],
                         taken[1],
@@ -11032,10 +11032,10 @@ impl Meter {
                 let [copies, bytes, grown, whole] = [0, 1, 2, 3].map(|i| crate::resource::HELD[i].load(Ordering::Relaxed));
                 let [flipped, missed] = [0, 1].map(|i| crate::descriptor::host::FLIPPED[i].load(Ordering::Relaxed));
                 tracing::info!(
-                    "textures from the first level viewed (VICTORY_HELD_LEVELS=0: whole), since the start: {copies} host copies of the \
+                    "textures from the first level viewed (MIRANDA_HELD_LEVELS=0: whole), since the start: {copies} host copies of the \
                      levels viewed alone ({} MB on the card, {} MB of title memory whole), {grown} replaced by one with more levels, \
                      {flipped} slots made from their new view after its upload had run ({missed} written again first); {} uploads left \
-                     out as the host copy held those bytes (VICTORY_TEXTURE_SAME=0: made); {} MB of texture blocks free; \
+                     out as the host copy held those bytes (MIRANDA_TEXTURE_SAME=0: made); {} MB of texture blocks free; \
                      {} looks for textures to let go, {:.2} ms each, the longest {:.1}",
                     bytes >> 20,
                     whole >> 20,
@@ -11054,7 +11054,7 @@ impl Meter {
                 let [kept, dropped, slots, uploaded] =
                     [0, 1, 2, 3].map(|i| crate::descriptor::host::PAGE_WRITES[i].load(Ordering::Relaxed));
                 tracing::info!(
-                    "writes behind the guards, since the start: {writes} DirectStorage writes into physical pages at addresses the                      title had mapped ({} MB); {guarded} guarded 64 KiB blocks of host copies lay under them ({}); {plain} reads to                      plain addresses finished ({}); {kept} ranges under texture views kept for the texture pass ({dropped} dropped);                      {slots} slots of placed textures held their bytes, {uploaded} of them uploaded before the write ({})                      (VICTORY_PAGE_WRITES: unset or guards opens the guarded blocks, 0 counts only, 1, slots, all)",
+                    "writes behind the guards, since the start: {writes} DirectStorage writes into physical pages at addresses the                      title had mapped ({} MB); {guarded} guarded 64 KiB blocks of host copies lay under them ({}); {plain} reads to                      plain addresses finished ({}); {kept} ranges under texture views kept for the texture pass ({dropped} dropped);                      {slots} slots of placed textures held their bytes, {uploaded} of them uploaded before the write ({})                      (MIRANDA_PAGE_WRITES: unset or guards opens the guarded blocks, 0 counts only, 1, slots, all)",
                     bytes >> 20,
                     if mode & 1 != 0 { "opened, taken again" } else { "left as they were" },
                     if mode & 4 != 0 { "told as well" } else { "counted only" },
@@ -11134,7 +11134,7 @@ impl Meter {
             {
                 let put = [0, 1, 2, 3].map(|i| crate::shadow::PUT[i].swap(0, Ordering::Relaxed) as f64 / frames);
                 tracing::info!(
-                    "what shaders wrote put into title memory per frame (VICTORY_EXACT_BACK): {:.0} pieces in {:.0} writes, {:.1} MB; {:.0} pieces joined over gaps",
+                    "what shaders wrote put into title memory per frame (MIRANDA_EXACT_BACK): {:.0} pieces in {:.0} writes, {:.1} MB; {:.0} pieces joined over gaps",
                     put[0],
                     put[1],
                     put[2] / 1e6,
@@ -11323,7 +11323,7 @@ impl Host {
             // Sent ahead ([`late_free_present`]) unless the frame is to be
             // read back at once (a saved or listed frame): then a list of
             // its own, one whose last flight has finished or a new one.
-            // (Release builds too, with `VICTORY_CAPTURE`: F9's frames are
+            // (Release builds too, with `MIRANDA_CAPTURE`: F9's frames are
             // saved as presented, the window's own picture.)
             let read_now = crate::capture::folder().is_some()
                 && (crate::capture::wanted(frame) || crate::capture::listed(frame));
@@ -11570,7 +11570,7 @@ impl Host {
         unsafe {
             let factory: IDXGIFactory2 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0))?;
             let tearing = tearing(&factory);
-            tracing::info!(tearing, "swap chain: frames shown as soon as presented (VICTORY_TEARING=0: at the next refresh)");
+            tracing::info!(tearing, "swap chain: frames shown as soon as presented (MIRANDA_TEARING=0: at the next refresh)");
             let desc = DXGI_SWAP_CHAIN_DESC1 {
                 Width: width,
                 Height: height,
@@ -11610,7 +11610,7 @@ impl Host {
                     crate::streamline::swap_chain_made(false, Some(&e));
                     factory.CreateSwapChainForHwnd(&self.queue, hwnd, &desc, None, None)?.cast::<IDXGISwapChain3>()?
                 }
-                // (`VICTORY_STREAMLINE_PRESENT=1`, DLSS without frame
+                // (`MIRANDA_STREAMLINE_PRESENT=1`, DLSS without frame
                 // generation: Streamline's proxy of it, for its present hook.)
                 None => crate::streamline::present_hooked(
                     factory.CreateSwapChainForHwnd(&self.queue, hwnd, &desc, None, None)?.cast::<IDXGISwapChain3>()?,
@@ -11770,7 +11770,7 @@ impl Host {
     /// 82 ms instead of ~31 on an RTX 5070 Ti: at every 1.5 s, the 0.7
     /// frames a second over 50 ms that made the prison stutter; without
     /// sweeps, none. So while memory is not pressed they come every
-    /// `VICTORY_SWEEP_EVERY_MS` (15,000 by default; 1,500 as before), and
+    /// `MIRANDA_SWEEP_EVERY_MS` (15,000 by default; 1,500 as before), and
     /// every 1.5 s while it is: the PC's memory under the residency
     /// thresholds ([`crate::residency::pressured`]) or the card's use (less
     /// the texture pool's free part) at the line textures are made up to
@@ -11782,7 +11782,7 @@ impl Host {
         const PRESSED_MS: u64 = 1500;
         static EVERY: OnceLock<u64> = OnceLock::new();
         let every = *EVERY.get_or_init(|| {
-            std::env::var("VICTORY_SWEEP_EVERY_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(15_000)
+            std::env::var("MIRANDA_SWEEP_EVERY_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(15_000)
         });
         if every <= PRESSED_MS {
             return every;
@@ -11801,9 +11801,9 @@ impl Host {
             // time while every pass held new textures back (a cutscene:
             // thousands of slots a second held, served up to 32 s after
             // their write, sweeps every 15 s meanwhile).
-            // `VICTORY_SWEEP_PRESS_BY_ROOM=0`: by the use alone, as before.
+            // `MIRANDA_SWEEP_PRESS_BY_ROOM=0`: by the use alone, as before.
             static BY_ROOM: OnceLock<bool> = OnceLock::new();
-            let by_room = *BY_ROOM.get_or_init(|| std::env::var_os("VICTORY_SWEEP_PRESS_BY_ROOM").is_none_or(|v| v != "0"));
+            let by_room = *BY_ROOM.get_or_init(|| std::env::var_os("MIRANDA_SWEEP_PRESS_BY_ROOM").is_none_or(|v| v != "0"));
             let memory = self.video_memory();
             let card = if by_room {
                 !crate::resource::room(memory)
@@ -11853,7 +11853,7 @@ impl Host {
             );
             self.log_video_memory("right after that change");
         }
-        // (`VICTORY_VRAM_BUDGET_MB`: no more than that is taken as the budget)
+        // (`MIRANDA_VRAM_BUDGET_MB`: no more than that is taken as the budget)
         let budget = vram_budget_cap().map_or(own.Budget, |cap| own.Budget.min(cap));
         Some([budget, own.CurrentUsage, shared.Budget, shared.CurrentUsage])
     }
@@ -12137,7 +12137,7 @@ impl Host {
 
 /// For adapters without device-removed data (the software one): the last
 /// commands each list of the failed submission noted (diagnostics, with
-/// `VICTORY_D3D12_DRED`).
+/// `MIRANDA_D3D12_DRED`).
 fn last_notes(runs: &[&HostList]) -> String {
     #[cfg(feature = "diagnostics")]
     {
@@ -12969,13 +12969,13 @@ mod refresh_tests {
     /// (It fails in the first rounds if `landed_beside` notes nothing, or
     /// only takes the block out of the guards' clean ones and leaves its bit,
     /// or if a fault leaves the bit; in some thousand rounds,
-    /// `VICTORY_TEST_ROUNDS`, if what is landed is noted before it is in.)
+    /// `MIRANDA_TEST_ROUNDS`, if what is landed is noted before it is in.)
     #[test]
     fn landings_title_writes_and_light_refreshes_at_once() {
         use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
         assert!(crate::safecopy::on());
         const LEN: usize = 24 * PAGE;
-        let rounds: usize = std::env::var("VICTORY_TEST_ROUNDS").ok().and_then(|v| v.parse().ok()).unwrap_or(120);
+        let rounds: usize = std::env::var("MIRANDA_TEST_ROUNDS").ok().and_then(|v| v.parse().ok()).unwrap_or(120);
         let region = title(LEN, true);
         let dword = |at: usize| unsafe { &*((region + at) as *const AtomicU32) };
         let carded = [Carded::new(region, LEN, 3), Carded::new(region + 4 * PAGE + 1000, LEN - 6 * PAGE - 4, 5)];
@@ -12986,7 +12986,7 @@ mod refresh_tests {
         };
         // What was last written so, by offset.
         let mut undeclared = std::collections::HashMap::new();
-        let exact = std::env::var_os("VICTORY_SEND_CHANGED").is_some_and(|v| v != "0");
+        let exact = std::env::var_os("MIRANDA_SEND_CHANGED").is_some_and(|v| v != "0");
         let stop = AtomicBool::new(false);
         // Also when an assertion fails on one of the threads.
         struct Stop<'a>(&'a AtomicBool);
@@ -13167,7 +13167,7 @@ mod refresh_tests {
     /// The title's bytes put in under shader writes, for a copy of 174 MB
     /// whose shader writes were declared as 40 ranges that overlap, with 12
     /// pages written since. Run with `--ignored --nocapture`, and with
-    /// `VICTORY_LIGHT_REFRESH=0` for the way it was.
+    /// `MIRANDA_LIGHT_REFRESH=0` for the way it was.
     #[test]
     #[ignore]
     fn bytes_under_overlapping_ranges() {
@@ -13192,7 +13192,7 @@ mod refresh_tests {
             best = best.min(started.elapsed().as_secs_f64() * 1e3);
             copy.take_dirty();
         }
-        println!("VICTORY_LIGHT_REFRESH {}: best {best:.3} ms", crate::watch::light());
+        println!("MIRANDA_LIGHT_REFRESH {}: best {best:.3} ms", crate::watch::light());
     }
 
     /// A range nothing wrote is known to be as it was, at its ends too, and
@@ -13272,7 +13272,7 @@ mod refresh_tests {
         }
         copy.update(region, 4 * PAGE);
         let written = copy.take_dirty();
-        if std::env::var_os("VICTORY_SEND_CHANGED").is_some_and(|v| v != "0") {
+        if std::env::var_os("MIRANDA_SEND_CHANGED").is_some_and(|v| v != "0") {
             assert_eq!(again, []);
             assert_eq!(written, [(2 * PAGE + 128, 2 * PAGE + 132), (2 * PAGE + 136, 2 * PAGE + 144)]);
         } else {
@@ -13287,7 +13287,7 @@ mod refresh_tests {
     /// first with a copy for each of 4,400 ranges, the others with 60 and a
     /// big copy that 55 landed pieces and 9 title writes opened, while a
     /// thread lands what shaders wrote. Run with `--ignored --nocapture`,
-    /// and with `VICTORY_LIGHT_REFRESH=0` for the way it was.
+    /// and with `MIRANDA_LIGHT_REFRESH=0` for the way it was.
     #[test]
     #[ignore]
     fn frame_of_refreshes() {
@@ -13295,8 +13295,8 @@ mod refresh_tests {
         const EACH: usize = 224 << 10;
         const BIG: usize = 174 << 20;
         let watched = title(3000 * EACH, false);
-        // `VICTORY_BENCH_HOLES=0`: views without holes.
-        let holes = std::env::var_os("VICTORY_BENCH_HOLES").is_none_or(|v| v != "0");
+        // `MIRANDA_BENCH_HOLES=0`: views without holes.
+        let holes = std::env::var_os("MIRANDA_BENCH_HOLES").is_none_or(|v| v != "0");
         let views = if holes { with_holes(1400 * EACH / PAGE) } else { title(1400 * EACH, true) };
         let there = |at: usize| !holes || (at - views) / PAGE % 4 != 3;
         let big = title(BIG, true);
@@ -13376,7 +13376,7 @@ mod refresh_tests {
             }
         }
         println!(
-            "VICTORY_LIGHT_REFRESH {}: a frame's refreshes {:.2} ms in the mean; the submission of all copies {:.2} (best {:.2}), the 29 \
+            "MIRANDA_LIGHT_REFRESH {}: a frame's refreshes {:.2} ms in the mean; the submission of all copies {:.2} (best {:.2}), the 29 \
              others {:.2} (best {:.2}); the landing thread's puts {:.2}",
             crate::watch::light(),
             sum / (FRAMES - 2) as f64,

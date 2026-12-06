@@ -304,15 +304,15 @@ fn mirror_range(dst: u64, count: u32, step: u64) {
     }
 }
 
-/// Whether [`sync_heaps`] is done (`VICTORY_HEAP_SYNC=0`: not).
+/// Whether [`sync_heaps`] is done (`MIRANDA_HEAP_SYNC=0`: not).
 #[cfg(windows)]
 fn sync_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_HEAP_SYNC").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_HEAP_SYNC").is_none_or(|v| v != "0"))
 }
 
 /// Whether a submission's [`sync_heaps`] is done by a thread of its own
-/// beside the rest of the preparing (`VICTORY_HEAP_SYNC_ASIDE=0`: in front of
+/// beside the rest of the preparing (`MIRANDA_HEAP_SYNC_ASIDE=0`: in front of
 /// it, as before).
 ///
 /// It took 13 ms a frame of the submitting thread (session play-1125-0203:
@@ -323,11 +323,11 @@ fn sync_on() -> bool {
 #[cfg(windows)]
 fn sync_aside() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| sync_on() && std::env::var_os("VICTORY_HEAP_SYNC_ASIDE").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| sync_on() && std::env::var_os("MIRANDA_HEAP_SYNC_ASIDE").is_none_or(|v| v != "0"))
 }
 
 /// How long that thread waits for a submission before it makes a round of its
-/// own (`VICTORY_HEAP_SYNC_EARLY=<ms>`, 4 if not given; `0`: none). The title
+/// own (`MIRANDA_HEAP_SYNC_EARLY=<ms>`, 4 if not given; `0`: none). The title
 /// copies its records while it records, and the first submission of a frame
 /// found all of them: 8 ms waited for (run cpu-2). A round made meanwhile
 /// leaves it those written since.
@@ -335,7 +335,7 @@ fn sync_aside() -> bool {
 fn sync_early() -> Option<std::time::Duration> {
     static EVERY: std::sync::OnceLock<Option<std::time::Duration>> = std::sync::OnceLock::new();
     *EVERY.get_or_init(|| {
-        let ms = std::env::var("VICTORY_HEAP_SYNC_EARLY").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(4u64);
+        let ms = std::env::var("MIRANDA_HEAP_SYNC_EARLY").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(4u64);
         (ms > 0).then(|| std::time::Duration::from_millis(ms))
     })
 }
@@ -511,7 +511,7 @@ impl Drop for SyncedHeaps {
 /// slots a frame in the world of the title this fork works on, against a
 /// few hundred views made by calls; without it those host slots stayed
 /// null, or went on showing what they showed before.
-/// `VICTORY_HEAP_SYNC=0`: not done, as before. [`SYNCED`] counts.
+/// `MIRANDA_HEAP_SYNC=0`: not done, as before. [`SYNCED`] counts.
 #[cfg(windows)]
 pub(crate) fn sync_heaps() {
     use std::sync::atomic::Ordering::Relaxed;
@@ -730,7 +730,7 @@ static SYNC_SHORT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 
 /// Whether [`sync_heaps`] reads a changed page's records where they are, each
 /// once, and compares each with the one last seen as it reads it, 32 bytes at
-/// a time (`VICTORY_SYNC_IN_PLACE=1`; off by default: into a copy of the page
+/// a time (`MIRANDA_SYNC_IN_PLACE=1`; off by default: into a copy of the page
 /// first, through the kernel, then compared, as before).
 ///
 /// Ported from Belobug/VIctory-Belobug-AMD 15ab94e (measured there: the copy
@@ -743,11 +743,11 @@ static SYNC_SHORT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 #[cfg(windows)]
 fn sync_in_place() -> bool {
     #[cfg(feature = "diagnostics")]
-    if let Some(on) = crate::ab::pick("VICTORY_SYNC_IN_PLACE") {
+    if let Some(on) = crate::ab::pick("MIRANDA_SYNC_IN_PLACE") {
         return on;
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_SYNC_IN_PLACE").is_some_and(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_SYNC_IN_PLACE").is_some_and(|v| v != "0"))
 }
 
 /// Of those mirrored, since the last frame line: no view, a view of an object,
@@ -780,7 +780,7 @@ const SYNC_PAGES: usize = 8;
 #[cfg(windows)]
 const SYNC_AT_A_TIME: usize = 256;
 
-/// With `VICTORY_SYNC_FINE=1`: pages and records [`sync_heaps`] gives a thread
+/// With `MIRANDA_SYNC_FINE=1`: pages and records [`sync_heaps`] gives a thread
 /// at a time.
 #[cfg(windows)]
 const SYNC_PAGES_FINE: usize = 2;
@@ -788,7 +788,7 @@ const SYNC_PAGES_FINE: usize = 2;
 const SYNC_AT_A_TIME_FINE: usize = 64;
 
 /// Pages and records [`sync_heaps`] gives a thread at a time
-/// (`VICTORY_SYNC_FINE=1`: [`SYNC_PAGES_FINE`] and [`SYNC_AT_A_TIME_FINE`];
+/// (`MIRANDA_SYNC_FINE=1`: [`SYNC_PAGES_FINE`] and [`SYNC_AT_A_TIME_FINE`];
 /// off by default: [`SYNC_PAGES`] and [`SYNC_AT_A_TIME`], as before).
 ///
 /// Ported from Belobug/VIctory-Belobug-AMD a284ca7: a round for a submission
@@ -798,11 +798,11 @@ const SYNC_AT_A_TIME_FINE: usize = 64;
 #[cfg(windows)]
 fn sync_jobs() -> (usize, usize) {
     #[cfg(feature = "diagnostics")]
-    if let Some(fine) = crate::ab::pick("VICTORY_SYNC_FINE") {
+    if let Some(fine) = crate::ab::pick("MIRANDA_SYNC_FINE") {
         return if fine { (SYNC_PAGES_FINE, SYNC_AT_A_TIME_FINE) } else { (SYNC_PAGES, SYNC_AT_A_TIME) };
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *ON.get_or_init(|| std::env::var_os("VICTORY_SYNC_FINE").is_some_and(|v| v != "0")) {
+    if *ON.get_or_init(|| std::env::var_os("MIRANDA_SYNC_FINE").is_some_and(|v| v != "0")) {
         (SYNC_PAGES_FINE, SYNC_AT_A_TIME_FINE)
     } else {
         (SYNC_PAGES, SYNC_AT_A_TIME)
@@ -831,7 +831,7 @@ pub(crate) fn sync_line(frames: f64) {
     let [twins, moved, lost] = [0, 1, 2].map(|i| host::TWINS[i].swap(0, std::sync::atomic::Ordering::Relaxed));
     if twins > 0 {
         tracing::info!(
-            "raw twins of buffer views made per frame (VICTORY_RAW_VIEWS=0: none): {:.0}, of them {:.1} that do not begin on 16 bytes ({:.1} null)",
+            "raw twins of buffer views made per frame (MIRANDA_RAW_VIEWS=0: none): {:.0}, of them {:.1} that do not begin on 16 bytes ({:.1} null)",
             twins as f64 / frames,
             moved as f64 / frames,
             lost as f64 / frames
@@ -844,8 +844,8 @@ pub(crate) fn sync_line(frames: f64) {
     let quick = [0, 1].map(|i| host::SPANS_QUICK[i].swap(0, std::sync::atomic::Ordering::Relaxed) as f64 / frames);
     if quick[0] > 0.0 || sync_jobs().0 == SYNC_PAGES_FINE {
         tracing::info!(
-            "writes of view slots per frame (VICTORY_SPANS_QUICK=1): {:.0} leaving the placed views' spans alone, {:.0} under \
-             their lock; the heaps' records in jobs of {} pages (VICTORY_SYNC_FINE)",
+            "writes of view slots per frame (MIRANDA_SPANS_QUICK=1): {:.0} leaving the placed views' spans alone, {:.0} under \
+             their lock; the heaps' records in jobs of {} pages (MIRANDA_SYNC_FINE)",
             quick[0],
             quick[1],
             sync_jobs().0
@@ -856,13 +856,13 @@ pub(crate) fn sync_line(frames: f64) {
     }
     if sync_in_place() {
         tracing::info!(
-            "the heaps' records read where they are (VICTORY_SYNC_IN_PLACE=1): {:.1} pages per frame, {short} of them not all \
+            "the heaps' records read where they are (MIRANDA_SYNC_IN_PLACE=1): {:.1} pages per frame, {short} of them not all \
              there since the last line",
             pages as f64 / frames
         );
     }
     tracing::info!(
-        "descriptor records the title copied into its heap as bytes (VICTORY_HEAP_SYNC=0: not looked for): per frame \
+        "descriptor records the title copied into its heap as bytes (MIRANDA_HEAP_SYNC=0: not looked for): per frame \
          {:.1} changed heap pages, {:.0} slots looked at, {:.1} whose record was new and was mirrored, {:.1} new ones of \
          draws' tables left to the draws, {:.1} that waited for a draw first, {:.2} ms ({:.2} ms waited for); of the mirrored \
          {:.0} no views (with those of slots that show none), {:.0} of objects, {:.0} others, {:.0} samplers, {:.0} that waited and no draw came; \
@@ -907,12 +907,12 @@ fn changed_slots(
 /// The title's view heap that shaders of a list without one get their views
 /// from (`draw.rs`, `bind`): the title's structure builder binds root views
 /// only, and the host shows those, and memory by address, through heap slots.
-/// The biggest there is. `VICTORY_LENT_HEAP=0`: none, such a dispatch is
+/// The biggest there is. `MIRANDA_LENT_HEAP=0`: none, such a dispatch is
 /// dropped, as before.
 #[cfg(windows)]
 pub(crate) fn lent_heap() -> Option<usize> {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if !*ON.get_or_init(|| std::env::var_os("VICTORY_LENT_HEAP").is_none_or(|v| v != "0")) {
+    if !*ON.get_or_init(|| std::env::var_os("MIRANDA_LENT_HEAP").is_none_or(|v| v != "0")) {
         return None;
     }
     let heaps = SHADER_HEAPS.read().unwrap_or_else(|e| e.into_inner());
@@ -1223,7 +1223,7 @@ impl View {
 /// are sampler states), and the shapes of placed views (their descriptions
 /// without the address: as many as the title has kinds of textures and
 /// buffers, however often it moves them).
-/// `VICTORY_VIEW_INLINE=0`: every view is an entry, as before.
+/// `MIRANDA_VIEW_INLINE=0`: every view is an entry, as before.
 struct Views {
     /// Each entry's view and generation.
     list: Vec<(View, u32)>,
@@ -1263,11 +1263,11 @@ static VIEWS: std::sync::RwLock<Views> = std::sync::RwLock::new(Views {
 /// minutes and the frame rate fell by half. A descriptor names the view it
 /// was written with for a frame or a few, so the oldest of a million are
 /// long out of use; one naming a freed entry reads as stale (no view).
-/// `VICTORY_OWNERLESS_VIEWS=<n>` keeps `n` (0: all, as before).
+/// `MIRANDA_OWNERLESS_VIEWS=<n>` keeps `n` (0: all, as before).
 fn ownerless_cap() -> usize {
     static CAP: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *CAP.get_or_init(|| {
-        std::env::var("VICTORY_OWNERLESS_VIEWS")
+        std::env::var("MIRANDA_OWNERLESS_VIEWS")
             .ok()
             .and_then(|v| v.trim().parse().ok())
             .unwrap_or(1 << 20)
@@ -1299,11 +1299,11 @@ const SHAPES: usize = 1 << (62 - PLACED_ADDRESS_BITS);
 type Shape = (bool, [u32; 14], [u32; 14]);
 
 /// Whether constant buffer views and views of placed memory are named whole
-/// in their records ([`Views`]). On by default; `VICTORY_VIEW_INLINE=0`
+/// in their records ([`Views`]). On by default; `MIRANDA_VIEW_INLINE=0`
 /// makes every view a table entry, as before.
 fn inline() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_VIEW_INLINE").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_VIEW_INLINE").is_none_or(|v| v != "0"))
 }
 
 /// Views named whole in their records since the start: constant buffer
@@ -1559,7 +1559,7 @@ fn views_write() -> std::sync::RwLockWriteGuard<'static, Views> {
 /// estimate: an entry of the table, and one of the index with its share of
 /// a tree node; the shapes likewise); then the entries that are constant
 /// buffer views and views of placed memory (those that did not fit a
-/// record, or all of them with `VICTORY_VIEW_INLINE=0`), the shapes of
+/// record, or all of them with `MIRANDA_VIEW_INLINE=0`), the shapes of
 /// placed views kept, and the views named whole in their records since the
 /// start: constant buffer views, views of placed memory.
 #[cfg(all(windows, feature = "diagnostics"))]
@@ -1671,7 +1671,7 @@ fn wait_for(resource: usize, handle: u64) {
         if n.is_power_of_two() {
             tracing::info!(
                 n,
-                "host copies made for small unordered-access textures when their views were written into the view heap, since the start (VICTORY_UNORDERED_NOW_KB)"
+                "host copies made for small unordered-access textures when their views were written into the view heap, since the start (MIRANDA_UNORDERED_NOW_KB)"
             );
         }
     }
@@ -1730,7 +1730,7 @@ pub(crate) fn make_waiting() {
     }
 }
 
-// Slot eviction (`VICTORY_SLOT_EVICT=1`, `crate::resource::slot_evict`): memory stack by
+// Slot eviction (`MIRANDA_SLOT_EVICT=1`, `crate::resource::slot_evict`): memory stack by
 // skornuta (skornuta/victory-memory-stack 57fb136, GPL-3.0), patch 06 and its base.
 
 /// For `crate::resource::slot_evict`: of the host textures `raws` (raw
@@ -1741,10 +1741,10 @@ pub(crate) fn make_waiting() {
 /// frame `cutoff` (the second result counts them): a texture drawn through
 /// a table every frame never asks for its host copy again, so its last use
 /// is old although it is on screen. The fourth result: with
-/// `VICTORY_SAMPLED_MARKS=1`, the textures left out for the third reason
+/// `MIRANDA_SAMPLED_MARKS=1`, the textures left out for the third reason
 /// that no shader marked since `cutoff` through any of their slots, and no
 /// table showed (`crate::sampled`): those eviction could take if it trusted
-/// the marks. With `VICTORY_SAMPLED_EVICT=1` it does, for those whose
+/// the marks. With `MIRANDA_SAMPLED_EVICT=1` it does, for those whose
 /// other slots are all a draw's to make again: their slots picked by index
 /// come with the others, flagged (the third field), and are queued again
 /// once a shader reads them (`crate::sampled::evicted`).
@@ -2011,21 +2011,21 @@ pub(crate) extern "system" fn create_placed_uav(
 /// the water, then made 5.6 million table entries that nothing lets go
 /// (3.3 GB), and the frame time doubled; the reported slow-down, white
 /// picture and stuttering sound after long play. Those bytes are cleared.
-/// With `VICTORY_PLACED_FOLD=1`, a buffer view's first element is folded
+/// With `MIRANDA_PLACED_FOLD=1`, a buffer view's first element is folded
 /// into its address and its buffer's width made the view's own length, so
 /// views of one ring of buffers at many offsets are one shape (off: it
 /// swapped clothing for single frames).
-/// `VICTORY_PLACED_NORMAL=0`: kept as the title gave them, as before.
-/// `VICTORY_PLACED_FOLD=1`: [`normal_placed`] also folds a buffer view's
+/// `MIRANDA_PLACED_NORMAL=0`: kept as the title gave them, as before.
+/// `MIRANDA_PLACED_FOLD=1`: [`normal_placed`] also folds a buffer view's
 /// first element into its address.
 fn placed_fold() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PLACED_FOLD").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PLACED_FOLD").is_some_and(|v| v == "1"))
 }
 
 fn normal_placed(unordered: bool, mut resource: [u32; 14], mut desc: [u32; 16]) -> ([u32; 14], [u32; 16]) {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if !*ON.get_or_init(|| std::env::var_os("VICTORY_PLACED_NORMAL").is_none_or(|v| v != "0")) {
+    if !*ON.get_or_init(|| std::env::var_os("MIRANDA_PLACED_NORMAL").is_none_or(|v| v != "0")) {
         return (resource, desc);
     }
     resource[1] = 0;
@@ -2065,10 +2065,10 @@ fn normal_placed(unordered: bool, mut resource: [u32; 14], mut desc: [u32; 16]) 
         *w = 0;
     }
     // A buffer view of a buffer: its first element into its address
-    // (`VICTORY_PLACED_FOLD=1`; off by default). With it on, characters'
+    // (`MIRANDA_PLACED_FOLD=1`; off by default). With it on, characters'
     // clothing and caps changed to other variants of theirs for single frames
     // in cutscenes (the boat ride, RTX 5070, 2026-11-27): views the title
-    // keeps apart were taken for one. `VICTORY_PLACED_NORMAL=0` (no
+    // keeps apart were taken for one. `MIRANDA_PLACED_NORMAL=0` (no
     // clearing either) had it gone too; the clearing above alone was our
     // own before this merge, and keeps the shapes from leaking.
     if resource[0] == 1 && desc[1] == 1 && placed_fold() {
@@ -2614,7 +2614,7 @@ mod tests {
             create_placed_srv(null, &resource(n.wrapping_mul(0x9e37_79b9), 0x1_0000), &view_desc(n.wrapping_mul(0x85eb_ca6b), n % 7, base), at);
             let Some(View::Placed(false, r, d)) = view(at) else { panic!("a placed view") };
             // Padding cleared; the first element and the address kept as given
-            // (folding them is VICTORY_PLACED_FOLD=1, off: it swapped clothing).
+            // (folding them is MIRANDA_PLACED_FOLD=1, off: it swapped clothing).
             assert_eq!(u64::from(d[10]) | u64::from(d[11]) << 32, base);
             assert_eq!((d[4], d[5], d[6], r), (n % 7, 0, 17, kept));
             assert_eq!((r[1], r[13], d[3], d[9]), (0, 0, 0, 0));

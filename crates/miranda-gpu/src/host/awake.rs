@@ -1,4 +1,4 @@
-//! Keeps the card's clocks up between submissions (`VICTORY_CARD_AWAKE=1`; off
+//! Keeps the card's clocks up between submissions (`MIRANDA_CARD_AWAKE=1`; off
 //! by default). The card stands idle half of every frame, some thirty times for
 //! a millisecond or two each, while the CPU prepares the next submission. The
 //! driver takes that for a light load and lowers the clocks, and what comes
@@ -50,7 +50,7 @@ fn wanted() -> bool {
     last != 0 && now + 1 < last + QUIET_MS && (mode() != Mode::ByTurns || now / TURN_MS % 2 == 1)
 }
 
-/// With `VICTORY_CARD_AWAKE=turns`: this long on, this long off.
+/// With `MIRANDA_CARD_AWAKE=turns`: this long on, this long off.
 const TURN_MS: u64 = 20_000;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -63,7 +63,7 @@ enum Mode {
 
 fn mode() -> Mode {
     static MODE: OnceLock<Mode> = OnceLock::new();
-    *MODE.get_or_init(|| match std::env::var("VICTORY_CARD_AWAKE").as_deref() {
+    *MODE.get_or_init(|| match std::env::var("MIRANDA_CARD_AWAKE").as_deref() {
         Ok("1") => Mode::On,
         Ok("turns") => Mode::ByTurns,
         _ => Mode::Off,

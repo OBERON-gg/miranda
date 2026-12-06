@@ -1,5 +1,5 @@
 //! Counts the title's own calls that hand out memory of its stream pool and
-//! take it back (`VICTORY_POOL_HOOK_COUNT=1`; off by default; counts only:
+//! take it back (`MIRANDA_POOL_HOOK_COUNT=1`; off by default; counts only:
 //! each hook calls the title's function and changes nothing).
 //!
 //! Why: the title maps one view of the whole pool at the start and keeps it
@@ -26,10 +26,10 @@ use std::sync::atomic::{
     Ordering::{Acquire, Relaxed},
 };
 
-/// Whether the calls are counted (`VICTORY_POOL_HOOK_COUNT=1`).
+/// Whether the calls are counted (`MIRANDA_POOL_HOOK_COUNT=1`).
 pub fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_POOL_HOOK_COUNT").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_POOL_HOOK_COUNT").is_some_and(|v| v == "1"))
 }
 
 /// Where the chunks start in a map, and how long each is.
@@ -338,7 +338,7 @@ impl Book {
             format!("{} MB, which is {:+} MB beside the live 64 KiB pages (the title counts each small page whole)", mb(used), mb(used) as i64 - (pages >> 20))
         });
         format!(
-            "memory pools, the title's own pool map calls (VICTORY_POOL_HOOK_COUNT=1, counts only): the pool's view is {view}; \
+            "memory pools, the title's own pool map calls (MIRANDA_POOL_HOOK_COUNT=1, counts only): the pool's view is {view}; \
              handed out: {} calls ({} refused), {} chunks, {} MB in 64 KiB pages and {} MB in 4 KiB slots, {} MB of them inside the pool's view and {} MB outside; \
              taken back: {} calls, {} chunks, {} MB in pages and {} MB in slots, {} MB inside and {} MB outside; \
              live by the calls inside the view: {} MB in pages and {} MB in slots, {} MB in all ({} MB by the bits); \
@@ -456,7 +456,7 @@ pub(super) fn pool_view(base: usize, len: usize) {
         tracing::info!(
             base = format_args!("{base:#x}"),
             mb = len >> 20,
-            "the title's pool view, for the pool map call counts (VICTORY_POOL_HOOK_COUNT=1)"
+            "the title's pool view, for the pool map call counts (MIRANDA_POOL_HOOK_COUNT=1)"
         );
     }
 }
@@ -496,7 +496,7 @@ pub unsafe fn install(base: usize, alloc: (u32, &[u8]), free: (u32, &[u8])) -> R
     }
     INSTALLED.store(true, std::sync::atomic::Ordering::Release);
     miranda_gpu::use_memory_line(super::pool_hook_line);
-    tracing::info!("the title's pool map calls are counted (VICTORY_POOL_HOOK_COUNT=1)");
+    tracing::info!("the title's pool map calls are counted (MIRANDA_POOL_HOOK_COUNT=1)");
     Ok(())
 }
 

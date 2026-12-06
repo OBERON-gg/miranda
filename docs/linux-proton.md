@@ -63,7 +63,7 @@ In each run, one translated compute shader had no `host pipeline` line after it
 in the layer's log, so it is the likely trigger (the driver does not name it):
 
 1. first run: `4e296b1885c37b29`;
-2. second run, with that one added to `VICTORY_LEAVE_OUT`: `8bb272e763f76148`.
+2. second run, with that one added to `MIRANDA_LEAVE_OUT`: `8bb272e763f76148`.
 
 Switching to Proton Experimental avoided this without leaving either shader
 out. The two setups differ in more than the vkd3d-proton version, so which
@@ -77,7 +77,7 @@ If you have to stay on the other Proton, a shader can be skipped, at the cost
 of whatever it draws or computes. Keep the two the launcher already leaves out:
 
 ```sh
---set VICTORY_LEAVE_OUT=02384a60fda6f2d0,731a39171b568298,<hash>
+--set MIRANDA_LEAVE_OUT=02384a60fda6f2d0,731a39171b568298,<hash>
 ```
 
 This got past the first shader only to stop at the second.

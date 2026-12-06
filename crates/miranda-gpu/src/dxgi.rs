@@ -227,7 +227,7 @@ struct Mode {
 }
 const _: () = assert!(size_of::<Mode>() == 32);
 
-/// The size of the display the console reports: `VICTORY_DISPLAY_MODE=WxH`
+/// The size of the display the console reports: `MIRANDA_DISPLAY_MODE=WxH`
 /// if set (as a console reports the television it is plugged into: a
 /// Series X on a 1080p set lists a 1080p mode), else 3840x2160.
 /// shortcut: not yet the host display's own size by default; make it so
@@ -235,7 +235,7 @@ const _: () = assert!(size_of::<Mode>() == 32);
 fn display_size() -> (u32, u32) {
     static SIZE: std::sync::OnceLock<(u32, u32)> = std::sync::OnceLock::new();
     *SIZE.get_or_init(|| {
-        let asked = std::env::var("VICTORY_DISPLAY_MODE").ok().and_then(|v| {
+        let asked = std::env::var("MIRANDA_DISPLAY_MODE").ok().and_then(|v| {
             let (w, h) = v.trim().split_once(['x', 'X'])?;
             Some((w.trim().parse::<u32>().ok()?, h.trim().parse::<u32>().ok()?))
         });
@@ -249,18 +249,18 @@ fn display_size() -> (u32, u32) {
 }
 
 /// The refresh rates the mode list offers: 60 Hz, and with
-/// `VICTORY_DISPLAY_REFRESH=<hz>` (61..=240, e.g. 120) that rate too, as a
+/// `MIRANDA_DISPLAY_REFRESH=<hz>` (61..=240, e.g. 120) that rate too, as a
 /// console on a television with a faster mode lists it. The title looks for
 /// a 120 Hz mode to allow 120 Hz frame intervals.
 fn refresh_rates() -> &'static [u32] {
     static RATES: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
     RATES.get_or_init(|| {
         let mut rates = vec![60];
-        if let Some(hz) = std::env::var("VICTORY_DISPLAY_REFRESH").ok().and_then(|v| v.trim().parse::<u32>().ok()) {
+        if let Some(hz) = std::env::var("MIRANDA_DISPLAY_REFRESH").ok().and_then(|v| v.trim().parse::<u32>().ok()) {
             if (61..=240).contains(&hz) {
                 rates.push(hz);
             } else {
-                tracing::warn!(hz, "VICTORY_DISPLAY_REFRESH outside 61..=240: ignored");
+                tracing::warn!(hz, "MIRANDA_DISPLAY_REFRESH outside 61..=240: ignored");
             }
         }
         tracing::info!(?rates, "display refresh rates reported to the title");

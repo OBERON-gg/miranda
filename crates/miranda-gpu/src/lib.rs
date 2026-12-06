@@ -26,7 +26,7 @@ mod ambient;
 mod bench;
 #[cfg(windows)]
 mod bury;
-// In release builds too: F9 captures with VICTORY_CAPTURE (queue.rs).
+// In release builds too: F9 captures with MIRANDA_CAPTURE (queue.rs).
 #[cfg(windows)]
 mod capture;
 #[cfg(windows)]
@@ -62,10 +62,10 @@ mod host;
 /// The F1 settings menu is shown (`host/menu.rs`): the title gets no keyboard meanwhile
 /// (read by the input module).
 pub static SETTINGS_MENU_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// Set when the world is drawn (`bench.rs`, `VICTORY_WORLD_MOMENT` and the switches that need the
-/// moment): the input module stops the keys of `VICTORY_KEYS_UNTIL_WORLD` then.
+/// Set when the world is drawn (`bench.rs`, `MIRANDA_WORLD_MOMENT` and the switches that need the
+/// moment): the input module stops the keys of `MIRANDA_KEYS_UNTIL_WORLD` then.
 pub static WORLD_DRAWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// What ends the title the clean way, as a closed window does (`VICTORY_EXIT_AFTER_WORLD_S`): the
+/// What ends the title the clean way, as a closed window does (`MIRANDA_EXIT_AFTER_WORLD_S`): the
 /// lifecycle module sets it when it starts; it is given the switch that asked.
 pub static EXIT_HOOK: std::sync::OnceLock<fn(&'static str)> = std::sync::OnceLock::new();
 /// Counts the times F1's KEY BINDINGS wrote the mouse and keyboard bindings file: the input
@@ -148,7 +148,7 @@ pub use host::log_defrag_counters;
 #[cfg(windows)]
 pub use upload::reserve_space as reserve_upload_space;
 
-/// Whether `switch` is on now, if it is one of those `VICTORY_AB` turns on and
+/// Whether `switch` is on now, if it is one of those `MIRANDA_AB` turns on and
 /// off while the title runs (`ab`).
 #[cfg(all(windows, feature = "diagnostics"))]
 pub fn switched(switch: &str) -> Option<bool> {
@@ -161,21 +161,21 @@ pub fn frame_phase() -> u32 {
     copystat::phase()
 }
 
-/// Adds a line to the memory lines `VICTORY_MEMORY_POOLS=1` logs every five seconds: `source` is
+/// Adds a line to the memory lines `MIRANDA_MEMORY_POOLS=1` logs every five seconds: `source` is
 /// called as they are made and returns the line, or nothing (the title's page pool, `miranda-hle`).
 #[cfg(windows)]
 pub fn use_memory_line(source: fn() -> Option<String>) {
     memacct::add_lines(source);
 }
 
-/// Whether the memory lines are logged (`VICTORY_MEMORY_POOLS=1`).
+/// Whether the memory lines are logged (`MIRANDA_MEMORY_POOLS=1`).
 #[cfg(windows)]
 pub fn memory_pools_on() -> bool {
     memacct::on()
 }
 
 /// For a run of the title, not for the tools: the process on the cores with the larger
-/// last-level cache, where a processor has them on one half (`VICTORY_CACHE_CORES`).
+/// last-level cache, where a processor has them on one half (`MIRANDA_CACHE_CORES`).
 #[cfg(windows)]
 pub fn place_process() {
     cores::place_process();
@@ -218,7 +218,7 @@ pub use watch::{
     use_soft_views, writing as kernel_will_write,
 };
 
-/// The run ends: writes the summary of `VICTORY_BENCH_WINDOW` if one is asked for and not yet
+/// The run ends: writes the summary of `MIRANDA_BENCH_WINDOW` if one is asked for and not yet
 /// written (`bench.rs`).
 #[cfg(windows)]
 pub fn bench_finish() {
@@ -226,7 +226,7 @@ pub fn bench_finish() {
 }
 
 /// Before the process ends: drops what retired objects wait for that
-/// (`VICTORY_BURY_ASIDE`), for two seconds at most.
+/// (`MIRANDA_BURY_ASIDE`), for two seconds at most.
 #[cfg(windows)]
 pub fn finish_burying() {
     bury::finish();

@@ -23,23 +23,23 @@
 //! mean of the last seconds, so that turning into a dark corner is not black
 //! at once). No occlusion but the creases'.
 //!
-//! `VICTORY_AMBIENT`:
+//! `MIRANDA_AMBIENT`:
 //! - unset or `0`/`off`: the title's own output.
 //! - a number: that share of the estimate (1: all of it).
 //! - `constant:<level>`: the constant, as beloooo's fork has it.
 //!
-//! `VICTORY_PROBE_NEUTRAL=<level>` replaces diffuse screen-probe light with
+//! `MIRANDA_PROBE_NEUTRAL=<level>` replaces diffuse screen-probe light with
 //! neutral irradiance (positive finite, capped at 2; unset/0: unchanged).
 //! This opt-in workaround removes stale flashing colour and valid indirect
 //! colour alike. It follows only direct, nonempty diffuse resolves, requires
 //! the existing stand-in to be enabled, and does not read depth or UI pixels.
 //!
-//! `VICTORY_AMBIENT_SHADE=<strength>,<radius in metres>` sets the creases.
-//! `VICTORY_AMBIENT_ONCE=1`: one bounce of the title's own light, without the
+//! `MIRANDA_AMBIENT_SHADE=<strength>,<radius in metres>` sets the creases.
+//! `MIRANDA_AMBIENT_ONCE=1`: one bounce of the title's own light, without the
 //! stand-in's light coming back to it ([`once`]).
 //!
 //! The air of a room is lit by the same probes: without rays they hold the
-//! sky's light indoors too, a brown veil at sunset. `VICTORY_AMBIENT_AIR`
+//! sky's light indoors too, a brown veil at sunset. `MIRANDA_AMBIENT_AIR`
 //! bounds what the air scatters by a multiple of the light around.
 //!
 //! Reflections are traced too, at half the picture's size: rays the
@@ -47,7 +47,7 @@
 //! light seen on screen; the others go to the structures, find nothing, and
 //! `CS_RayMiss` gives each the sky's light from the sky's cube maps (in a
 //! cutscene frame, capture haze2: 10 to 30 against 0.01 to 0.1 for the room
-//! the eyes and floors are in, and blue). `VICTORY_AMBIENT_SPECULAR` puts in,
+//! the eyes and floors are in, and blue). `MIRANDA_AMBIENT_SPECULAR` puts in,
 //! right after that program, the same estimate taken along the reflected
 //! direction ([`Role::Miss`]); the screen-space resolve that comes next
 //! still writes what it found over it.
@@ -135,7 +135,7 @@ fn parse(set: &str) -> Set {
 
 fn set() -> Set {
     static SET: OnceLock<Set> = OnceLock::new();
-    *SET.get_or_init(|| parse(&std::env::var("VICTORY_AMBIENT").unwrap_or_default()))
+    *SET.get_or_init(|| parse(&std::env::var("MIRANDA_AMBIENT").unwrap_or_default()))
 }
 
 /// Whether a stand-in is on (for the diffuse light or for reflections):
@@ -144,7 +144,7 @@ pub(crate) fn on() -> bool {
     (set() != Set::Off || specular().is_some()) && !crate::pipeline::builder_runs()
 }
 
-/// `VICTORY_AMBIENT_SPECULAR=<share>[,<sky>]`: reflections whose rays found
+/// `MIRANDA_AMBIENT_SPECULAR=<share>[,<sky>]`: reflections whose rays found
 /// nothing take `share` of the estimate along the reflected direction
 /// instead of the sky's light; `sky` (0 to 1, 0 if not given) of them stays
 /// the title's sky, made no brighter than the estimate. Unset or 0: the
@@ -164,10 +164,10 @@ fn parse_specular(set: &str) -> Option<Specular> {
 
 fn specular() -> Option<Specular> {
     static SET: OnceLock<Option<Specular>> = OnceLock::new();
-    *SET.get_or_init(|| parse_specular(&std::env::var("VICTORY_AMBIENT_SPECULAR").unwrap_or_default()))
+    *SET.get_or_init(|| parse_specular(&std::env::var("MIRANDA_AMBIENT_SPECULAR").unwrap_or_default()))
 }
 
-/// `VICTORY_AMBIENT_ONCE=1`: the estimate is one bounce of the light the
+/// `MIRANDA_AMBIENT_ONCE=1`: the estimate is one bounce of the light the
 /// title's own lighting put there, not of the stand-in's too.
 ///
 /// The light the visible surfaces send out (the estimate's source) is that of
@@ -184,27 +184,27 @@ fn specular() -> Option<Specular> {
 /// it: shortcut, no albedo to tell the two apart.
 fn once() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_AMBIENT_ONCE").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_AMBIENT_ONCE").is_some_and(|v| v == "1"))
 }
 
 /// The most the air scatters, as a multiple of the light around
-/// (`VICTORY_AMBIENT_AIR=<multiple>`; unset or 0: what the title has).
+/// (`MIRANDA_AMBIENT_AIR=<multiple>`; unset or 0: what the title has).
 fn air() -> f32 {
     static SET: OnceLock<f32> = OnceLock::new();
     *SET.get_or_init(|| {
-        let set = std::env::var("VICTORY_AMBIENT_AIR").unwrap_or_default();
+        let set = std::env::var("MIRANDA_AMBIENT_AIR").unwrap_or_default();
         set.trim().parse().ok().filter(|v: &f32| v.is_finite() && *v > 0.0).unwrap_or(0.0)
     })
 }
 
-/// Opt-in chromatic probe-garbage scrub (`VICTORY_AMBIENT_CHROMA_SCRUB=1`; off
+/// Opt-in chromatic probe-garbage scrub (`MIRANDA_AMBIENT_CHROMA_SCRUB=1`; off
 /// by default): drops acid-green and electric-cyan spikes left by unbuilt or
 /// stale screen probes on thin foliage edges while preserving neutral daylight,
 /// blue sky, coastal/deep water tones, warm lighting, and natural foliage
 /// bounce.
 fn chroma_scrub() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| chroma_scrub_for(std::env::var_os("VICTORY_AMBIENT_CHROMA_SCRUB").as_deref()))
+    *ON.get_or_init(|| chroma_scrub_for(std::env::var_os("MIRANDA_AMBIENT_CHROMA_SCRUB").as_deref()))
 }
 
 fn chroma_scrub_for(env: Option<&std::ffi::OsStr>) -> bool {
@@ -216,7 +216,7 @@ fn shade() -> [f32; 2] {
     static SET: OnceLock<[f32; 2]> = OnceLock::new();
     *SET.get_or_init(|| {
         let mut shade = [1.0, 0.6];
-        let set = std::env::var("VICTORY_AMBIENT_SHADE").unwrap_or_default();
+        let set = std::env::var("MIRANDA_AMBIENT_SHADE").unwrap_or_default();
         for (to, v) in shade.iter_mut().zip(set.split(',')) {
             if let Ok(v) = v.trim().parse() {
                 *to = v;
@@ -524,7 +524,7 @@ void raise(uint3 at : SV_DispatchThreadID) {
     // 0.4x blue, sunsets keep blue low, so neither is touched.
     if (was.b > 2.5 * was.g && was.b > was.r && was.b > 0.02) was = 0.0;
     if (chroma_scrub != 0) {
-        // Opt-in chromatic probe-garbage scrub (`VICTORY_AMBIENT_CHROMA_SCRUB=1`):
+        // Opt-in chromatic probe-garbage scrub (`MIRANDA_AMBIENT_CHROMA_SCRUB=1`):
         // acid-green (> 2.5x max(r, b)) and electric-cyan (r < 0.35 * min(g, b))
         // spikes left by unbuilt/stale screen probes on thin foliage edges.
         // Daylight, blue sky, coastal/deep water tones, warm sunset/lamp light,
@@ -632,7 +632,7 @@ fn build() -> Option<Pass> {
 }
 
 /// Whether the passes are made by a thread of ours and left out until they
-/// are (`VICTORY_AMBIENT_ASIDE=1`). Made by the list thread that first wants
+/// are (`MIRANDA_AMBIENT_ASIDE=1`). Made by the list thread that first wants
 /// them, the seven creations took the driver as long as the title's own
 /// pipelines in a run with an empty cache, tens of seconds; the list threads
 /// behind it waited too, the submission they were translating stood at the
@@ -640,7 +640,7 @@ fn build() -> Option<Pass> {
 /// past the title's 30 s watchdog.
 fn aside() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_AMBIENT_ASIDE").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_AMBIENT_ASIDE").is_some_and(|v| v == "1"))
 }
 
 fn pass() -> Option<&'static Pass> {
@@ -679,7 +679,7 @@ fn parse_neutral(value: &str) -> Option<f32> {
 
 pub(crate) fn neutral_level() -> Option<f32> {
     static LEVEL: OnceLock<Option<f32>> = OnceLock::new();
-    *LEVEL.get_or_init(|| parse_neutral(&std::env::var("VICTORY_PROBE_NEUTRAL").unwrap_or_default()))
+    *LEVEL.get_or_init(|| parse_neutral(&std::env::var("MIRANDA_PROBE_NEUTRAL").unwrap_or_default()))
 }
 
 fn neutral_image(role: Role, desc: &D3D12_RESOURCE_DESC) -> bool {
@@ -762,7 +762,7 @@ pub(crate) fn neutral_after(list: &HostList, role: Role, desc: &D3D12_RESOURCE_D
         uav_barrier(l);
     }
     static SAID: std::sync::Once = std::sync::Once::new();
-    SAID.call_once(|| tracing::info!(level, "neutral probe replacement recorded (VICTORY_PROBE_NEUTRAL)"));
+    SAID.call_once(|| tracing::info!(level, "neutral probe replacement recorded (MIRANDA_PROBE_NEUTRAL)"));
     true
 }
 
@@ -774,7 +774,7 @@ static KEPT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(
 /// [`without_depth`] may read of them.
 static GATHERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// `VICTORY_AMBIENT_SPECULAR_BOUND=1` (off by default): a dispatch of the miss
+/// `MIRANDA_AMBIENT_SPECULAR_BOUND=1` (off by default): a dispatch of the miss
 /// program whose tables hold the rays' image and no depth of the picture is
 /// followed all the same, by [`without_depth`].
 ///
@@ -786,7 +786,7 @@ static GATHERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 /// glasses and eyes mirrored the sky.
 fn bound_asked() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_AMBIENT_SPECULAR_BOUND").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_AMBIENT_SPECULAR_BOUND").is_some_and(|v| v == "1"))
 }
 
 /// What the passes read and write, as views in the heap the list has set.
@@ -884,11 +884,11 @@ pub(crate) fn note_miss(note: MissNote) {
         .collect();
     let Specular { share, sky } = specular().unwrap_or(Specular { share: 0.0, sky: 0.0 });
     tracing::info!(
-        "a stand-in for reflections (VICTORY_AMBIENT_SPECULAR={share},{sky}) in the last {:.0} s: \
+        "a stand-in for reflections (MIRANDA_AMBIENT_SPECULAR={share},{sky}) in the last {:.0} s: \
          {} frames, {} dispatches of CS_RayMiss followed (surfaces: {}), each by an estimate along \
          the reflected direction put in right after it (before CS_ResolveScreenSpace); {} of water or the alpha layer \
          and {} before a frame's light was kept left as the title had them; {} without a depth among their tables \
-         given the light around instead, whatever its direction (VICTORY_AMBIENT_SPECULAR_BOUND=1: now {})",
+         given the light around instead, whatever its direction (MIRANDA_AMBIENT_SPECULAR_BOUND=1: now {})",
         now.duration_since(since).as_secs_f32(),
         s.frames.swap(0, Relaxed),
         s.ran.swap(0, Relaxed),
@@ -929,7 +929,7 @@ pub(crate) fn without_depth(list: &HostList, views: &Views) -> bool {
             size = ?views.size,
             share,
             sky,
-            "a stand-in for reflections without the scene's depth (VICTORY_AMBIENT_SPECULAR_BOUND=1)"
+            "a stand-in for reflections without the scene's depth (MIRANDA_AMBIENT_SPECULAR_BOUND=1)"
         );
     });
     list.keep(&pass.cells);
@@ -1247,7 +1247,7 @@ mod tests {
 
     /// The keep and raise as they act on the light, frame after frame, for
     /// surfaces that send out `a` of the light they get and the title's own
-    /// light `title` on each (`VICTORY_AMBIENT_ONCE`'s model): the light it
+    /// light `title` on each (`MIRANDA_AMBIENT_ONCE`'s model): the light it
     /// settles at on each surface.
     fn settle(level: f32, a: f32, title: &[f32], once: bool) -> Vec<f32> {
         let mut light = title.to_vec();
@@ -1346,7 +1346,7 @@ mod tests {
     }
 
     /// Runs the compiled `RAISE` compute shader on D3D12 hardware and WARP in
-    /// both default (scrub off) and opt-in (`VICTORY_AMBIENT_CHROMA_SCRUB=1`)
+    /// both default (scrub off) and opt-in (`MIRANDA_AMBIENT_CHROMA_SCRUB=1`)
     /// modes, proving:
     /// - default mode keeps existing magenta/violet probe filtering verbatim
     ///   while leaving acid-green/electric-cyan untouched;
@@ -1362,7 +1362,7 @@ mod tests {
         };
         use windows::core::Interface;
 
-        let debug = cfg!(feature = "diagnostics") && crate::switch::on("VICTORY_D3D12_DEBUG");
+        let debug = cfg!(feature = "diagnostics") && crate::switch::on("MIRANDA_D3D12_DEBUG");
         if debug {
             let _ = host();
         }
@@ -1714,7 +1714,7 @@ mod tests {
                 } else {
                     assert!(
                         !debug,
-                        "{label}: expected D3D12 info queue under VICTORY_D3D12_DEBUG=1"
+                        "{label}: expected D3D12 info queue under MIRANDA_D3D12_DEBUG=1"
                     );
                 }
             }

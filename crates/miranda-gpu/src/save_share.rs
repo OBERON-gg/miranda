@@ -68,14 +68,14 @@ fn env(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
-/// `<data>\<title id>`: where the running title's saves are (`VICTORY_SAVE_DATA`, set by [`start`]).
+/// `<data>\<title id>`: where the running title's saves are (`MIRANDA_SAVE_DATA`, set by [`start`]).
 pub fn data() -> Option<PathBuf> {
-    env("VICTORY_SAVE_DATA")
+    env("MIRANDA_SAVE_DATA")
 }
 
-/// `Saves` beside the game's executable (`VICTORY_SAVE_SHARE`, set by [`start`]).
+/// `Saves` beside the game's executable (`MIRANDA_SAVE_SHARE`, set by [`start`]).
 pub fn share() -> Option<PathBuf> {
-    env("VICTORY_SAVE_SHARE")
+    env("MIRANDA_SAVE_SHARE")
 }
 
 fn now() -> windows_sys::Win32::Foundation::SYSTEMTIME {
@@ -475,8 +475,8 @@ pub fn start(data: &Path, game: &Path) -> Option<String> {
     let share = game.join("Saves");
     // SAFETY: set once at start, before the title's and our threads read them.
     unsafe {
-        std::env::set_var("VICTORY_SAVE_DATA", data);
-        std::env::set_var("VICTORY_SAVE_SHARE", &share);
+        std::env::set_var("MIRANDA_SAVE_DATA", data);
+        std::env::set_var("MIRANDA_SAVE_SHARE", &share);
     }
     match apply(data, &share, &stamp()) {
         Ok(None) => None,

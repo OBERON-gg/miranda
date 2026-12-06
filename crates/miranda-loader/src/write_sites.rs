@@ -1,5 +1,5 @@
 //! Places in the title's code that write what is nearly always there already, changed at load to
-//! look first (`VICTORY_WRITE_SITES=<file>`; off without it): flags that are set, registers and
+//! look first (`MIRANDA_WRITE_SITES=<file>`; off without it): flags that are set, registers and
 //! constants moved to memory, 16 and 32 bytes of the vector registers.
 //!
 //! The title's threads raise flags in their objects at every use ("drawn this frame"): `or byte
@@ -280,12 +280,12 @@ pub unsafe fn apply(name: &str, base: usize, size: usize, list: &str) -> usize {
     done
 }
 
-/// [`apply`] with the file `VICTORY_WRITE_SITES` names.
+/// [`apply`] with the file `MIRANDA_WRITE_SITES` names.
 ///
 /// # Safety
 /// As [`apply`].
 pub unsafe fn apply_asked(name: &str, base: usize, size: usize) {
-    let Some(file) = std::env::var_os("VICTORY_WRITE_SITES") else {
+    let Some(file) = std::env::var_os("MIRANDA_WRITE_SITES") else {
         return;
     };
     let Ok(list) = std::fs::read_to_string(Path::new(&file)) else {
@@ -293,7 +293,7 @@ pub unsafe fn apply_asked(name: &str, base: usize, size: usize) {
     };
     // SAFETY: by the caller.
     let places = unsafe { apply(name, base, size, &list) };
-    tracing::info!(image = name, places, "writes of the title's that look first (VICTORY_WRITE_SITES)");
+    tracing::info!(image = name, places, "writes of the title's that look first (MIRANDA_WRITE_SITES)");
 }
 
 #[cfg(test)]

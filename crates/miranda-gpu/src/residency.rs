@@ -96,14 +96,14 @@ pub(crate) fn allow_staging_growth(bake: bool) -> bool {
     has_growth_reserve(sample_commit(now), bake)
 }
 
-/// The memory budgets of a smaller PC (`VICTORY_RESIDENCY_LIMITED`: unset,
+/// The memory budgets of a smaller PC (`MIRANDA_RESIDENCY_LIMITED`: unset,
 /// the default, as before: with 32 GiB of RAM or less; `1`: on whatever the
 /// RAM; `0`: off whatever the RAM).
 pub(crate) fn limited_host_ram() -> bool {
     static LIMITED: OnceLock<bool> = OnceLock::new();
     *LIMITED.get_or_init(|| {
         limited_by(
-            std::env::var("VICTORY_RESIDENCY_LIMITED").ok().as_deref(),
+            std::env::var("MIRANDA_RESIDENCY_LIMITED").ok().as_deref(),
             || memory_status().map(|s| s.ullTotalPhys),
         )
     })
@@ -123,11 +123,11 @@ fn limited_by(forced: Option<&str>, ram: impl FnOnce() -> Option<u64>) -> bool {
 pub(crate) fn log_limited() {
     tracing::info!(
         limited = limited_host_ram(),
-        forced = std::env::var("VICTORY_RESIDENCY_LIMITED")
+        forced = std::env::var("MIRANDA_RESIDENCY_LIMITED")
             .ok()
             .as_deref()
             .unwrap_or("no"),
-        "host-memory budgets of a smaller PC (VICTORY_RESIDENCY_LIMITED)"
+        "host-memory budgets of a smaller PC (MIRANDA_RESIDENCY_LIMITED)"
     );
 }
 
@@ -189,10 +189,10 @@ pub(crate) fn pressured() -> bool {
 /// on a 64 GB host with 14 GB left it kept 12.8 GB of host textures, 5.2 GB
 /// of them for title memory that was unmapped. Only unmapped copies are
 /// taken, so mapped, hot textures keep the full cache.
-/// `VICTORY_HOST_TEXTURE_SWEEP=0` restores the card-only rule.
+/// `MIRANDA_HOST_TEXTURE_SWEEP=0` restores the card-only rule.
 pub(crate) fn host_texture_idle_ms() -> Option<u64> {
     static ON: OnceLock<bool> = OnceLock::new();
-    if !*ON.get_or_init(|| std::env::var_os("VICTORY_HOST_TEXTURE_SWEEP").is_none_or(|v| v != "0")) {
+    if !*ON.get_or_init(|| std::env::var_os("MIRANDA_HOST_TEXTURE_SWEEP").is_none_or(|v| v != "0")) {
         return None;
     }
     host_texture_idle_for(headroom()?, total_physical())

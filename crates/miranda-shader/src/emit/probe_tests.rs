@@ -1,5 +1,5 @@
 //! Not a test of the translator: what the host's compiler makes of DXIL.
-//! `VICTORY_PROBE=<folder>` and `--ignored probe`: each `.dxil` there (a
+//! `MIRANDA_PROBE=<folder>` and `--ignored probe`: each `.dxil` there (a
 //! compute program with a constant buffer `b0` of four dwords and a raw
 //! buffer, slot 0 of the view heap) is run on the card. `sem*` programs are
 //! given the bits of 0.0, infinity, -0.0 and a NaN and what they store is
@@ -10,9 +10,9 @@ use super::host::{Dispatch, Host, Root, View};
 use crate::native::{HwStage, RootType};
 
 #[test]
-#[ignore = "a tool: VICTORY_PROBE=<folder>"]
+#[ignore = "a tool: MIRANDA_PROBE=<folder>"]
 fn probe() {
-    let Some(folder) = std::env::var_os("VICTORY_PROBE") else { return };
+    let Some(folder) = std::env::var_os("MIRANDA_PROBE") else { return };
     let host = Host::new(false).expect("a card");
     let mut files: Vec<_> = std::fs::read_dir(folder)
         .expect("the folder")

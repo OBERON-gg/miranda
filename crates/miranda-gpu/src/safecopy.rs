@@ -9,7 +9,7 @@
 //! [`copy`] is one `rep movsb`. A fault in it is taken by the handler of
 //! [`crate::watch`] (`on_write`, the first in the process), which opens a
 //! block we guard ourselves and lets the copy go on, and otherwise sends it
-//! to its failing exit. `VICTORY_SAFE_COPY=0`: through the kernel, as before.
+//! to its failing exit. `MIRANDA_SAFE_COPY=0`: through the kernel, as before.
 
 use std::sync::OnceLock;
 
@@ -380,7 +380,7 @@ pub(crate) unsafe fn put_changed(dst: *mut u8, was: &[u8], now: &[u8]) -> bool {
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var_os("VICTORY_SAFE_COPY").is_none_or(|v| v != "0");
+        let on = std::env::var_os("MIRANDA_SAFE_COPY").is_none_or(|v| v != "0");
         if on {
             crate::watch::install();
         }

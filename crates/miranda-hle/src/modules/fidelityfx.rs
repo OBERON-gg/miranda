@@ -1,7 +1,7 @@
 //! `amd_fidelityfx_loader_xbox.dll`: the title's FidelityFX API, five
 //! functions over chains of descriptions, each starting with a type id and
 //! the next one's address. With DLSS or frame generation on
-//! (`miranda_gpu::streamline`, `VICTORY_DLSS=1`, `VICTORY_FRAMEGEN=1`), the
+//! (`miranda_gpu::streamline`, `MIRANDA_DLSS=1`, `MIRANDA_FRAMEGEN=1`), the
 //! title's imports of it are bound to the functions here ([`Interpose`]),
 //! which call the title's own DLL for everything except an upscale dispatch
 //! DLSS takes: DLSS then records the upscaling at that place of the title's
@@ -239,7 +239,7 @@ extern "C" fn ffxCreateContext(context: *mut *mut c_void, desc: *mut Header, mem
                 code,
                 max_render = ?asked.max_render,
                 max_output = ?asked.max_output,
-                "FidelityFX: the title's own upscaler was not made at these sizes (its shipping FSR4 takes 1280x720 or 1920x1080 in, 1920x1080 out): with frame generation at another output size, set VICTORY_DLSS=1 as well; the title fails at its first upscaling without an upscaler"
+                "FidelityFX: the title's own upscaler was not made at these sizes (its shipping FSR4 takes 1280x720 or 1920x1080 in, 1920x1080 out): with frame generation at another output size, set MIRANDA_DLSS=1 as well; the title fails at its first upscaling without an upscaler"
             );
         }
         return code;

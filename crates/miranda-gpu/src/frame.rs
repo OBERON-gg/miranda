@@ -9,7 +9,7 @@
 //! shortcut: event offsets are ignored (every event is at the tick); tie
 //! the clock to presentation if a title paces by them.
 //!
-//! `VICTORY_FRAME_INTERVAL_MS=<ms>` ticks at that interval whatever the
+//! `MIRANDA_FRAME_INTERVAL_MS=<ms>` ticks at that interval whatever the
 //! title sets (16.667: 60 a second; 0: no wait at all, every wait ends at
 //! once); unset, the title's interval as before. The loader gives the title
 //! the matching frame rate too (`miranda_loader::frame_rate`), as the title
@@ -31,16 +31,16 @@ const ORIGIN: u32 = 0;
 const TOKEN_ON_TIMEOUT: u32 = 2;
 const SIXTIETH: Duration = Duration::from_micros(16_667);
 
-/// `VICTORY_FRAME_INTERVAL_MS`: the interval asked for in place of the
+/// `MIRANDA_FRAME_INTERVAL_MS`: the interval asked for in place of the
 /// title's (zero: no wait). Read once.
 fn asked() -> Option<Duration> {
     static ASKED: std::sync::OnceLock<Option<Duration>> = std::sync::OnceLock::new();
     *ASKED.get_or_init(|| {
-        let spec = std::env::var("VICTORY_FRAME_INTERVAL_MS").ok()?;
+        let spec = std::env::var("MIRANDA_FRAME_INTERVAL_MS").ok()?;
         let ms = parse_ms(&spec);
         match ms {
-            Some(d) => tracing::info!(interval = ?d, "frame interval of ours in place of the title's (VICTORY_FRAME_INTERVAL_MS)"),
-            None => tracing::warn!(spec, "VICTORY_FRAME_INTERVAL_MS: expected milliseconds from 0 to 1000; the title's interval kept"),
+            Some(d) => tracing::info!(interval = ?d, "frame interval of ours in place of the title's (MIRANDA_FRAME_INTERVAL_MS)"),
+            None => tracing::warn!(spec, "MIRANDA_FRAME_INTERVAL_MS: expected milliseconds from 0 to 1000; the title's interval kept"),
         }
         ms
     })
@@ -67,7 +67,7 @@ fn clock() -> std::sync::MutexGuard<'static, Option<Clock>> {
     CLOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// `VICTORY_FRAME_INTERVAL_US=<n>`: frames begin every `n` microseconds
+/// `MIRANDA_FRAME_INTERVAL_US=<n>`: frames begin every `n` microseconds
 /// whatever interval the title sets (16667: 60 a second, 8333: 120, 1000:
 /// as fast as frames are made). The title sets 33,333 us (30 a second)
 /// against the 60 Hz mode it is offered; it times its own frames with the
@@ -76,11 +76,11 @@ fn clock() -> std::sync::MutexGuard<'static, Option<Clock>> {
 fn interval_override() -> Option<Duration> {
     static OVERRIDE: std::sync::OnceLock<Option<Duration>> = std::sync::OnceLock::new();
     *OVERRIDE.get_or_init(|| {
-        let us = std::env::var("VICTORY_FRAME_INTERVAL_US").ok()?.trim().parse::<u64>().ok()?;
+        let us = std::env::var("MIRANDA_FRAME_INTERVAL_US").ok()?.trim().parse::<u64>().ok()?;
         let interval = (1_000..=1_000_000).contains(&us).then(|| Duration::from_micros(us));
         match interval {
-            Some(interval) => tracing::info!(?interval, "VICTORY_FRAME_INTERVAL_US: frame interval overridden"),
-            None => tracing::warn!(us, "VICTORY_FRAME_INTERVAL_US outside 1000..=1000000: ignored"),
+            Some(interval) => tracing::info!(?interval, "MIRANDA_FRAME_INTERVAL_US: frame interval overridden"),
+            None => tracing::warn!(us, "MIRANDA_FRAME_INTERVAL_US outside 1000..=1000000: ignored"),
         }
         interval
     })
@@ -100,7 +100,7 @@ pub(crate) extern "system" fn set_interval(
         0 => SIXTIETH,
         us => Duration::from_micros(u64::from(us)),
     };
-    // VICTORY_FRAME_INTERVAL_MS first, then VICTORY_FRAME_INTERVAL_US.
+    // MIRANDA_FRAME_INTERVAL_MS first, then MIRANDA_FRAME_INTERVAL_US.
     // The loader patches the title's own rate to the same interval, so its
     // limiter does not keep a 33.3 ms tick under a 1 ms clock.
     let interval = asked().or_else(interval_override).unwrap_or(asked_by_title);
@@ -195,9 +195,9 @@ pub(crate) extern "system" fn wait(
     // tick that passed: sleeping on to the next one cost 17 ms of every
     // 730 ms frame (run 58: "2.0 frame waits sleeping 16.8 ms"). Polls (a
     // time-out shorter than a tick) answer as before.
-    // `VICTORY_LATE_WAITS=1` sleeps to the next tick, as before.
+    // `MIRANDA_LATE_WAITS=1` sleeps to the next tick, as before.
     static SLEEP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if !*SLEEP.get_or_init(|| std::env::var_os("VICTORY_LATE_WAITS").is_some_and(|v| v == "1"))
+    if !*SLEEP.get_or_init(|| std::env::var_os("MIRANDA_LATE_WAITS").is_some_and(|v| v == "1"))
         && limit >= wait
         && tick > last(kind).load(Ordering::Relaxed) + 1
     {
@@ -245,7 +245,7 @@ pub(crate) extern "system" fn wait(
     hr
 }
 
-/// How even the frames are (`VICTORY_TIMER_LOG=1`): the times between frame
+/// How even the frames are (`MIRANDA_TIMER_LOG=1`): the times between frame
 /// beginnings, logged every 5 s by bands, with the pairs of a short frame
 /// next to a long one (a 16/33 alternation shows as many of them).
 mod pace {
@@ -270,7 +270,7 @@ mod pace {
 
     fn on() -> bool {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *ON.get_or_init(|| std::env::var("VICTORY_TIMER_LOG").is_ok_and(|v| v.trim() == "1"))
+        *ON.get_or_init(|| std::env::var("MIRANDA_TIMER_LOG").is_ok_and(|v| v.trim() == "1"))
     }
 
     pub(super) fn begun() {

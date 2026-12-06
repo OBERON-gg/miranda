@@ -21,7 +21,7 @@
 //! 87 to 96 of 110 looks at each worker found it waiting for that lock
 //! (run 49), and an earlier run's 2,300 pipelines, all in the library, were
 //! still being loaded 46 s into the opening cutscene.
-//! `VICTORY_LIBRARY_LOCK=1`: one call at a time, as before.
+//! `MIRANDA_LIBRARY_LOCK=1`: one call at a time, as before.
 //!
 //! The library's file is mapped, not read into memory ([`Blob`]): the host
 //! keeps pointing into the bytes it was made from for as long as it lives,
@@ -31,7 +31,7 @@
 //! system can drop them without writing them anywhere. A save writes the
 //! new library through a mapping of the new file in the same way (a buffer
 //! of the library's size was made, filled and written out at each save).
-//! `VICTORY_LIBRARY_MAP=0`: read and written through buffers, as before.
+//! `MIRANDA_LIBRARY_MAP=0`: read and written through buffers, as before.
 //!
 //! The mapped file's handle stays open for as long as the mapping lives
 //! ([`holds`]). A save renames the new library over the file this run has
@@ -45,7 +45,7 @@
 //! library run 77 saved from such pages was refused by run 78). Measured
 //! with a 64 MB file written past the system's cache, mapped and replaced:
 //! 16,352 of 16,384 pages read zeros with the handle closed, none with it
-//! open (the test below). `VICTORY_LIBRARY_HANDLE=0`: closed, as before.
+//! open (the test below). `MIRANDA_LIBRARY_HANDLE=0`: closed, as before.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -80,19 +80,19 @@ pub(crate) static BLOB: AtomicU64 = AtomicU64::new(0);
 pub(crate) static SAVED: AtomicU64 = AtomicU64::new(0);
 
 /// Whether the library's file is mapped ([`Blob`]) and saved through a
-/// mapping. On by default; `VICTORY_LIBRARY_MAP=0` uses buffers, as before.
+/// mapping. On by default; `MIRANDA_LIBRARY_MAP=0` uses buffers, as before.
 fn mapped() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_LIBRARY_MAP").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_LIBRARY_MAP").is_none_or(|v| v != "0"))
 }
 
 /// Whether the mapped library file's handle is kept open while it is
 /// mapped (see the module's notes: without it a save in the same run turns
 /// the mapping's pages into zeros as they leave memory). On by default;
-/// `VICTORY_LIBRARY_HANDLE=0` closes it after mapping, as before.
+/// `MIRANDA_LIBRARY_HANDLE=0` closes it after mapping, as before.
 fn holds() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_LIBRARY_HANDLE").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_LIBRARY_HANDLE").is_none_or(|v| v != "0"))
 }
 
 /// A whole file mapped into memory: read-only (the library's file) or
@@ -198,7 +198,7 @@ impl Drop for Mapped {
 enum Blob {
     /// No file (an empty library).
     None,
-    /// The file read into memory (`VICTORY_LIBRARY_MAP=0`, tests, or a file
+    /// The file read into memory (`MIRANDA_LIBRARY_MAP=0`, tests, or a file
     /// that could not be mapped).
     Held(Vec<u8>),
     /// The file itself, mapped.
@@ -286,14 +286,14 @@ pub(crate) fn load_only_missed() -> bool {
 
 /// Pipelines with static samplers since the start: kept from the library
 /// because their samplers' places may differ, and loaded from or made for the
-/// library with their places in their names (`VICTORY_LIBRARY_STATIC_SAMPLERS=primed`).
+/// library with their places in their names (`MIRANDA_LIBRARY_STATIC_SAMPLERS=primed`).
 pub(crate) static SAMPLERS_SKIPPED: AtomicU64 = AtomicU64::new(0);
 pub(crate) static SAMPLERS_LOADED: AtomicU64 = AtomicU64::new(0);
 pub(crate) static SAMPLERS_STORED: AtomicU64 = AtomicU64::new(0);
 
 /// The pipelines this thread makes while the guard lives have static
 /// samplers (`samplers`): they are made, never loaded from or stored in the
-/// library, unless `VICTORY_LIBRARY_STATIC_SAMPLERS` says otherwise: `1`, all
+/// library, unless `MIRANDA_LIBRARY_STATIC_SAMPLERS` says otherwise: `1`, all
 /// of them go there (as before 2026-11-26); `primed`, those whose samplers
 /// all hold the same places in every process (`places`, from
 /// `samplers::primed_places`) go there with those places in their names.
@@ -362,10 +362,10 @@ enum KeptSamplers {
     All,
 }
 
-/// `VICTORY_LIBRARY_STATIC_SAMPLERS`: see [`KeptSamplers`].
+/// `MIRANDA_LIBRARY_STATIC_SAMPLERS`: see [`KeptSamplers`].
 fn static_samplers_kept() -> KeptSamplers {
     static ON: OnceLock<KeptSamplers> = OnceLock::new();
-    *ON.get_or_init(|| kept_samplers(std::env::var("VICTORY_LIBRARY_STATIC_SAMPLERS").ok().as_deref()))
+    *ON.get_or_init(|| kept_samplers(std::env::var("MIRANDA_LIBRARY_STATIC_SAMPLERS").ok().as_deref()))
 }
 
 fn kept_samplers(value: Option<&str>) -> KeptSamplers {
@@ -437,7 +437,7 @@ pub(crate) fn removal_note() -> String {
     let _ = write!(
         text,
         "; its file is mapped ({len} bytes), the handle {}",
-        if holds() { "kept open" } else { "closed (VICTORY_LIBRARY_HANDLE=0)" }
+        if holds() { "kept open" } else { "closed (MIRANDA_LIBRARY_HANDLE=0)" }
     );
     match REPLACED[0].load(Ordering::Relaxed) {
         0 => text.push_str("; this run has not replaced the file"),
@@ -485,13 +485,13 @@ pub(crate) fn removal_note() -> String {
 /// while nothing else wants the memory, and come back on the next read.
 /// Called once a second by the sweep; does its work on a thread of its own
 /// (hundreds of thousands of pages), once after each burst of loads.
-/// `VICTORY_LIBRARY_TRIM=0`: the pages stay until Windows takes them.
+/// `MIRANDA_LIBRARY_TRIM=0`: the pages stay until Windows takes them.
 pub(crate) fn trim() {
     static ON: OnceLock<bool> = OnceLock::new();
     let (at, len) = (VIEW[0].load(Ordering::Relaxed), VIEW[1].load(Ordering::Relaxed));
     if at == 0
         || TRIMMED.load(Ordering::Relaxed)
-        || !*ON.get_or_init(|| std::env::var_os("VICTORY_LIBRARY_TRIM").is_none_or(|v| v != "0"))
+        || !*ON.get_or_init(|| std::env::var_os("MIRANDA_LIBRARY_TRIM").is_none_or(|v| v != "0"))
     {
         return;
     }
@@ -544,11 +544,11 @@ fn same_name(name: &str) -> MutexGuard<'static, ()> {
     LOADING[at % LOADING.len()].lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// With `VICTORY_LIBRARY_LOCK=1`: held by every library call, as before.
+/// With `MIRANDA_LIBRARY_LOCK=1`: held by every library call, as before.
 fn one_call() -> Option<MutexGuard<'static, ()>> {
     static ON: OnceLock<bool> = OnceLock::new();
     static CALLING: Mutex<()> = Mutex::new(());
-    ON.get_or_init(|| std::env::var_os("VICTORY_LIBRARY_LOCK").is_some_and(|v| v == "1"))
+    ON.get_or_init(|| std::env::var_os("MIRANDA_LIBRARY_LOCK").is_some_and(|v| v == "1"))
         .then(|| CALLING.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
@@ -742,14 +742,14 @@ pub(crate) fn pipeline(
 /// and, while it does, holds off every store; in the middle of a burst of new
 /// pipelines (a new area, a cutscene) that is exactly when the title is
 /// waiting on them, and the write competes with texture streaming for the
-/// disk. Saves in a burst are kept to one every `VICTORY_LIBRARY_SAVE_BUSY_S`
+/// disk. Saves in a burst are kept to one every `MIRANDA_LIBRARY_SAVE_BUSY_S`
 /// seconds (default 180; 20 as before); the save when the queue runs dry and
 /// the one at exit are as they were.
 pub(crate) fn save_while_busy() {
     static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
     static EVERY: OnceLock<std::time::Duration> = OnceLock::new();
     let every = *EVERY.get_or_init(|| {
-        let secs = std::env::var("VICTORY_LIBRARY_SAVE_BUSY_S").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(180);
+        let secs = std::env::var("MIRANDA_LIBRARY_SAVE_BUSY_S").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(180);
         std::time::Duration::from_secs(secs)
     });
     {
@@ -779,13 +779,13 @@ fn store(library: &Library, name: &HSTRING, pso: &ID3D12PipelineState) {
 
 /// Whether a pipeline made while a save writes the library out is stored
 /// after the save, and handed to the draws that wait for it at once (on by
-/// default; `VICTORY_LIBRARY_STORE_LATER=0`: its worker waits for the save,
+/// default; `MIRANDA_LIBRARY_STORE_LATER=0`: its worker waits for the save,
 /// as before). A save of a library of 4.78 GB (an RTX run of 2026-11-28)
 /// takes seconds, and every pipeline made meanwhile, one a frame waits for
 /// among them, waited for it before it was used.
 fn store_later() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_LIBRARY_STORE_LATER").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_LIBRARY_STORE_LATER").is_none_or(|v| v != "0"))
 }
 
 /// A pipeline made during a save, for [`LATER`].
@@ -923,7 +923,7 @@ fn note_live(name: &HSTRING, pso: &ID3D12PipelineState) {
 }
 
 /// The library is rebuilt at the end of a title's run once it is larger
-/// than this (`VICTORY_LIBRARY_KEEP_MB`, 1024; 0: never, it grows as
+/// than this (`MIRANDA_LIBRARY_KEEP_MB`, 1024; 0: never, it grows as
 /// before). The host's library has no way to take a pipeline out, and
 /// every change of a translation stores its pipelines under new names
 /// beside the old ones: the library of an RTX run of 2026-11-28 held
@@ -931,7 +931,7 @@ fn note_live(name: &HSTRING, pso: &ID3D12PipelineState) {
 fn keep_bytes() -> u64 {
     static BYTES: OnceLock<u64> = OnceLock::new();
     *BYTES.get_or_init(|| {
-        std::env::var("VICTORY_LIBRARY_KEEP_MB").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(1024) << 20
+        std::env::var("MIRANDA_LIBRARY_KEEP_MB").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(1024) << 20
     })
 }
 
@@ -1029,7 +1029,7 @@ fn compact() {
                 kept,
                 again,
                 refused,
-                "host pipeline library rebuilt with the pipelines this run used (VICTORY_LIBRARY_KEEP_MB=0: never)"
+                "host pipeline library rebuilt with the pipelines this run used (MIRANDA_LIBRARY_KEEP_MB=0: never)"
             );
         }
         Err(e) => tracing::warn!(error = %e, "host pipeline library not rebuilt; saved whole"),
@@ -1051,11 +1051,11 @@ pub(crate) fn finish() {
 /// pipelines were added: at 4.78 GB (an RTX run of 2026-11-28) that was
 /// 4.78 GB of the file cache dirtied every 20 s while new pipelines came
 /// in, beside the title's own streaming. The save at the end of a run is
-/// not held back. `VICTORY_LIBRARY_SAVE_S=<seconds>`: that long whatever the size
+/// not held back. `MIRANDA_LIBRARY_SAVE_S=<seconds>`: that long whatever the size
 /// (20: as before).
 fn save_every(bytes: u64) -> std::time::Duration {
     static ASKED: OnceLock<Option<u64>> = OnceLock::new();
-    let asked = *ASKED.get_or_init(|| std::env::var("VICTORY_LIBRARY_SAVE_S").ok().and_then(|v| v.trim().parse().ok()));
+    let asked = *ASKED.get_or_init(|| std::env::var("MIRANDA_LIBRARY_SAVE_S").ok().and_then(|v| v.trim().parse().ok()));
     save_every_for(bytes, asked)
 }
 
@@ -1069,7 +1069,7 @@ fn save_every_for(bytes: u64, asked: Option<u64>) -> std::time::Duration {
 /// a mapping of that file, so that the bytes are the file's pages and not
 /// 1.3 GB more of the process's own memory for the seconds a save takes;
 /// through a buffer where the file cannot be mapped (and with
-/// `VICTORY_LIBRARY_MAP=0`).
+/// `MIRANDA_LIBRARY_MAP=0`).
 fn serialise(library: &ID3D12PipelineLibrary1, tmp: &std::path::Path, size: usize) -> std::io::Result<()> {
     let failed = |e: windows::core::Error| std::io::Error::other(e.to_string());
     if mapped()
@@ -1186,12 +1186,12 @@ fn used() -> std::sync::MutexGuard<'static, Option<HashSet<String>>> {
 
 /// Whether the title pipeline with `key` was requested in this or an earlier run.
 ///
-/// `VICTORY_EARLY_ALL=1`: every title pipeline is started at creation,
+/// `MIRANDA_EARLY_ALL=1`: every title pipeline is started at creation,
 /// requested before or not, so that the driver's own cache holds it for
 /// later runs.
 pub(crate) fn wanted_early(key: &str) -> bool {
     static ALL: OnceLock<bool> = OnceLock::new();
-    if *ALL.get_or_init(|| std::env::var_os("VICTORY_EARLY_ALL").is_some_and(|v| v == "1")) {
+    if *ALL.get_or_init(|| std::env::var_os("MIRANDA_EARLY_ALL").is_some_and(|v| v == "1")) {
         return true;
     }
     used().as_ref().is_some_and(|s| s.contains(key))

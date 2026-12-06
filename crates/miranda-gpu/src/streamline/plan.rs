@@ -5,7 +5,7 @@
 
 use super::abi;
 
-/// `VICTORY_DLSS_MODE`: the render scale asked for (the title's renderer is
+/// `MIRANDA_DLSS_MODE`: the render scale asked for (the title's renderer is
 /// patched to it, see the app's `native_1440p::prepare_upscaler`), named as
 /// DLSS names its modes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,7 +96,7 @@ pub fn one_size_for_all(sizes: &[(u32, Option<[u32; 2]>)]) -> Option<[u32; 2]> {
     (sizes.len() > 1 && sizes.iter().all(|s| s.1 == Some(first))).then_some(first)
 }
 
-/// `VICTORY_DLSS_PRESET`: the DLSS model for every mode (`sl::DLSSPreset`).
+/// `MIRANDA_DLSS_PRESET`: the DLSS model for every mode (`sl::DLSSPreset`).
 pub fn preset(name: &str) -> Option<u32> {
     Some(match name.trim().to_ascii_lowercase().as_str() {
         "" | "default" => 0,
@@ -345,7 +345,7 @@ pub fn invert(m: &abi::Float4x4) -> Option<abi::Float4x4> {
     Some(std::array::from_fn(|r| std::array::from_fn(|c| (inv[r * 4 + c] / det) as f32)))
 }
 
-/// `"x,y"` as two multipliers (`VICTORY_DLSS_JITTER`, `VICTORY_DLSS_MV`):
+/// `"x,y"` as two multipliers (`MIRANDA_DLSS_JITTER`, `MIRANDA_DLSS_MV`):
 /// what a run may have to flip; unset or malformed is `[1, 1]`.
 pub fn pair(value: Option<&str>) -> [f32; 2] {
     let Some(value) = value else { return [1.0, 1.0] };

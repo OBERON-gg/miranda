@@ -282,7 +282,7 @@ pub enum Bc7Words {
     All32,
 }
 
-/// `VICTORY_BCPACK_BC7_WORDS=32`: every BC7 dictionary entry's 32 index words
+/// `MIRANDA_BCPACK_BC7_WORDS=32`: every BC7 dictionary entry's 32 index words
 /// are read as indices from pixel 0 ([`Bc7Words::All32`]), as the console's
 /// codec reads them. Unset (or any other value): the first word is left out
 /// ([`Bc7Words::SkipFirst`]), as before; off by default until a run in the
@@ -294,7 +294,7 @@ pub enum Bc7Words {
 /// with the old reading and right in all with this one (the ignored test
 /// `bc7_words_against_the_console_codec`).
 pub fn bc7_words() -> Bc7Words {
-    match std::env::var("VICTORY_BCPACK_BC7_WORDS") {
+    match std::env::var("MIRANDA_BCPACK_BC7_WORDS") {
         Ok(v) if v.trim() == "32" => Bc7Words::All32,
         _ => Bc7Words::SkipFirst,
     }
@@ -1721,13 +1721,13 @@ mod tests {
     }
 
     /// Compares with reference outputs made outside the repository:
-    /// `VICTORY_BCPACK_TABLES` (the table file) and `VICTORY_BCPACK_CASES`, a
+    /// `MIRANDA_BCPACK_TABLES` (the table file) and `MIRANDA_BCPACK_CASES`, a
     /// directory of `<name>.bc<n>` packed chunks with `<name>.out` beside them.
     #[test]
     #[ignore = "needs the format tables and reference chunks"]
     fn reference_chunks() {
-        let tables = std::env::var_os("VICTORY_BCPACK_TABLES").expect("VICTORY_BCPACK_TABLES");
-        let cases = std::env::var_os("VICTORY_BCPACK_CASES").expect("VICTORY_BCPACK_CASES");
+        let tables = std::env::var_os("MIRANDA_BCPACK_TABLES").expect("MIRANDA_BCPACK_TABLES");
+        let cases = std::env::var_os("MIRANDA_BCPACK_CASES").expect("MIRANDA_BCPACK_CASES");
         let t = Tables::parse(&std::fs::read(tables).unwrap()).unwrap();
         let mut n = 0;
         for entry in std::fs::read_dir(cases).unwrap() {
@@ -1814,7 +1814,7 @@ mod tests {
     }
 
     /// Settles how BC7 dictionary entries are read against the console's own
-    /// codec, a library the user supplies (`VICTORY_BCPACK_DLL`: the BCPack
+    /// codec, a library the user supplies (`MIRANDA_BCPACK_DLL`: the BCPack
     /// library of the console's development kit; nothing of it is in the
     /// repository). Streams of blocks equal to the dictionary's entries (as
     /// either reading makes them), alone and beside a near copy of each, are
@@ -1836,7 +1836,7 @@ mod tests {
                 name: *const u8,
             ) -> *mut std::ffi::c_void;
         }
-        let path = std::env::var("VICTORY_BCPACK_DLL").expect("VICTORY_BCPACK_DLL");
+        let path = std::env::var("MIRANDA_BCPACK_DLL").expect("MIRANDA_BCPACK_DLL");
         let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
         // SAFETY: a library the user named; its two functions are called with
         // the signatures of its header, on buffers of the sizes given.

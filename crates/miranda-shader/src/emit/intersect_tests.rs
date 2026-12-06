@@ -670,7 +670,7 @@ fn a_descriptor_of_numbers_is_title_memory_read_through_the_directory() {
     }
 }
 
-/// Pure env policy check for `VICTORY_BVH_NO_HIT` / `VICTORY_BVH_BUILDER`.
+/// Pure env policy check for `MIRANDA_BVH_NO_HIT` / `MIRANDA_BVH_BUILDER`.
 #[test]
 fn bvh_no_hit_policy_is_opt_in_and_blocked_when_builder_is_on() {
     use std::ffi::OsStr;
@@ -686,7 +686,7 @@ fn bvh_no_hit_policy_is_opt_in_and_blocked_when_builder_is_on() {
     assert!(!super::bvh_no_hit_for(Some(s("0")), Some(s("1"))));
 }
 
-/// With `VICTORY_BVH_NO_HIT=1` a node test lowers and validates with zero
+/// With `MIRANDA_BVH_NO_HIT=1` a node test lowers and validates with zero
 /// `SLOT_MEMORY` loads and zero `SLOT_FAULTS` writes, and executes cleanly on
 /// D3D12 hardware and WARP without binding any memory directory.
 #[test]
@@ -790,7 +790,7 @@ fn a_node_test_that_answers_no_hit_reads_nothing_on_hardware_and_warp() {
     assert!(ran_devices > 0, "no SM 6.6 device available");
 }
 
-/// With `VICTORY_BVH_MISS=1` (the launcher's default) a node test misses
+/// With `MIRANDA_BVH_MISS=1` (the launcher's default) a node test misses
 /// without a look in the directory of title memory: no `SLOT_MEMORY` load
 /// and no `SLOT_FAULTS` note, so the host maps and sends up no page for a
 /// node no branch reads.

@@ -40,7 +40,7 @@
 //!   and either a covering barrier or shader return after, with no intervening
 //!   stores, atomics, resource/lane calls, or control-flow edges.
 //!
-//! Which passes run is `emit::shader_opt()` (`VICTORY_SHADER_OPT`), part of
+//! Which passes run is `emit::shader_opt()` (`MIRANDA_SHADER_OPT`), part of
 //! the translation and so of the shader cache's key.
 
 use std::collections::HashMap;
@@ -83,7 +83,7 @@ pub const MODULE: u32 = DEAD | FOLD | REUSE | FACTS | LOADS | LICM | BARRIERS;
 /// Every pass.
 pub const ALL: u32 = MODULE | FIRST | WIDE;
 /// The passes that run when nothing says which: every one but [`WIDE`],
-/// which no card has shown a gain for yet (`VICTORY_SHADER_OPT=511` asks
+/// which no card has shown a gain for yet (`MIRANDA_SHADER_OPT=511` asks
 /// for it).
 pub const DEFAULT: u32 = ALL & !WIDE;
 
@@ -5344,8 +5344,8 @@ mod tests {
             match Host::new(false) {
                 Ok(h) => Some(h),
                 Err(e) => {
-                    if std::env::var("VICTORY_REQUIRE_HW_GPU").is_ok_and(|v| v == "1") {
-                        panic!("VICTORY_REQUIRE_HW_GPU=1 but no SM 6.6 hardware GPU: {e}");
+                    if std::env::var("MIRANDA_REQUIRE_HW_GPU").is_ok_and(|v| v == "1") {
+                        panic!("MIRANDA_REQUIRE_HW_GPU=1 but no SM 6.6 hardware GPU: {e}");
                     }
                     eprintln!("no SM 6.6 hardware device; skipped ({e})");
                     None
@@ -6176,7 +6176,7 @@ mod tests {
                 .unwrap_or_else(|e| e.into_inner());
 
             let dump_lds_pattern = |container: &[u8]| -> Option<String> {
-                let dxc = match std::env::var_os("VICTORY_PC_DXC") {
+                let dxc = match std::env::var_os("MIRANDA_PC_DXC") {
                     Some(p) => std::path::PathBuf::from(p),
                     None => validator::Validator::default_path()?.with_file_name("dxc.exe"),
                 };

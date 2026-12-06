@@ -54,121 +54,121 @@ const FSR_FILES: [&str; 2] = ["amd_fidelityfx_loader_dx12.dll", "amd_fidelityfx_
 /// the same, with what each is for).
 const SETTINGS: &[(&str, &str)] = &[
     // Submission and copy machinery
-    ("VICTORY_THIN", "1"),
-    ("VICTORY_JOIN_PARTS", "8"),
-    ("VICTORY_RELAY", "2"),
-    ("VICTORY_RELAY_COPY", "1"),
-    ("VICTORY_WIDE_BACK", "1"),
-    ("VICTORY_CARD_REHASH_RUNS", "1"),
-    ("VICTORY_JOIN_COPIES", "1"),
-    ("VICTORY_CARD_STEPS", "2"),
-    // Not VICTORY_CARD_AWAKE (a compute job kept running between the submissions): measured in
+    ("MIRANDA_THIN", "1"),
+    ("MIRANDA_JOIN_PARTS", "8"),
+    ("MIRANDA_RELAY", "2"),
+    ("MIRANDA_RELAY_COPY", "1"),
+    ("MIRANDA_WIDE_BACK", "1"),
+    ("MIRANDA_CARD_REHASH_RUNS", "1"),
+    ("MIRANDA_JOIN_COPIES", "1"),
+    ("MIRANDA_CARD_STEPS", "2"),
+    // Not MIRANDA_CARD_AWAKE (a compute job kept running between the submissions): measured in
     // the game it was slower, 17.4 frames a second against 19.0 on an RTX 4070 Ti SUPER, and it
-    // held a menu back (#771). `--set VICTORY_CARD_AWAKE=1` turns it on.
-    ("VICTORY_CARD_BUFFERS_MIN_KB", "64"),
-    ("VICTORY_INDIRECT_WINDOW", "1"),
-    ("VICTORY_INDIRECT_BATCH", "2"),
-    ("VICTORY_UPLOAD_AHEAD", "1"),
-    ("VICTORY_SHOW_AFTER", "1"),
-    ("VICTORY_MAP_THREADS", "1"),
+    // held a menu back (#771). `--set MIRANDA_CARD_AWAKE=1` turns it on.
+    ("MIRANDA_CARD_BUFFERS_MIN_KB", "64"),
+    ("MIRANDA_INDIRECT_WINDOW", "1"),
+    ("MIRANDA_INDIRECT_BATCH", "2"),
+    ("MIRANDA_UPLOAD_AHEAD", "1"),
+    ("MIRANDA_SHOW_AFTER", "1"),
+    ("MIRANDA_MAP_THREADS", "1"),
     // A frame's texture passes within 8 ms together; helpers woken at each submission's start
-    ("VICTORY_TEXSPK_PASS_MS", "8"),
-    ("VICTORY_PASSES_HOT", "1"),
+    ("MIRANDA_TEXSPK_PASS_MS", "8"),
+    ("MIRANDA_PASSES_HOT", "1"),
     // The layer's threads a frame waits for, above normal priority (cutscene worst second 74.8 -> 63.8 ms)
-    ("VICTORY_HELPER_PRIORITY", "1"),
+    ("MIRANDA_HELPER_PRIORITY", "1"),
     // Shader writes into big write-combined copies stay on the card
-    ("VICTORY_WC_NO_BACK", "1"),
-    ("VICTORY_WC_NO_BACK_MIN_KB", "1024"),
+    ("MIRANDA_WC_NO_BACK", "1"),
+    ("MIRANDA_WC_NO_BACK_MIN_KB", "1024"),
     // The title's page-mapping copies kept without Windows views
-    ("VICTORY_SOFT_VIEWS", "copies"),
+    ("MIRANDA_SOFT_VIEWS", "copies"),
     // Textures
     // Textures cut from shared blocks again, since with the pool off textures
     // loaded slowly (upload-ahead needs it). A slot is no longer shown with a
-    // texture whose first upload has not run (`VICTORY_SHOW_UPLOADED`), which
+    // texture whose first upload has not run (`MIRANDA_SHOW_UPLOADED`), which
     // is thought to have shown the block's last texture's bytes (speckled
     // walls, a green-tinted opening title). Not proven: three runs with it
     // (FX1 to FX3) were clean, a later one (PL1) had a short green tint again
     // (2026-11-28).
-    ("VICTORY_TEXTURE_POOL", "1"),
+    ("MIRANDA_TEXTURE_POOL", "1"),
     // Temporary render targets in memory of their own, not on shared pages
     // (upstream 6ba7fa8): with them shared, blue, purple and white square
     // tiles came and went on what is seen through window glass; none in the
     // one run without (2026-11-28, RTX 5090). It saved about 530 MB.
-    ("VICTORY_ALIAS_TARGETS", "0"),
+    ("MIRANDA_ALIAS_TARGETS", "0"),
     // A partly mapped texture is read again the frame after a write to it
     // (upstream #1793), not up to 30 frames later: white blocks on a hoodie
     // in the diner close-up (2026-11-28) were gone in the one run with it.
-    ("VICTORY_PARTIAL_WRITTEN", "1"),
-    ("VICTORY_RIPE_BLOCKS", "0"),
-    ("VICTORY_TEXTURE_NO_WAIT", "1"),
-    ("VICTORY_TEXTURE_CATCHUP", "1"),
-    ("VICTORY_TEXTURE_STAGE_MS", "24"),
-    ("VICTORY_LEVELS_ON_DEMAND", "0"),
-    ("VICTORY_PRELUDE_UPLOADS", "1"),
-    ("VICTORY_SHOW_NEW_LATER", "1"),
-    ("VICTORY_POOL_SMALL", "0"),
-    ("VICTORY_TABLED_REREAD", "1"),
-    ("VICTORY_QUEUE_HOST_TEXTURES", "0"),
+    ("MIRANDA_PARTIAL_WRITTEN", "1"),
+    ("MIRANDA_RIPE_BLOCKS", "0"),
+    ("MIRANDA_TEXTURE_NO_WAIT", "1"),
+    ("MIRANDA_TEXTURE_CATCHUP", "1"),
+    ("MIRANDA_TEXTURE_STAGE_MS", "24"),
+    ("MIRANDA_LEVELS_ON_DEMAND", "0"),
+    ("MIRANDA_PRELUDE_UPLOADS", "1"),
+    ("MIRANDA_SHOW_NEW_LATER", "1"),
+    ("MIRANDA_POOL_SMALL", "0"),
+    ("MIRANDA_TABLED_REREAD", "1"),
+    ("MIRANDA_QUEUE_HOST_TEXTURES", "0"),
     // Descriptor heaps' records
-    ("VICTORY_HEAP_SYNC_FIRST", "1"),
-    ("VICTORY_SYNC_IN_PLACE", "1"),
-    ("VICTORY_SPANS_QUICK", "1"),
-    ("VICTORY_SYNC_FINE", "1"),
-    ("VICTORY_HEAP_SYNC_AT_SUBMIT", "1"),
+    ("MIRANDA_HEAP_SYNC_FIRST", "1"),
+    ("MIRANDA_SYNC_IN_PLACE", "1"),
+    ("MIRANDA_SPANS_QUICK", "1"),
+    ("MIRANDA_SYNC_FINE", "1"),
+    ("MIRANDA_HEAP_SYNC_AT_SUBMIT", "1"),
     // Light without the title's ray tracing
-    ("VICTORY_AMBIENT", "0.8"),
-    ("VICTORY_AMBIENT_AIR", "1.5"),
-    ("VICTORY_AMBIENT_SPECULAR", "1"),
+    ("MIRANDA_AMBIENT", "0.8"),
+    ("MIRANDA_AMBIENT_AIR", "1.5"),
+    ("MIRANDA_AMBIENT_SPECULAR", "1"),
     // Rays miss every node while the structure builder is off (no garbage
     // light from unbuilt structures: purple/magenta plants)
-    ("VICTORY_BVH_MISS", "1"),
+    ("MIRANDA_BVH_MISS", "1"),
     // NaN and infinity in written colours become 0 (no black blobs spread
     // by blur and the temporal upscaler)
-    ("VICTORY_NAN_SCRUB", "1"),
+    ("MIRANDA_NAN_SCRUB", "1"),
     // Pixel programs keep the console's early depth test
-    ("VICTORY_EARLY_DEPTH", "1"),
+    ("MIRANDA_EARLY_DEPTH", "1"),
     // 默认跳过人脸重定位和热浪过程；启用人脸修复的启动器会只保留热浪跳过。
     // Left out: the face-relocation compute and the heat-haze pass
-    ("VICTORY_LEAVE_OUT", "02384a60fda6f2d0,731a39171b568298"),
+    ("MIRANDA_LEAVE_OUT", "02384a60fda6f2d0,731a39171b568298"),
     // Pipelines the title makes are written down, for `victory warm`
-    ("VICTORY_PIPELINE_BOOK", "1"),
+    ("MIRANDA_PIPELINE_BOOK", "1"),
     // Memory stack (skornuta): texture slots left unused are given back, old command allocators
     // are taken anew, small buffers share card memory (off since .8; on again 2026-11-28)
-    ("VICTORY_SLOT_EVICT", "1"),
-    ("VICTORY_ALLOCATOR_TRIM", "1"),
-    ("VICTORY_BUDGET_PACK", "1"),
+    ("MIRANDA_SLOT_EVICT", "1"),
+    ("MIRANDA_ALLOCATOR_TRIM", "1"),
+    ("MIRANDA_BUDGET_PACK", "1"),
     // The title's stream pool (6.2 GB) as 1 MB sections; one free of the title's pages for 2 s
     // is given back to Windows (xmem `recycle`). In three A/Bs of 3 v 3 (2026-12-06, RTX 5090,
     // 32 GB): about 2.1-2.3 GB more commit left at the tightest point and the pool ~1.8 GB
     // smaller, no crash; frame time equal in one set (+0.08 ms) and slower in the other
     // (+0.7 to +1.3 ms a pair, one bad run +3.4): not settled. F1 turns it off.
-    ("VICTORY_POOL_RECYCLE", "1"),
+    ("MIRANDA_POOL_RECYCLE", "1"),
     // With it, DirectStorage's write notice leaves views kept in the books alone (no view made
     // real under the views' lock): about 12,500 lock waits a run gone, frame time the same
     // (3 v 3, 2026-12-06).
-    ("VICTORY_POOL_DS_NOTICE", "1"),
+    ("MIRANDA_POOL_DS_NOTICE", "1"),
 ];
 
 /// Path settings a start keeps from its surroundings; every other
-/// `VICTORY_...` variable is cleared before the settings are put in (a
+/// `MIRANDA_...` variable is cleared before the settings are put in (a
 /// restart from the menu inherits the last run's).
 ///
-/// `VICTORY_HOME` and `VICTORY_ADAPTER` are read again after the clearing:
+/// `MIRANDA_HOME` and `MIRANDA_ADAPTER` are read again after the clearing:
 /// the cache and save folders (`Config::load` in `run`), the restart the F1
 /// menu or the warm-up starts (which inherits this environment), and the
 /// card the host device is made on. Cleared, the caches and saves went to
-/// `%LOCALAPPDATA%` with `VICTORY_HOME` set (#472), and a named card was
+/// `%LOCALAPPDATA%` with `MIRANDA_HOME` set (#472), and a named card was
 /// passed over for the one with the most memory.
 const KEPT: &[&str] = &[
-    "VICTORY_HOME",
-    "VICTORY_ADAPTER",
-    "VICTORY_CONFIG",
-    "VICTORY_GAME_DIR",
-    "VICTORY_CACHE_DIR",
-    "VICTORY_DATA_DIR",
-    "VICTORY_STREAMLINE_DIR",
-    "VICTORY_FIDELITYFX_DIR",
-    "VICTORY_LOG",
+    "MIRANDA_HOME",
+    "MIRANDA_ADAPTER",
+    "MIRANDA_CONFIG",
+    "MIRANDA_GAME_DIR",
+    "MIRANDA_CACHE_DIR",
+    "MIRANDA_DATA_DIR",
+    "MIRANDA_STREAMLINE_DIR",
+    "MIRANDA_FIDELITYFX_DIR",
+    "MIRANDA_LOG",
 ];
 
 const FG_TYPES: [&str; 3] = ["auto", "dlss", "fsr"];
@@ -216,14 +216,14 @@ pub(crate) struct Play {
     no_framegen_ready: bool,
     /// Which frame generation: auto (DLSS frame generation where the card has
     /// it, RTX 40 and later, else AMD FSR 3), dlss, or fsr (2X at most). FSR 3
-    /// needs AMD's FidelityFX DLLs (`VICTORY_FIDELITYFX_DIR`, else a
+    /// needs AMD's FidelityFX DLLs (`MIRANDA_FIDELITYFX_DIR`, else a
     /// `fidelityfx` folder beside this program) and, on Series X, DLSS.
     #[arg(long, default_value = "auto", value_parser = FG_TYPES)]
     fg_type: String,
     /// Frames a second at most (30: the title's own rate; 1000: no cap).
     #[arg(long, default_value_t = 1000, value_parser = clap::value_parser!(u32).range(1..=1000))]
     fps: u32,
-    /// Add or override a switch, as often as needed: `--set VICTORY_X=1`.
+    /// Add or override a switch, as often as needed: `--set MIRANDA_X=1`.
     #[arg(long = "set", value_name = "NAME=VALUE")]
     more: Vec<String>,
     /// Make every shader before the title starts (`victory preload`, as the
@@ -254,7 +254,7 @@ pub(crate) fn preload(exe: &Path) {
             .arg("preload")
             .arg(&folder)
             // Its own lines in this window; the start's log is the title's.
-            .env_remove("VICTORY_LOG_FILE")
+            .env_remove("MIRANDA_LOG_FILE")
             .status()
     });
     let minutes = began.elapsed().as_secs_f64() / 60.0;
@@ -299,11 +299,11 @@ fn has_streamline(dir: &Path) -> bool {
     dir.join("sl.interposer.dll").is_file()
 }
 
-/// The folder with NVIDIA's files: the one `VICTORY_STREAMLINE_DIR` names,
+/// The folder with NVIDIA's files: the one `MIRANDA_STREAMLINE_DIR` names,
 /// where `get-dlss` puts them, or beside this program (a repository's
 /// `nvidia-sdk`, or the files themselves).
 fn streamline_dir(here: &Path) -> Option<PathBuf> {
-    let named = std::env::var_os("VICTORY_STREAMLINE_DIR").filter(|v| !v.is_empty()).map(PathBuf::from);
+    let named = std::env::var_os("MIRANDA_STREAMLINE_DIR").filter(|v| !v.is_empty()).map(PathBuf::from);
     let ours = nvidia_home().ok().map(|d| d.join("Streamline").join("bin").join("x64"));
     let beside = [here.join("nvidia-sdk").join("Streamline").join("bin").join("x64"), here.to_path_buf()];
     named.into_iter().chain(ours).chain(beside).find(|d| has_streamline(d))
@@ -318,25 +318,63 @@ fn has_fsr(dir: &Path) -> bool {
     FSR_FILES.iter().all(|f| dir.join(f).is_file())
 }
 
-/// The folder with AMD's FSR 3 files: the one `VICTORY_FIDELITYFX_DIR` names,
+/// The folder with AMD's FSR 3 files: the one `MIRANDA_FIDELITYFX_DIR` names,
 /// where `get-fsr` puts them, or beside this program (a `fidelityfx` folder,
 /// a repository's `amd-sdk`, or the files themselves).
 fn fidelityfx_dir(here: &Path) -> Option<PathBuf> {
-    let named = std::env::var_os("VICTORY_FIDELITYFX_DIR").filter(|v| !v.is_empty()).map(PathBuf::from);
+    let named = std::env::var_os("MIRANDA_FIDELITYFX_DIR").filter(|v| !v.is_empty()).map(PathBuf::from);
     let ours = amd_home().ok();
     let beside = [here.join("fidelityfx"), here.join("amd-sdk").join("FidelityFX").join("bin"), here.to_path_buf()];
     named.into_iter().chain(ours).chain(beside).find(|d| has_fsr(d))
 }
 
-/// The lines `NAME=value` of the menu's file.
+/// The lines `NAME=value` of the menu's file, every name a `MIRANDA_` one (a line saved under
+/// the old `VICTORY_` name is read as the new one, and loses to a new-named line of the same
+/// switch), and the old names found.
+fn parse_menu_old(text: &str) -> (Vec<(String, String)>, Vec<String>) {
+    miranda_core::legacy::parse_settings(text)
+}
+
+/// [`parse_menu_old`] without the old names.
+#[cfg(test)]
 fn parse_menu(text: &str) -> Vec<(String, String)> {
-    text.lines()
-        .filter_map(|l| l.split_once('='))
-        .map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned()))
-        .filter(|(k, _)| {
-            k.starts_with("VICTORY_") && k.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
-        })
-        .collect()
+    parse_menu_old(text).0
+}
+
+/// `--set NAME=VALUE` pairs with the old `VICTORY_` names made `MIRANDA_` ones, those first, so
+/// that a new-named pair of the same switch is the one that stays; and the old names found.
+fn set_pairs(more: &[String]) -> (Vec<(String, String)>, Vec<String>) {
+    let (mut old, mut new, mut names) = (Vec::new(), Vec::new(), Vec::new());
+    for (k, v) in more.iter().filter_map(|m| m.split_once('=')) {
+        let (k, v) = (k.trim(), v.trim().to_owned());
+        match miranda_core::legacy::to_new_name(k) {
+            Some(name) => {
+                names.push(k.to_owned());
+                old.push((name, v));
+            }
+            None => new.push((k.to_owned(), v)),
+        }
+    }
+    old.extend(new);
+    (old, names)
+}
+
+/// The old `VICTORY_` variables of the inherited environment: each is set as its `MIRANDA_` name
+/// (unless that is set too) and removed, so that the rest of the start sees one set of names.
+/// The old names found. Called first thing, before any thread of ours is started.
+fn adopt_old_environment() -> Vec<String> {
+    let vars = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v)));
+    let (set, names) = miranda_core::legacy::old_environment(vars, |name| std::env::var_os(name).is_some());
+    // SAFETY: the first thing this process does: no other thread of ours runs yet.
+    unsafe {
+        for (k, v) in set {
+            std::env::set_var(k, v);
+        }
+        for k in &names {
+            std::env::remove_var(k);
+        }
+    }
+    names
 }
 
 /// The settings of a start and whether it is the Series S profile: the
@@ -344,12 +382,12 @@ fn parse_menu(text: &str) -> Vec<(String, String)> {
 /// `streamline`: the folder with NVIDIA's files, if there is one.
 fn settings(o: &Play, menu: &[(String, String)], streamline: Option<&Path>) -> (BTreeMap<String, String>, bool) {
     let saved = |k: &str| menu.iter().rev().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
-    let series_s = saved("VICTORY_MENU_CONSOLE").map_or(o.series_s, |c| c == "series-s");
-    let res = saved("VICTORY_MENU_RES").filter(|r| RESOLUTIONS.contains(r)).unwrap_or(&o.res);
-    let mut dlss = saved("VICTORY_MENU_DLSS").filter(|d| DLSS_MODES.contains(d)).unwrap_or(&o.dlss);
+    let series_s = saved("MIRANDA_MENU_CONSOLE").map_or(o.series_s, |c| c == "series-s");
+    let res = saved("MIRANDA_MENU_RES").filter(|r| RESOLUTIONS.contains(r)).unwrap_or(&o.res);
+    let mut dlss = saved("MIRANDA_MENU_DLSS").filter(|d| DLSS_MODES.contains(d)).unwrap_or(&o.dlss);
     // Series S picture: the scene's size, which with DLSS on is its mode (the menu keeps the
     // two matched); not saved yet, it is the DLSS mode's.
-    let s_res = saved("VICTORY_MENU_S_RES")
+    let s_res = saved("MIRANDA_MENU_S_RES")
         .and_then(|r| S_SIZES.iter().find(|(h, _)| *h == r))
         .or_else(|| S_SIZES.iter().find(|(_, m)| *m == dlss))
         .map_or("720", |(h, _)| *h);
@@ -361,15 +399,15 @@ fn settings(o: &Play, menu: &[(String, String)], streamline: Option<&Path>) -> (
     }
     // 0: off; 2 to 6: that many frames shown for each one rendered (1, from an older file: 2).
     let (mut framegen, mut times) = (o.framegen.is_some(), o.framegen.unwrap_or(2));
-    if let Some(saved) = saved("VICTORY_MENU_FRAMEGEN") {
+    if let Some(saved) = saved("MIRANDA_MENU_FRAMEGEN") {
         let n = saved.parse::<u32>().ok().filter(|n| (1..=6).contains(n));
         framegen = n.is_some();
         if let Some(n) = n.filter(|n| *n >= 2) {
             times = n;
         }
     }
-    let fg_type = saved("VICTORY_MENU_FG_TYPE").filter(|t| FG_TYPES.contains(t)).unwrap_or(&o.fg_type);
-    let fps = saved("VICTORY_MENU_FPS")
+    let fg_type = saved("MIRANDA_MENU_FG_TYPE").filter(|t| FG_TYPES.contains(t)).unwrap_or(&o.fg_type);
+    let fps = saved("MIRANDA_MENU_FPS")
         .and_then(|f| f.parse::<u32>().ok())
         .filter(|f| (1..=1000).contains(f))
         .unwrap_or(o.fps);
@@ -378,8 +416,8 @@ fn settings(o: &Play, menu: &[(String, String)], streamline: Option<&Path>) -> (
     let mut set = |k: &str, v: &str| drop(s.insert(k.to_owned(), v.to_owned()));
     if !series_s {
         match res {
-            "1440" => set("VICTORY_NATIVE_1440P", "1"),
-            "1080to1440" => set("VICTORY_RENDER_1080P", "1"),
+            "1440" => set("MIRANDA_NATIVE_1440P", "1"),
+            "1080to1440" => set("MIRANDA_RENDER_1080P", "1"),
             _ => {}
         }
     }
@@ -388,21 +426,21 @@ fn settings(o: &Play, menu: &[(String, String)], streamline: Option<&Path>) -> (
         && let Some(dir) = streamline
     {
         dlss_on = true;
-        set("VICTORY_DLSS", "1");
-        set("VICTORY_DLSS_MODE", dlss);
-        set("VICTORY_STREAMLINE_DIR", &dir.to_string_lossy());
+        set("MIRANDA_DLSS", "1");
+        set("MIRANDA_DLSS_MODE", dlss);
+        set("MIRANDA_STREAMLINE_DIR", &dir.to_string_lossy());
         if framegen {
             framegen_x = Some(times);
         } else if o.framegen_ready && !o.no_framegen_ready {
             framegen_x = Some(0); // ready, off
         }
         if let Some(x) = framegen_x {
-            set("VICTORY_FRAMEGEN", "1");
-            set("VICTORY_FRAMEGEN_X", &x.to_string());
+            set("MIRANDA_FRAMEGEN", "1");
+            set("MIRANDA_FRAMEGEN_X", &x.to_string());
             // Frame generation takes 1.5 to 2 GB of the card's memory, which the layer
             // otherwise fills with textures: on from the start it is left a fifth of the
             // budget; ready but off, a little less is held back.
-            set("VICTORY_TEXTURE_ROOM_PERCENT", if framegen { "80" } else { "86" });
+            set("MIRANDA_TEXTURE_ROOM_PERCENT", if framegen { "80" } else { "86" });
         }
     }
     // AMD FSR 3 frame generation, made ready as DLSS frame generation is: auto, the layer uses
@@ -412,38 +450,38 @@ fn settings(o: &Play, menu: &[(String, String)], streamline: Option<&Path>) -> (
     // title's FidelityFX then left with AMD's files) the title stopped during the boot screens
     // (0x80000003 at +0x2219650, or exit code 3; #331, #459: --no-framegen-ready avoided it).
     if dlss_on && fg_type != "dlss" && (framegen || o.framegen_ready && !o.no_framegen_ready) {
-        set("VICTORY_FSR_FRAMEGEN", "1");
+        set("MIRANDA_FSR_FRAMEGEN", "1");
         if fg_type == "fsr" {
-            s.remove("VICTORY_FRAMEGEN");
+            s.remove("MIRANDA_FRAMEGEN");
         }
         let mut set = |k: &str, v: &str| drop(s.insert(k.to_owned(), v.to_owned()));
         let x = *framegen_x.get_or_insert(if framegen { times } else { 0 });
-        set("VICTORY_FRAMEGEN_X", &x.to_string());
-        if !s.contains_key("VICTORY_TEXTURE_ROOM_PERCENT") {
-            s.insert("VICTORY_TEXTURE_ROOM_PERCENT".to_owned(), if framegen { "80" } else { "86" }.to_owned());
+        set("MIRANDA_FRAMEGEN_X", &x.to_string());
+        if !s.contains_key("MIRANDA_TEXTURE_ROOM_PERCENT") {
+            s.insert("MIRANDA_TEXTURE_ROOM_PERCENT".to_owned(), if framegen { "80" } else { "86" }.to_owned());
         }
     }
     let mut set = |k: &str, v: &str| drop(s.insert(k.to_owned(), v.to_owned()));
-    set("VICTORY_FRAME_INTERVAL_US", &(1_000_000.0 / f64::from(fps)).round().to_string());
-    for (k, v) in menu.iter().filter(|(k, _)| !k.starts_with("VICTORY_MENU_")) {
+    set("MIRANDA_FRAME_INTERVAL_US", &(1_000_000.0 / f64::from(fps)).round().to_string());
+    for (k, v) in menu.iter().filter(|(k, _)| !k.starts_with("MIRANDA_MENU_")) {
         if v.is_empty() {
             s.remove(k);
         } else {
             s.insert(k.clone(), v.clone());
         }
     }
-    for (k, v) in o.more.iter().filter_map(|m| m.split_once('=')) {
-        s.insert(k.trim().to_owned(), v.trim().to_owned());
+    for (k, v) in set_pairs(&o.more).0 {
+        s.insert(k, v);
     }
     // For the menu: what it shows as the current choices.
     let mut set = |k: &str, v: &str| drop(s.insert(k.to_owned(), v.to_owned()));
-    set("VICTORY_MENU_CONSOLE", if series_s { "series-s" } else { "series-x" });
-    set("VICTORY_MENU_RES", res);
-    set("VICTORY_MENU_S_RES", if dlss_on { s_res } else { "720" });
-    set("VICTORY_MENU_DLSS", if dlss_on { dlss } else { "off" });
-    set("VICTORY_MENU_FRAMEGEN", &framegen_x.unwrap_or(0).to_string());
-    set("VICTORY_MENU_FG_TYPE", fg_type);
-    set("VICTORY_MENU_FPS", &fps.to_string());
+    set("MIRANDA_MENU_CONSOLE", if series_s { "series-s" } else { "series-x" });
+    set("MIRANDA_MENU_RES", res);
+    set("MIRANDA_MENU_S_RES", if dlss_on { s_res } else { "720" });
+    set("MIRANDA_MENU_DLSS", if dlss_on { dlss } else { "off" });
+    set("MIRANDA_MENU_FRAMEGEN", &framegen_x.unwrap_or(0).to_string());
+    set("MIRANDA_MENU_FG_TYPE", fg_type);
+    set("MIRANDA_MENU_FPS", &fps.to_string());
     (s, series_s)
 }
 
@@ -653,7 +691,7 @@ pub(crate) fn get_mfg() -> Result<()> {
     let to = mfg_home()?;
     let _ = std::fs::remove_file(to.join("declined"));
     fetch_mfg(&to)?;
-    println!("Turn it on in the game: F1, MFG UNLOCKER, ON (or `victory play --set VICTORY_MFG_UNLOCKER=1`).");
+    println!("Turn it on in the game: F1, MFG UNLOCKER, ON (or `victory play --set MIRANDA_MFG_UNLOCKER=1`).");
     Ok(())
 }
 
@@ -685,7 +723,7 @@ fn offer_mfg(card: &str, menu_file: &Path) -> bool {
     if !text.is_empty() && !text.ends_with('\n') {
         text.push_str("\r\n");
     }
-    text.push_str("VICTORY_MFG_UNLOCKER=1\r\n");
+    text.push_str("MIRANDA_MFG_UNLOCKER=1\r\n");
     if let Err(e) = std::fs::write(menu_file, text) {
         println!("Could not save the choice ({e}); on for this start only.");
     }
@@ -707,12 +745,12 @@ fn mfg_dll() -> Option<PathBuf> {
     Some(dll)
 }
 
-/// Loads MFG Unlocker (`VICTORY_MFG_UNLOCKER_DLL`, set by [`prepare`] with the option on) into
+/// Loads MFG Unlocker (`MIRANDA_MFG_UNLOCKER_DLL`, set by [`prepare`] with the option on) into
 /// this process, before the layer makes its device or loads Streamline: it wraps NVIDIA's frame
 /// generation from there, as it would loaded by Windows in place of `winmm.dll`. It writes its
 /// own logs and settings (`RTXMFG-...`) beside the program; Backspace opens its menu.
 pub(crate) fn load_mfg() {
-    let Some(dll) = std::env::var_os("VICTORY_MFG_UNLOCKER_DLL").filter(|v| !v.is_empty()).map(PathBuf::from) else {
+    let Some(dll) = std::env::var_os("MIRANDA_MFG_UNLOCKER_DLL").filter(|v| !v.is_empty()).map(PathBuf::from) else {
         return;
     };
     match miranda_hle::streamline::load_mod("MFG Unlocker (F1, MFG UNLOCKER)", &dll) {
@@ -735,7 +773,7 @@ fn shader_model() -> Option<(u32, u32)> {
     let program = std::env::current_exe().ok()?;
     let out = std::process::Command::new(program)
         .arg("shader-model")
-        .env_remove("VICTORY_LOG_FILE")
+        .env_remove("MIRANDA_LOG_FILE")
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .output()
@@ -888,9 +926,10 @@ pub(crate) struct Ready {
 }
 
 /// Finds the title, puts the settings into the environment and names the
-/// log file (`VICTORY_LOG_FILE`). Called first thing, before any thread of
+/// log file (`MIRANDA_LOG_FILE`). Called first thing, before any thread of
 /// ours is started and before logging is set up.
 pub(crate) fn prepare(o: &Play) -> Result<Ready> {
+    let mut old_names = adopt_old_environment();
     let program = std::env::current_exe().context("this program's own path")?;
     let here = program.parent().map(Path::to_path_buf).unwrap_or_default();
     let exe = match &o.exe {
@@ -912,8 +951,23 @@ pub(crate) fn prepare(o: &Play) -> Result<Ready> {
     let home = home()?;
     std::fs::create_dir_all(&home).with_context(|| format!("creating {}", home.display()))?;
     let menu_file = home.join(miranda_core::legacy::SETTINGS_FILE);
-    let menu = parse_menu(&miranda_core::legacy::read_settings(&menu_file));
-    let picked = menu.iter().rev().find(|(k, _)| k == "VICTORY_MENU_DLSS").map(|(_, v)| v.as_str());
+    let (menu, old_in_file) = parse_menu_old(&miranda_core::legacy::read_settings(&menu_file));
+    old_names.extend(old_in_file);
+    old_names.extend(set_pairs(&o.more).1);
+    old_names.sort();
+    old_names.dedup();
+    let old_line = if old_names.is_empty() {
+        String::new()
+    } else {
+        let line = format!(
+            "Old switch names (VICTORY_...) still work for now, but are going: use the MIRANDA_ names \
+             instead. Found: {}.",
+            old_names.join(", ")
+        );
+        println!("{line}");
+        format!("# {line}\n")
+    };
+    let picked = menu.iter().rev().find(|(k, _)| k == "MIRANDA_MENU_DLSS").map(|(_, v)| v.as_str());
     if picked.unwrap_or(o.dlss.as_str()) != "off" && streamline_dir(&here).is_none() {
         offer_dlss(picked.is_some_and(|d| DLSS_MODES.contains(&d)));
     }
@@ -921,67 +975,67 @@ pub(crate) fn prepare(o: &Play) -> Result<Ready> {
     let (mut s, series_s) = settings(o, &menu, streamline.as_deref());
     // Mouse and keyboard (F1, MOUSE AND KEYBOARD; ItsMK1/VIctory-MnK-patches, GPL-3.0): the
     // bindings in `bindings.ini` here, written with the defaults the first time; a
-    // VICTORY_MNK_BINDINGS already set (--set) names another file.
-    if s.get("VICTORY_MNK").is_some_and(|v| v == "1") && !s.contains_key("VICTORY_MNK_BINDINGS") {
+    // MIRANDA_MNK_BINDINGS already set (--set) names another file.
+    if s.get("MIRANDA_MNK").is_some_and(|v| v == "1") && !s.contains_key("MIRANDA_MNK_BINDINGS") {
         let file = home.join("bindings.ini");
         if !file.is_file() {
             let _ = std::fs::write(&file, MNK_BINDINGS);
         }
         if file.is_file() {
             println!("mouse/keyboard on: keys and sensitivity in {}", file.display());
-            s.insert("VICTORY_MNK_BINDINGS".to_owned(), file.to_string_lossy().into_owned());
+            s.insert("MIRANDA_MNK_BINDINGS".to_owned(), file.to_string_lossy().into_owned());
         }
     }
     // FSR 3 made ready: AMD's files, asked for only where they would be used (FSR 3 chosen,
     // or a card without DLSS Frame Generation).
-    if s.contains_key("VICTORY_FSR_FRAMEGEN") {
+    if s.contains_key("MIRANDA_FSR_FRAMEGEN") {
         if fidelityfx_dir(&here).is_none() {
-            let chosen = s.get("VICTORY_MENU_FG_TYPE").is_some_and(|t| t == "fsr");
+            let chosen = s.get("MIRANDA_MENU_FG_TYPE").is_some_and(|t| t == "fsr");
             let card = miranda_hle::streamline::adapter_name().unwrap_or_default();
             if chosen || !miranda_hle::streamline::dlss_framegen_card(&card) {
                 offer_fsr(if chosen { "" } else { &card });
             }
         }
         if let Some(dir) = fidelityfx_dir(&here) {
-            s.insert("VICTORY_FIDELITYFX_DIR".to_owned(), dir.to_string_lossy().into_owned());
+            s.insert("MIRANDA_FIDELITYFX_DIR".to_owned(), dir.to_string_lossy().into_owned());
         }
     }
     // MFG Unlocker (F1, MFG UNLOCKER): DLSS frame generation on RTX 20 and 30 cards. Asked once
     // on such a card with DLSS on, where the choice was never made and no mod DLL is beside us.
     let mods = mod_dlls(&here);
-    if s.contains_key("VICTORY_DLSS")
-        && !menu.iter().any(|(k, _)| k == "VICTORY_MFG_UNLOCKER")
-        && !s.contains_key("VICTORY_MFG_UNLOCKER")
+    if s.contains_key("MIRANDA_DLSS")
+        && !menu.iter().any(|(k, _)| k == "MIRANDA_MFG_UNLOCKER")
+        && !s.contains_key("MIRANDA_MFG_UNLOCKER")
         && mods.is_empty()
         && let Some(card) = miranda_hle::streamline::adapter_name().filter(|c| older_rtx(c))
         && offer_mfg(&card, &menu_file)
     {
-        s.insert("VICTORY_MFG_UNLOCKER".to_owned(), "1".to_owned());
+        s.insert("MIRANDA_MFG_UNLOCKER".to_owned(), "1".to_owned());
     }
-    if s.get("VICTORY_MFG_UNLOCKER").is_some_and(|v| v == "1")
+    if s.get("MIRANDA_MFG_UNLOCKER").is_some_and(|v| v == "1")
         && let Some(dll) = mfg_dll()
     {
-        s.insert("VICTORY_MFG_UNLOCKER_DLL".to_owned(), dll.to_string_lossy().into_owned());
+        s.insert("MIRANDA_MFG_UNLOCKER_DLL".to_owned(), dll.to_string_lossy().into_owned());
     }
     // The first start of this miranda.exe (no mark for its bytes yet): the game plays a little
     // and starts again by itself (crates\miranda-gpu\src\host\menu.rs, `warmup`), since a new
-    // exe's first run stays at about 14 fps. `--set VICTORY_WARMUP_RESTART=0`: not done.
+    // exe's first run stays at about 14 fps. `--set MIRANDA_WARMUP_RESTART=0`: not done.
     // Only with DLSS Frame Generation ready or on: its swap chain (Streamline's) is what held
     // a first run at 14 fps (#515, #574); without it a first run plays at full speed.
-    if !s.contains_key("VICTORY_WARMUP_RESTART")
-        && s.get("VICTORY_FRAMEGEN").is_some_and(|v| v == "1")
+    if !s.contains_key("MIRANDA_WARMUP_RESTART")
+        && s.get("MIRANDA_FRAMEGEN").is_some_and(|v| v == "1")
         && let Some(mark) = warmup_mark(&home, &program)
         && !mark.exists()
     {
         println!("First start of this version of miranda.exe: the game restarts by itself {WARMUP_SECONDS} seconds after it");
         println!("loads into the game (press A at the title screen), once (a new version's first run otherwise stays at about 14 fps).");
-        s.insert("VICTORY_WARMUP_RESTART".to_owned(), WARMUP_SECONDS.to_string());
-        s.insert("VICTORY_WARMUP_MARK".to_owned(), mark.to_string_lossy().into_owned());
+        s.insert("MIRANDA_WARMUP_RESTART".to_owned(), WARMUP_SECONDS.to_string());
+        s.insert("MIRANDA_WARMUP_MARK".to_owned(), mark.to_string_lossy().into_owned());
     }
     // Where the menu saves, and how it starts the title again: with this start's options.
-    s.insert("VICTORY_MENU_FILE".to_owned(), menu_file.to_string_lossy().into_owned());
-    s.insert("VICTORY_MENU_PLAY".to_owned(), program.to_string_lossy().into_owned());
-    s.insert("VICTORY_MENU_ARGS".to_owned(), restart_args(o, &exe));
+    s.insert("MIRANDA_MENU_FILE".to_owned(), menu_file.to_string_lossy().into_owned());
+    s.insert("MIRANDA_MENU_PLAY".to_owned(), program.to_string_lossy().into_owned());
+    s.insert("MIRANDA_MENU_ARGS".to_owned(), restart_args(o, &exe));
     let log = log_file(&home.join("logs"))?;
     let console = if series_s { "series-s" } else { "series-x" };
     let line: Vec<String> = s.iter().map(|(k, v)| format!("{k}={v}")).collect();
@@ -991,14 +1045,14 @@ pub(crate) fn prepare(o: &Play) -> Result<Ready> {
         println!("Beside this program, loaded in its place by Windows: {} (a mod, e.g. MFG Unlocker).", mods.join(", "));
         format!("# beside miranda.exe (mods, loaded instead of Windows' own): {}\n", mods.join(" "))
     };
-    std::fs::write(&log, format!("# console={console} build=release switches: {}\n{mods_line}", line.join(" ")))
+    std::fs::write(&log, format!("# console={console} build=release switches: {}\n{old_line}{mods_line}", line.join(" ")))
         .with_context(|| format!("writing {}", log.display()))?;
     println!("Log: {}", log.display());
-    s.insert("VICTORY_LOG_FILE".to_owned(), log.to_string_lossy().into_owned());
+    s.insert("MIRANDA_LOG_FILE".to_owned(), log.to_string_lossy().into_owned());
 
     let leftover: Vec<String> = std::env::vars_os()
         .filter_map(|(k, _)| k.into_string().ok())
-        .filter(|k| k.starts_with("VICTORY_") && !KEPT.contains(&k.as_str()))
+        .filter(|k| k.starts_with("MIRANDA_") && !KEPT.contains(&k.as_str()))
         .collect();
     // SAFETY: the first thing this process does: no other thread of ours runs yet.
     unsafe {
@@ -1018,7 +1072,7 @@ fn quoted(text: &str) -> String {
 }
 
 /// The arguments the warm-up and the F1 menu's restarts start the title
-/// again with (`VICTORY_MENU_ARGS`, after `& '<miranda.exe>'` in PowerShell):
+/// again with (`MIRANDA_MENU_ARGS`, after `& '<miranda.exe>'` in PowerShell):
 /// this start's own options, so those given on the command line (`--series-s`,
 /// `--dlss`, `--framegen`, `--set` ...) are kept. Values saved in the F1 menu
 /// still win over them, as at every start. A preload is not asked again.
@@ -1081,14 +1135,14 @@ mod tests {
         }
         let exe = Path::new(r"C:\Games\Title's\game_scarlett_master.exe");
         let first = [
-            "x", "--series-s", "--dlss", "performance", "--framegen", "2", "--fg-type", "dlss", "--set", "VICTORY_MFG_UNLOCKER=1", "--set",
-            "VICTORY_X=a b", "--preload",
+            "x", "--series-s", "--dlss", "performance", "--framegen", "2", "--fg-type", "dlss", "--set", "MIRANDA_MFG_UNLOCKER=1", "--set",
+            "MIRANDA_X=a b", "--preload",
         ];
         let o = Line::try_parse_from(first).unwrap().play;
         let args = restart_args(&o, exe);
         assert_eq!(
             args,
-            r"play 'C:\Games\Title''s\game_scarlett_master.exe' --series-s --res '1440' --dlss 'performance' --framegen 2 --fg-type 'dlss' --fps 1000 --set 'VICTORY_MFG_UNLOCKER=1' --set 'VICTORY_X=a b'"
+            r"play 'C:\Games\Title''s\game_scarlett_master.exe' --series-s --res '1440' --dlss 'performance' --framegen 2 --fg-type 'dlss' --fps 1000 --set 'MIRANDA_MFG_UNLOCKER=1' --set 'MIRANDA_X=a b'"
         );
         // Read back as PowerShell reads it: the same options again, and no preload.
         let mut words: Vec<String> = Vec::new();
@@ -1143,128 +1197,152 @@ mod tests {
             assert_eq!(s.get(*k).map(String::as_str), Some(*v), "{k}");
         }
         let get = |k: &str| s.get(k).map(String::as_str);
-        assert_eq!(get("VICTORY_NATIVE_1440P"), Some("1"));
-        assert_eq!((get("VICTORY_DLSS"), get("VICTORY_DLSS_MODE")), (Some("1"), Some("quality")));
-        assert_eq!(get("VICTORY_STREAMLINE_DIR"), Some(r"C:\nvidia"));
+        assert_eq!(get("MIRANDA_NATIVE_1440P"), Some("1"));
+        assert_eq!((get("MIRANDA_DLSS"), get("MIRANDA_DLSS_MODE")), (Some("1"), Some("quality")));
+        assert_eq!(get("MIRANDA_STREAMLINE_DIR"), Some(r"C:\nvidia"));
         // frame generation off and not made ready: no swap chain of Streamline's, no memory held back
-        assert!(!s.contains_key("VICTORY_FRAMEGEN") && !s.contains_key("VICTORY_FRAMEGEN_X"));
-        assert!(!s.contains_key("VICTORY_FSR_FRAMEGEN") && !s.contains_key("VICTORY_TEXTURE_ROOM_PERCENT"));
+        assert!(!s.contains_key("MIRANDA_FRAMEGEN") && !s.contains_key("MIRANDA_FRAMEGEN_X"));
+        assert!(!s.contains_key("MIRANDA_FSR_FRAMEGEN") && !s.contains_key("MIRANDA_TEXTURE_ROOM_PERCENT"));
         // ready, off, with a little memory held back for it, when asked
         let mut o = options();
         o.framegen_ready = true;
         let (s, _) = settings(&o, &[], Some(dir));
         let get = |k: &str| s.get(k).map(String::as_str);
-        assert_eq!((get("VICTORY_FRAMEGEN"), get("VICTORY_FRAMEGEN_X")), (Some("1"), Some("0")));
-        assert_eq!(get("VICTORY_TEXTURE_ROOM_PERCENT"), Some("86"));
-        assert_eq!(get("VICTORY_FRAME_INTERVAL_US"), Some("1000"));
-        assert_eq!((get("VICTORY_MENU_DLSS"), get("VICTORY_MENU_FRAMEGEN")), (Some("quality"), Some("0")));
-        assert_eq!((get("VICTORY_MENU_CONSOLE"), get("VICTORY_MENU_FPS")), (Some("series-x"), Some("1000")));
+        assert_eq!((get("MIRANDA_FRAMEGEN"), get("MIRANDA_FRAMEGEN_X")), (Some("1"), Some("0")));
+        assert_eq!(get("MIRANDA_TEXTURE_ROOM_PERCENT"), Some("86"));
+        assert_eq!(get("MIRANDA_FRAME_INTERVAL_US"), Some("1000"));
+        assert_eq!((get("MIRANDA_MENU_DLSS"), get("MIRANDA_MENU_FRAMEGEN")), (Some("quality"), Some("0")));
+        assert_eq!((get("MIRANDA_MENU_CONSOLE"), get("MIRANDA_MENU_FPS")), (Some("series-x"), Some("1000")));
     }
 
     #[test]
     fn without_nvidias_files_there_is_no_dlss() {
         let (s, _) = settings(&options(), &[], None);
         let get = |k: &str| s.get(k).map(String::as_str);
-        assert!(!s.contains_key("VICTORY_DLSS") && !s.contains_key("VICTORY_FRAMEGEN"));
-        assert_eq!(get("VICTORY_MENU_DLSS"), Some("off"));
+        assert!(!s.contains_key("MIRANDA_DLSS") && !s.contains_key("MIRANDA_FRAMEGEN"));
+        assert_eq!(get("MIRANDA_MENU_DLSS"), Some("off"));
         // nor FSR 3 frame generation, off and not made ready
-        assert!(!s.contains_key("VICTORY_FSR_FRAMEGEN") && !s.contains_key("VICTORY_FRAMEGEN_X"));
-        assert!(!s.contains_key("VICTORY_TEXTURE_ROOM_PERCENT"));
-        assert_eq!(get("VICTORY_MENU_FG_TYPE"), Some("auto"));
+        assert!(!s.contains_key("MIRANDA_FSR_FRAMEGEN") && !s.contains_key("MIRANDA_FRAMEGEN_X"));
+        assert!(!s.contains_key("MIRANDA_TEXTURE_ROOM_PERCENT"));
+        assert_eq!(get("MIRANDA_MENU_FG_TYPE"), Some("auto"));
         // nor when asked: made ready without DLSS, the title's own FidelityFX check stopped the
         // game (#331, #459)
         let mut o = options();
         o.framegen_ready = true;
         let (s, _) = settings(&o, &[], None);
-        assert!(!s.contains_key("VICTORY_FSR_FRAMEGEN") && !s.contains_key("VICTORY_FRAMEGEN_X"));
+        assert!(!s.contains_key("MIRANDA_FSR_FRAMEGEN") && !s.contains_key("MIRANDA_FRAMEGEN_X"));
     }
 
     #[test]
     fn fsr_chosen_leaves_dlss_frame_generation_unasked() {
         let mut o = options();
         o.framegen = Some(3);
-        let menu = parse_menu("VICTORY_MENU_FG_TYPE=fsr\r\n");
+        let menu = parse_menu("MIRANDA_MENU_FG_TYPE=fsr\r\n");
         let (s, _) = settings(&o, &menu, Some(Path::new("x")));
         let get = |k: &str| s.get(k).map(String::as_str);
-        assert_eq!((get("VICTORY_DLSS"), get("VICTORY_FRAMEGEN")), (Some("1"), None));
-        assert_eq!((get("VICTORY_FSR_FRAMEGEN"), get("VICTORY_FRAMEGEN_X")), (Some("1"), Some("3")));
-        assert_eq!((get("VICTORY_MENU_FG_TYPE"), get("VICTORY_MENU_FRAMEGEN")), (Some("fsr"), Some("3")));
+        assert_eq!((get("MIRANDA_DLSS"), get("MIRANDA_FRAMEGEN")), (Some("1"), None));
+        assert_eq!((get("MIRANDA_FSR_FRAMEGEN"), get("MIRANDA_FRAMEGEN_X")), (Some("1"), Some("3")));
+        assert_eq!((get("MIRANDA_MENU_FG_TYPE"), get("MIRANDA_MENU_FRAMEGEN")), (Some("fsr"), Some("3")));
         // dlss: no FSR 3
         o.fg_type = "dlss".to_owned();
         let (s, _) = settings(&o, &[], Some(Path::new("x")));
-        assert_eq!((s.get("VICTORY_FRAMEGEN").map(String::as_str), s.get("VICTORY_FSR_FRAMEGEN")), (Some("1"), None));
+        assert_eq!((s.get("MIRANDA_FRAMEGEN").map(String::as_str), s.get("MIRANDA_FSR_FRAMEGEN")), (Some("1"), None));
+    }
+
+    #[test]
+    fn old_switch_names_are_honoured_and_the_new_ones_win() {
+        // In the menu's file.
+        let (menu, old) = parse_menu_old(
+            "VICTORY_MENU_FG_TYPE=fsr\r\nVICTORY_AMBIENT=0.5\r\nMIRANDA_AMBIENT=0.7\r\nVICTORY_BVH_BUILDER=1\r\n",
+        );
+        assert_eq!(old, ["VICTORY_MENU_FG_TYPE", "VICTORY_AMBIENT", "VICTORY_BVH_BUILDER"]);
+        let (s, _) = settings(&options(), &menu, Some(Path::new("x")));
+        let get = |k: &str| s.get(k).map(String::as_str);
+        assert_eq!(get("MIRANDA_MENU_FG_TYPE"), Some("fsr"));
+        assert_eq!((get("MIRANDA_AMBIENT"), get("MIRANDA_BVH_BUILDER")), (Some("0.7"), Some("1")));
+        assert!(!s.keys().any(|k| k.starts_with("VICTORY_")));
+        // In `--set`, over the menu's file.
+        let mut o = options();
+        o.more = ["VICTORY_AMBIENT=0.1", "MIRANDA_AMBIENT=0.2", "VICTORY_ONLY=3", "MIRANDA_NEW=4"].map(String::from).to_vec();
+        let (pairs, old) = set_pairs(&o.more);
+        assert_eq!(old, ["VICTORY_AMBIENT", "VICTORY_ONLY"]);
+        assert_eq!(pairs.len(), 4);
+        let (s, _) = settings(&o, &menu, Some(Path::new("x")));
+        let get = |k: &str| s.get(k).map(String::as_str);
+        assert_eq!((get("MIRANDA_AMBIENT"), get("MIRANDA_ONLY"), get("MIRANDA_NEW")), (Some("0.2"), Some("3"), Some("4")));
+        assert!(!s.keys().any(|k| k.starts_with("VICTORY_")));
     }
 
     #[test]
     fn what_the_menu_saved_goes_over_the_options() {
         let menu = parse_menu(
-            "# Saved by the F1 menu\r\nVICTORY_MENU_FRAMEGEN=6\r\nVICTORY_MENU_CONSOLE=series-s\r\n\
-             VICTORY_MENU_DLSS=performance\r\nVICTORY_MENU_FPS=60\r\nVICTORY_BVH_BUILDER=\r\n\
-             VICTORY_AMBIENT=0.5\r\nVICTORY_EARLY_DEPTH=\r\nnot a setting=1\r\n",
+            "# Saved by the F1 menu\r\nMIRANDA_MENU_FRAMEGEN=6\r\nMIRANDA_MENU_CONSOLE=series-s\r\n\
+             MIRANDA_MENU_DLSS=performance\r\nMIRANDA_MENU_FPS=60\r\nMIRANDA_BVH_BUILDER=\r\n\
+             MIRANDA_AMBIENT=0.5\r\nMIRANDA_EARLY_DEPTH=\r\nnot a setting=1\r\n",
         );
         let (s, series_s) = settings(&options(), &menu, Some(Path::new("x")));
         let get = |k: &str| s.get(k).map(String::as_str);
         assert!(series_s);
         // the Series S profile has no picture size of its own
-        assert_eq!(get("VICTORY_NATIVE_1440P"), None);
-        assert_eq!((get("VICTORY_DLSS_MODE"), get("VICTORY_FRAMEGEN_X")), (Some("performance"), Some("6")));
-        assert_eq!(get("VICTORY_TEXTURE_ROOM_PERCENT"), Some("80"));
-        assert_eq!(get("VICTORY_FRAME_INTERVAL_US"), Some("16667"));
+        assert_eq!(get("MIRANDA_NATIVE_1440P"), None);
+        assert_eq!((get("MIRANDA_DLSS_MODE"), get("MIRANDA_FRAMEGEN_X")), (Some("performance"), Some("6")));
+        assert_eq!(get("MIRANDA_TEXTURE_ROOM_PERCENT"), Some("80"));
+        assert_eq!(get("MIRANDA_FRAME_INTERVAL_US"), Some("16667"));
         // a switch with a value is set, an empty one unset; the menu's own choices are not switches
-        assert_eq!((get("VICTORY_AMBIENT"), get("VICTORY_EARLY_DEPTH")), (Some("0.5"), None));
-        assert_eq!(get("VICTORY_BVH_BUILDER"), None);
-        assert_eq!(get("VICTORY_MENU_FRAMEGEN"), Some("6"));
+        assert_eq!((get("MIRANDA_AMBIENT"), get("MIRANDA_EARLY_DEPTH")), (Some("0.5"), None));
+        assert_eq!(get("MIRANDA_BVH_BUILDER"), None);
+        assert_eq!(get("MIRANDA_MENU_FRAMEGEN"), Some("6"));
     }
 
     #[test]
     fn the_series_s_picture_sets_the_scene() {
         let get = |s: &BTreeMap<String, String>, k: &str| s.get(k).cloned();
-        let s_menu = |more: &str| parse_menu(&format!("VICTORY_MENU_CONSOLE=series-s\r\n{more}"));
+        let s_menu = |more: &str| parse_menu(&format!("MIRANDA_MENU_CONSOLE=series-s\r\n{more}"));
         // not saved yet: the DLSS mode's size, and the mode as it was
-        let (s, _) = settings(&options(), &s_menu("VICTORY_MENU_DLSS=balanced\r\n"), Some(Path::new("x")));
-        assert_eq!(get(&s, "VICTORY_MENU_S_RES").as_deref(), Some("626"));
-        assert_eq!(get(&s, "VICTORY_DLSS_MODE").as_deref(), Some("balanced"));
+        let (s, _) = settings(&options(), &s_menu("MIRANDA_MENU_DLSS=balanced\r\n"), Some(Path::new("x")));
+        assert_eq!(get(&s, "MIRANDA_MENU_S_RES").as_deref(), Some("626"));
+        assert_eq!(get(&s, "MIRANDA_DLSS_MODE").as_deref(), Some("balanced"));
         // 540 with DLSS: its performance mode, whatever the DLSS line held
-        let (s, _) = settings(&options(), &s_menu("VICTORY_MENU_DLSS=quality\r\nVICTORY_MENU_S_RES=540\r\n"), Some(Path::new("x")));
-        assert_eq!(get(&s, "VICTORY_DLSS_MODE").as_deref(), Some("performance"));
-        assert_eq!(get(&s, "VICTORY_MENU_DLSS").as_deref(), Some("performance"));
-        assert_eq!(get(&s, "VICTORY_FSR_PATH"), None);
+        let (s, _) = settings(&options(), &s_menu("MIRANDA_MENU_DLSS=quality\r\nMIRANDA_MENU_S_RES=540\r\n"), Some(Path::new("x")));
+        assert_eq!(get(&s, "MIRANDA_DLSS_MODE").as_deref(), Some("performance"));
+        assert_eq!(get(&s, "MIRANDA_MENU_DLSS").as_deref(), Some("performance"));
+        assert_eq!(get(&s, "MIRANDA_FSR_PATH"), None);
         // 360 with DLSS: ultra performance
-        let (s, _) = settings(&options(), &s_menu("VICTORY_MENU_DLSS=quality
-VICTORY_MENU_S_RES=360
+        let (s, _) = settings(&options(), &s_menu("MIRANDA_MENU_DLSS=quality
+MIRANDA_MENU_S_RES=360
 "), Some(Path::new("x")));
-        assert_eq!(get(&s, "VICTORY_DLSS_MODE").as_deref(), Some("ultraperformance"));
-        assert_eq!(get(&s, "VICTORY_MENU_S_RES").as_deref(), Some("360"));
+        assert_eq!(get(&s, "MIRANDA_DLSS_MODE").as_deref(), Some("ultraperformance"));
+        assert_eq!(get(&s, "MIRANDA_MENU_S_RES").as_deref(), Some("360"));
         // DLAA is 1080
-        let (s, _) = settings(&options(), &s_menu("VICTORY_MENU_DLSS=dlaa\r\n"), Some(Path::new("x")));
-        assert_eq!((get(&s, "VICTORY_DLSS_MODE").as_deref(), get(&s, "VICTORY_MENU_S_RES").as_deref()), (Some("dlaa"), Some("1080")));
+        let (s, _) = settings(&options(), &s_menu("MIRANDA_MENU_DLSS=dlaa\r\n"), Some(Path::new("x")));
+        assert_eq!((get(&s, "MIRANDA_DLSS_MODE").as_deref(), get(&s, "MIRANDA_MENU_S_RES").as_deref()), (Some("dlaa"), Some("1080")));
         // without DLSS (off, or no NVIDIA files): the game's 720, never the title's FidelityFX path
-        for (more, dir) in [("VICTORY_MENU_DLSS=off\r\nVICTORY_MENU_S_RES=540\r\n", Some(Path::new("x"))), ("VICTORY_MENU_S_RES=540\r\n", None)] {
+        for (more, dir) in [("MIRANDA_MENU_DLSS=off\r\nMIRANDA_MENU_S_RES=540\r\n", Some(Path::new("x"))), ("MIRANDA_MENU_S_RES=540\r\n", None)] {
             let (s, _) = settings(&options(), &s_menu(more), dir);
-            assert_eq!((get(&s, "VICTORY_DLSS"), get(&s, "VICTORY_FSR_PATH"), get(&s, "VICTORY_DLSS_MODE")), (None, None, None));
-            assert_eq!(get(&s, "VICTORY_MENU_S_RES").as_deref(), Some("720"));
+            assert_eq!((get(&s, "MIRANDA_DLSS"), get(&s, "MIRANDA_FSR_PATH"), get(&s, "MIRANDA_DLSS_MODE")), (None, None, None));
+            assert_eq!(get(&s, "MIRANDA_MENU_S_RES").as_deref(), Some("720"));
         }
         // 720 without DLSS: the game as it is
-        let (s, _) = settings(&options(), &s_menu("VICTORY_MENU_DLSS=off\r\nVICTORY_MENU_S_RES=720\r\n"), None);
-        assert_eq!((get(&s, "VICTORY_FSR_PATH"), get(&s, "VICTORY_DLSS_MODE")), (None, None));
+        let (s, _) = settings(&options(), &s_menu("MIRANDA_MENU_DLSS=off\r\nMIRANDA_MENU_S_RES=720\r\n"), None);
+        assert_eq!((get(&s, "MIRANDA_FSR_PATH"), get(&s, "MIRANDA_DLSS_MODE")), (None, None));
         // Series X: the Series S size changes nothing
-        let (s, series_s) = settings(&options(), &parse_menu("VICTORY_MENU_S_RES=540\r\n"), Some(Path::new("x")));
+        let (s, series_s) = settings(&options(), &parse_menu("MIRANDA_MENU_S_RES=540\r\n"), Some(Path::new("x")));
         assert!(!series_s);
-        assert_eq!((get(&s, "VICTORY_DLSS_MODE").as_deref(), get(&s, "VICTORY_FSR_PATH")), (Some("quality"), None));
+        assert_eq!((get(&s, "MIRANDA_DLSS_MODE").as_deref(), get(&s, "MIRANDA_FSR_PATH")), (Some("quality"), None));
     }
 
     #[test]
     fn options_and_set_are_applied() {
         let mut o = options();
         (o.res, o.dlss, o.framegen, o.fps) = ("1080to1440".to_owned(), "off".to_owned(), Some(4), 30);
-        o.more = vec!["VICTORY_AMBIENT=0".to_owned(), "VICTORY_NEW = 2".to_owned()];
+        o.more = vec!["MIRANDA_AMBIENT=0".to_owned(), "MIRANDA_NEW = 2".to_owned()];
         let (s, _) = settings(&o, &[], Some(Path::new("x")));
         let get = |k: &str| s.get(k).map(String::as_str);
-        assert_eq!((get("VICTORY_RENDER_1080P"), get("VICTORY_NATIVE_1440P")), (Some("1"), None));
+        assert_eq!((get("MIRANDA_RENDER_1080P"), get("MIRANDA_NATIVE_1440P")), (Some("1"), None));
         // no DLSS, so no frame generation either
-        assert_eq!((get("VICTORY_DLSS"), get("VICTORY_FRAMEGEN")), (None, None));
-        assert_eq!(get("VICTORY_FRAME_INTERVAL_US"), Some("33333"));
-        assert_eq!((get("VICTORY_AMBIENT"), get("VICTORY_NEW")), (Some("0"), Some("2")));
+        assert_eq!((get("MIRANDA_DLSS"), get("MIRANDA_FRAMEGEN")), (None, None));
+        assert_eq!(get("MIRANDA_FRAME_INTERVAL_US"), Some("33333"));
+        assert_eq!((get("MIRANDA_AMBIENT"), get("MIRANDA_NEW")), (Some("0"), Some("2")));
     }
 
     /// AMD's files are offered only to cards without DLSS Frame Generation (or FSR 3 chosen).
@@ -1290,7 +1368,7 @@ VICTORY_MENU_S_RES=360
     /// Settings read again after `prepare` clears the others survive it.
     #[test]
     fn paths_and_the_named_card_are_kept() {
-        for k in ["VICTORY_HOME", "VICTORY_ADAPTER", "VICTORY_CACHE_DIR", "VICTORY_DATA_DIR"] {
+        for k in ["MIRANDA_HOME", "MIRANDA_ADAPTER", "MIRANDA_CACHE_DIR", "MIRANDA_DATA_DIR"] {
             assert!(KEPT.contains(&k), "{k}");
         }
     }

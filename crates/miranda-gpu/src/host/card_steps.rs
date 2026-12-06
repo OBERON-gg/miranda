@@ -1,13 +1,13 @@
 //! Steps of a submission that read title memory flights in the air may
 //! still write, done on the card in the flights' order instead of on the
-//! CPU after a wait for them (`VICTORY_CARD_STEPS`, see [`stage`]).
+//! CPU after a wait for them (`MIRANDA_CARD_STEPS`, see [`stage`]).
 
 use std::sync::Arc;
 
 use super::*;
 use crate::shadow::Shadow;
 
-/// The stage (`VICTORY_CARD_STEPS`; off by default): `1` constant buffers
+/// The stage (`MIRANDA_CARD_STEPS`; off by default): `1` constant buffers
 /// of descriptor tables (`Step::Fill` with a slot of its own), `2` the
 /// title's buffer copies (`Step::Copy`) too, with the steps of the same
 /// submission that depend on them. Only with the relay's second stage
@@ -22,7 +22,7 @@ use crate::shadow::Shadow;
 /// title's ring of constants lies in the same heap. One constant buffer of
 /// 480 bytes and one copy of 20 KiB a frame, at a new place of the ring
 /// each time, waited for these passes to land: 25-30 ms of a 105 ms frame,
-/// the submitting thread standing (run record-1; with `VICTORY_FILL_TITLE=1`
+/// the submitting thread standing (run record-1; with `MIRANDA_FILL_TITLE=1`
 /// in run relaycopy-1 the copy alone took over the wait).
 ///
 /// What is done: a list of ours goes to the card in front of the
@@ -76,7 +76,7 @@ use crate::shadow::Shadow;
 /// made from older bytes is made again. This is why stage 2 is its own.
 pub(super) fn stage() -> u32 {
     static STAGE: OnceLock<u32> = OnceLock::new();
-    *STAGE.get_or_init(|| match std::env::var("VICTORY_CARD_STEPS").ok().as_deref() {
+    *STAGE.get_or_init(|| match std::env::var("MIRANDA_CARD_STEPS").ok().as_deref() {
         Some("1") => 1,
         Some("2") => 2,
         _ => 0,
@@ -85,7 +85,7 @@ pub(super) fn stage() -> u32 {
 
 /// Whether a copy at its place in a list ([`place`]) is only in the way of
 /// what is done on the card in front of the lists if that stands behind it in
-/// them (`VICTORY_PLACED_ORDER=0` restores checking anywhere in the submission),
+/// them (`MIRANDA_PLACED_ORDER=0` restores checking anywhere in the submission),
 /// and a submission where it does is cut behind the copy's list ([`cut_for`]).
 ///
 /// The fills of constant buffers read the title's ring (7,500 a frame in the
@@ -94,15 +94,15 @@ pub(super) fn stage() -> u32 {
 /// 60 ms until the flights had landed (run n19).
 fn placed_order() -> bool {
     #[cfg(feature = "diagnostics")]
-    if let Some(on) = crate::ab::pick("VICTORY_PLACED_ORDER") {
+    if let Some(on) = crate::ab::pick("MIRANDA_PLACED_ORDER") {
         return on;
     }
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PLACED_ORDER").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PLACED_ORDER").is_none_or(|v| v != "0"))
 }
 
 /// Whether a fill behind a copy at its place in a list that reads only bytes the copy writes is
-/// done on the card out of the bytes the copy reads (`VICTORY_PLACED_READS=1`; off: the
+/// done on the card out of the bytes the copy reads (`MIRANDA_PLACED_READS=1`; off: the
 /// submission is refused for it, [`BEHIND_PLACED`], and waits until the flights have landed).
 ///
 /// In the boat cutscene of the opening this was the one reason submissions were refused for:
@@ -111,12 +111,12 @@ fn placed_order() -> bool {
 /// frame where the title asks for 33.3).
 fn placed_reads() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| crate::switch::on("VICTORY_PLACED_READS"))
+    *ON.get_or_init(|| crate::switch::on("MIRANDA_PLACED_READS"))
 }
 
 /// Whether a fill behind a copy at its place in a list that reads only bytes
 /// the copy writes is given them directly from the copy's destination host
-/// copy on the card (`VICTORY_PLACED_FILLS=1`, which takes [`placed_order`]
+/// copy on the card (`MIRANDA_PLACED_FILLS=1`, which takes [`placed_order`]
 /// with it; off by default: falls back to [`placed_reads`] or waits for the
 /// flights, as before).
 ///
@@ -130,7 +130,7 @@ fn placed_reads() -> bool {
 /// and median frametime from 192.6 ms to 100.8 ms.
 fn placed_fills() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| crate::switch::on("VICTORY_PLACED_FILLS"))
+    *ON.get_or_init(|| crate::switch::on("MIRANDA_PLACED_FILLS"))
 }
 
 /// Fills of `does` that stand behind a copy at its place, read nothing but bytes it writes and
@@ -454,7 +454,7 @@ fn plan_with(
     served: &mut Vec<(usize, usize)>,
 ) -> Result<Vec<(usize, u32)>, &'static str> {
     let takes = |d: &Does| match *d {
-        Does::Copy { .. } if stage < 2 => Err("a buffer copy (VICTORY_CARD_STEPS=2 does it on the card)"),
+        Does::Copy { .. } if stage < 2 => Err("a buffer copy (MIRANDA_CARD_STEPS=2 does it on the card)"),
         Does::Fill { to: false, .. } => Err("a fill of memory the card cannot be given the bytes of"),
         _ => Ok(()),
     };
@@ -1149,7 +1149,7 @@ impl Host {
             }
         }
         #[cfg(feature = "diagnostics")]
-        own.list.note_op(|| format!("{} copies of title memory done on the card, {end} bytes (VICTORY_CARD_STEPS)", ops.len()));
+        own.list.note_op(|| format!("{} copies of title memory done on the card, {end} bytes (MIRANDA_CARD_STEPS)", ops.len()));
         // (No level when every taken fill is shown a copy at its place: our
         // list then goes to the card empty.)
         let levels = if ops.is_empty() { 0 } else { ops.iter().map(|op| op.level).max().unwrap_or(0) + 1 };
@@ -1285,8 +1285,8 @@ pub(super) fn log(frames: f64) {
     }
     let d: Vec<f64> = DONE.iter().map(|d| d.swap(0, Ordering::Relaxed) as f64 / frames).collect();
     tracing::info!(
-        "steps done on the card instead of waiting for flights, per frame (VICTORY_CARD_STEPS={}): {:.2} fills, {:.2} buffer \
-         copies, {:.1} KB; {:.2} submissions refused and waited; {:.2} fills read where a copy at its place takes its bytes \n         from (VICTORY_PLACED_READS)",
+        "steps done on the card instead of waiting for flights, per frame (MIRANDA_CARD_STEPS={}): {:.2} fills, {:.2} buffer \
+         copies, {:.1} KB; {:.2} submissions refused and waited; {:.2} fills read where a copy at its place takes its bytes \n         from (MIRANDA_PLACED_READS)",
         stage(),
         d[0],
         d[1],
@@ -1297,7 +1297,7 @@ pub(super) fn log(frames: f64) {
     let served = SERVED.swap(0, Ordering::Relaxed) as f64 / frames;
     if placed_fills() {
         tracing::info!(
-            "fills behind a copy at its place shown that copy's bytes on the card, per frame (VICTORY_PLACED_FILLS=1): {served:.2}"
+            "fills behind a copy at its place shown that copy's bytes on the card, per frame (MIRANDA_PLACED_FILLS=1): {served:.2}"
         );
     }
     #[cfg(feature = "diagnostics")]
@@ -1433,7 +1433,7 @@ mod tests {
         assert_eq!(behind(&[placed, copy(2060, 5000, 8, true)]), Some((0, 1)));
     }
 
-    /// With `VICTORY_PLACED_FILLS`: (what is done in front, fills served by a
+    /// With `MIRANDA_PLACED_FILLS`: (what is done in front, fills served by a
     /// copy at its place), or why not.
     fn serving(does: &[Does]) -> Result<(Vec<(usize, u32)>, Vec<(usize, usize)>), &'static str> {
         let mut served = Vec::new();
@@ -1659,7 +1659,7 @@ mod tests {
         }
         next.close();
         host.execute(&[&own.list, &next]);
-        // With the debug layer (`VICTORY_D3D12_DEBUG=1`, diagnostics).
+        // With the debug layer (`MIRANDA_D3D12_DEBUG=1`, diagnostics).
         assert_eq!(host.log_messages(), None);
         assert_eq!(a_bytes[2000..2100], was[33..133]);
         assert_eq!(a_bytes[33..133], was[2000..2100]);
@@ -1679,13 +1679,13 @@ mod tests {
     }
 
     /// The whole way, in a process of its own with the relay on:
-    /// `VICTORY_RELAY=2 VICTORY_CARD_STEPS=2 cargo test -p miranda-gpu --lib
+    /// `MIRANDA_RELAY=2 MIRANDA_CARD_STEPS=2 cargo test -p miranda-gpu --lib
     /// card_steps -- --ignored --test-threads=1`. A flight's list writes
     /// part of what the next submission's copy reads, the title wrote the
     /// rest; the copy is done on the card behind the flight, and a second
     /// one reads what the first wrote. Title memory ends as on the CPU.
     #[test]
-    #[ignore = "wants VICTORY_RELAY=2 VICTORY_CARD_STEPS=2 and a process of its own"]
+    #[ignore = "wants MIRANDA_RELAY=2 MIRANDA_CARD_STEPS=2 and a process of its own"]
     fn a_copy_behind_a_flight_reads_what_the_flight_wrote() {
         use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
         const LEN: usize = 4 << 20;
@@ -1696,7 +1696,7 @@ mod tests {
         let Some(host) = host() else {
             return;
         };
-        assert!(relay_exact() && stage() == 2, "set VICTORY_RELAY=2 VICTORY_CARD_STEPS=2");
+        assert!(relay_exact() && stage() == 2, "set MIRANDA_RELAY=2 MIRANDA_CARD_STEPS=2");
         // Two title buffers: in the first a copy within it, from it into the
         // second, and back.
         let (title, start) = {

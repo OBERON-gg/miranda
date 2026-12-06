@@ -107,7 +107,7 @@ enum DeadRtKind {
     /// against BVH.
     RaytraceVBuffer,
     /// `CS_Primary_GatherCopy`: primary probe gather/copy (opt-in skip via
-    /// `VICTORY_RT_SKIP_GATHER_COPY=1`).
+    /// `MIRANDA_RT_SKIP_GATHER_COPY=1`).
     PrimaryGatherCopy,
 }
 
@@ -133,9 +133,9 @@ fn dead_rt_kind(container: &[u8]) -> Option<DeadRtKind> {
 }
 
 /// Configuration for opt-in skipping of ray-tracing compute passes while the
-/// structure builder is off. Independently selectable from `VICTORY_BVH_NO_HIT`
+/// structure builder is off. Independently selectable from `MIRANDA_BVH_NO_HIT`
 /// so miss-only shaders and skipped producers can be A/B compared separately
-/// against the same baseline; always off when `VICTORY_BVH_BUILDER=1`.
+/// against the same baseline; always off when `MIRANDA_BVH_BUILDER=1`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct DeadRtPolicy {
     skip_dead: bool,
@@ -161,9 +161,9 @@ impl DeadRtPolicy {
         static POLICY: OnceLock<DeadRtPolicy> = OnceLock::new();
         *POLICY.get_or_init(|| {
             let policy = Self::from_env(
-                std::env::var_os("VICTORY_BVH_BUILDER").as_deref(),
-                std::env::var_os("VICTORY_RT_SKIP_DEAD").as_deref(),
-                std::env::var_os("VICTORY_RT_SKIP_GATHER_COPY").as_deref(),
+                std::env::var_os("MIRANDA_BVH_BUILDER").as_deref(),
+                std::env::var_os("MIRANDA_RT_SKIP_DEAD").as_deref(),
+                std::env::var_os("MIRANDA_RT_SKIP_GATHER_COPY").as_deref(),
             );
             if policy.skip_dead || policy.skip_gather_copy {
                 tracing::info!(
@@ -208,7 +208,7 @@ fn dead_rt_left_out(shaders: &[Arc<Shader>], policy: DeadRtPolicy) -> Option<&'s
 }
 
 /// Shader hashes whose pipelines are left out in every build
-/// (`VICTORY_LEAVE_OUT=<16 hex digits>[,..]`; `VICTORY_SKIP_PIPELINES` does
+/// (`MIRANDA_LEAVE_OUT=<16 hex digits>[,..]`; `MIRANDA_SKIP_PIPELINES` does
 /// the same in diagnostics builds only). The decal heap's
 /// `CS_DefragHeap_ComputeRelocations` (02384a60fda6f2d0), translatable for
 /// 32-lane hosts through host waves that meet by spinning, took 11.85 ms of
@@ -216,7 +216,7 @@ fn dead_rt_left_out(shaders: &[Arc<Shader>], policy: DeadRtPolicy) -> Option<&'s
 fn leave_out() -> &'static [String] {
     static HASHES: OnceLock<Vec<String>> = OnceLock::new();
     HASHES.get_or_init(|| {
-        std::env::var("VICTORY_LEAVE_OUT")
+        std::env::var("MIRANDA_LEAVE_OUT")
             .unwrap_or_default()
             .split(',')
             .map(|h| h.trim().to_ascii_lowercase())
@@ -234,33 +234,33 @@ fn leave_out() -> &'static [String] {
 /// fxceless/victory-fork's README of 2026-11-27 names the same two programs and form). Left
 /// out there, the water has no light of its own depth (darker, bluer) and no blocks.
 /// A later fix made the blocks work (64-lane programs on 32-lane waves:
-/// `VICTORY_LOOPS_WAVE`, `VICTORY_LDS_FIRST_INIT`), so they run now unless
-/// `VICTORY_WATER_LIGHT=0` (an empty value, an earlier version's saved OFF, runs them too).
+/// `MIRANDA_LOOPS_WAVE`, `MIRANDA_LDS_FIRST_INIT`), so they run now unless
+/// `MIRANDA_WATER_LIGHT=0` (an empty value, an earlier version's saved OFF, runs them too).
 const WATER_LIGHT: [&str; 2] = ["5dc3b25986622949", "6f225b641c5b0708"];
 
 fn water_light_left_out(shaders: &[Arc<Shader>]) -> bool {
     static ASKED: OnceLock<bool> = OnceLock::new();
-    *ASKED.get_or_init(|| std::env::var_os("VICTORY_WATER_LIGHT").is_some_and(|v| v == "0"))
+    *ASKED.get_or_init(|| std::env::var_os("MIRANDA_WATER_LIGHT").is_some_and(|v| v == "0"))
         && miranda_shader::emit::host_settings()[0] == 32
         && shaders.iter().any(|s| WATER_LIGHT.contains(&s.hash.as_str()))
 }
 
 fn left_out(shaders: &[Arc<Shader>], dead_rt: DeadRtPolicy) -> Option<&'static str> {
     if !leave_out().is_empty() && shaders.iter().any(|s| leave_out().contains(&s.hash)) {
-        return Some("named in VICTORY_LEAVE_OUT, left out");
+        return Some("named in MIRANDA_LEAVE_OUT, left out");
     }
     if water_light_left_out(shaders) {
-        return Some("the water's tiled light on a host of 32-lane waves, left out (VICTORY_WATER_LIGHT=0)");
+        return Some("the water's tiled light on a host of 32-lane waves, left out (MIRANDA_WATER_LIGHT=0)");
     }
     static SKIP_RT_RESOLVE: OnceLock<bool> = OnceLock::new();
     let skip_rt = *SKIP_RT_RESOLVE.get_or_init(|| {
-        let builder = std::env::var_os("VICTORY_BVH_BUILDER").is_some_and(|v| v == "1");
+        let builder = std::env::var_os("MIRANDA_BVH_BUILDER").is_some_and(|v| v == "1");
         if builder {
             return false;
         }
         // Without BVH, ~1,000 CS_RaytracingResolve shaders shade no hits while
-        // clogging the cold compiler queue; skip unless VICTORY_RT_RESOLVE=1.
-        std::env::var_os("VICTORY_RT_RESOLVE").is_none_or(|v| v == "0")
+        // clogging the cold compiler queue; skip unless MIRANDA_RT_RESOLVE=1.
+        std::env::var_os("MIRANDA_RT_RESOLVE").is_none_or(|v| v == "0")
     });
     if skip_rt && named(shaders, b"CS_RaytracingResolve") {
         return Some("shades ray-tracing hits without BVH, left out");
@@ -269,11 +269,11 @@ fn left_out(shaders: &[Arc<Shader>], dead_rt: DeadRtPolicy) -> Option<&'static s
     // too: left out, the probes kept stale values and surfaces lit mostly by
     // them took a magenta or violet cast (papers on a wall, irises), at no
     // frame-rate gain (bisected and measured by a tester, issue #2 of the
-    // public repository, 2026-11-27). `VICTORY_ACTIVATE_RAYS=0`: left out,
+    // public repository, 2026-11-27). `MIRANDA_ACTIVATE_RAYS=0`: left out,
     // as before.
     static SKIP_ACTIVATE_RAYS: OnceLock<bool> = OnceLock::new();
     let skip_activate =
-        *SKIP_ACTIVATE_RAYS.get_or_init(|| std::env::var_os("VICTORY_ACTIVATE_RAYS").is_some_and(|v| v == "0"));
+        *SKIP_ACTIVATE_RAYS.get_or_init(|| std::env::var_os("MIRANDA_ACTIVATE_RAYS").is_some_and(|v| v == "0"));
     if skip_activate && named(shaders, b"CS_ScreenProbes_ActivateRays") {
         return Some("ray activation shader without BVH, left out");
     }
@@ -321,7 +321,7 @@ fn scene_input_with(shaders: &[Arc<Shader>], luts: bool) -> bool {
 /// skin, dark lighting and broken hair from it with a short wait budget.
 /// Here every run translates and makes all six about a second after the
 /// start (the logs of 2026-12-05), so they are usually made before their
-/// one draw; with `VICTORY_PROTECT_LUTS=1` (off by default) they are made at
+/// one draw; with `MIRANDA_PROTECT_LUTS=1` (off by default) they are made at
 /// creation and waited for with the screen passes' budget, like the bakes.
 const LIGHTING_TABLES: [&str; 6] = [
     "a467d848ace5810d",
@@ -332,10 +332,10 @@ const LIGHTING_TABLES: [&str; 6] = [
     "2a0d503ba0532798",
 ];
 
-/// `VICTORY_PROTECT_LUTS=1`: [`LIGHTING_TABLES`] are scene inputs.
+/// `MIRANDA_PROTECT_LUTS=1`: [`LIGHTING_TABLES`] are scene inputs.
 fn protect_luts() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PROTECT_LUTS").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PROTECT_LUTS").is_some_and(|v| v == "1"))
 }
 
 /// The compute program that builds the heads' blend-shape map ([`scene_input`]).
@@ -458,7 +458,7 @@ static DONE: (Mutex<()>, Condvar) = (Mutex::new(()), Condvar::new());
 fn wait_budget() -> Duration {
     static BUDGET: OnceLock<Duration> = OnceLock::new();
     *BUDGET.get_or_init(|| {
-        let millis = std::env::var("VICTORY_PIPELINE_WAIT_MS")
+        let millis = std::env::var("MIRANDA_PIPELINE_WAIT_MS")
             .ok()
             .and_then(|value| value.trim().parse::<u64>().ok())
             .unwrap_or(500);
@@ -467,12 +467,12 @@ fn wait_budget() -> Duration {
     })
 }
 
-/// As [`wait_budget`], for passes over the screen (`VICTORY_SCREEN_WAIT_MS`,
+/// As [`wait_budget`], for passes over the screen (`MIRANDA_SCREEN_WAIT_MS`,
 /// 10 s; 0: like the others). Below the title's 30 s watchdog.
 fn screen_budget() -> Duration {
     static BUDGET: OnceLock<Duration> = OnceLock::new();
     *BUDGET.get_or_init(|| {
-        let millis = std::env::var("VICTORY_SCREEN_WAIT_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(10_000);
+        let millis = std::env::var("MIRANDA_SCREEN_WAIT_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(10_000);
         Duration::from_millis(millis)
     })
 }
@@ -530,18 +530,18 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     p.made.get()?.as_ref()
 }
 
-/// `VICTORY_PIPELINE_LOAD_HERE=1` (off by default): a draw whose graphics
+/// `MIRANDA_PIPELINE_LOAD_HERE=1` (off by default): a draw whose graphics
 /// pipeline is not made and that no worker has taken yet takes it from the
 /// queue and loads it from the library on its own thread, never compiling
 /// there ([`loaded_here`]); one not in the library goes back to the queue and
 /// the draw waits for it or is dropped as before. A load is a few
 /// milliseconds; behind a queue of compiles, the same pipeline waited for a
 /// worker for 150 ms on average in the long runs of 2026-12-05 (43 such
-/// waits). With `VICTORY_LIBRARY_STATIC_SAMPLERS=primed` that is also the
+/// waits). With `MIRANDA_LIBRARY_STATIC_SAMPLERS=primed` that is also the
 /// way most pipelines with static samplers come.
 fn load_here() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PIPELINE_LOAD_HERE").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PIPELINE_LOAD_HERE").is_some_and(|v| v == "1"))
 }
 
 /// Since the start: pipelines [`loaded_here`] loaded and the microseconds
@@ -627,12 +627,12 @@ pub(crate) fn made_or_start(p: &Arc<Pending>) -> Option<&HostPipeline> {
 /// before stayed blended over the whole picture for minutes (run 195).
 /// A wait of seconds once (the pipeline library has it on the next run)
 /// against a picture wrong until the scene ends.
-/// On by default; `VICTORY_PIPELINE_COMPUTE_WAIT=0`: within the budget, as
+/// On by default; `MIRANDA_PIPELINE_COMPUTE_WAIT=0`: within the budget, as
 /// before.
 fn compute_waits_most() -> Duration {
     static MOST: OnceLock<Duration> = OnceLock::new();
     *MOST.get_or_init(|| {
-        let ms = std::env::var("VICTORY_PIPELINE_COMPUTE_WAIT_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(3000);
+        let ms = std::env::var("MIRANDA_PIPELINE_COMPUTE_WAIT_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(3000);
         Duration::from_millis(ms)
     })
 }
@@ -643,7 +643,7 @@ static COMPUTE_SPENT: Mutex<(u64, Duration)> = Mutex::new((u64::MAX, Duration::Z
 
 /// Whether a dispatch of `frame` may still wait for its compute pipeline
 /// until it is made: a frame waits at most [`compute_waits_most`] for all of
-/// them together (`VICTORY_PIPELINE_COMPUTE_WAIT_MS`, 3000), then within the
+/// them together (`MIRANDA_PIPELINE_COMPUTE_WAIT_MS`, 3000), then within the
 /// ordinary budget. On a first run, with nothing in the pipeline library,
 /// one frame of the prologue met dozens of compute programs and made them
 /// one after the other for over 30 s; the title's own watchdog ends the game
@@ -671,7 +671,7 @@ fn compute_spent(frame: u64, took: Duration) {
 
 fn compute_waits() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PIPELINE_COMPUTE_WAIT").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PIPELINE_COMPUTE_WAIT").is_none_or(|v| v != "0"))
 }
 
 /// Makes `p` on this thread if it is not made yet (waiting for a worker
@@ -704,10 +704,10 @@ pub(crate) fn early(p: &Arc<Pending>) {
 /// frame with nothing counted yet and waited the whole half second, 2.5 s
 /// of waiting in every frame in which pipelines were being made (runs
 /// 34-49: "2504 ms waiting for pipelines" in each such frame).
-/// On by default; `VICTORY_PIPELINE_WAIT_SHARED=0` counts as before.
+/// On by default; `MIRANDA_PIPELINE_WAIT_SHARED=0` counts as before.
 fn shared_budget() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PIPELINE_WAIT_SHARED").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PIPELINE_WAIT_SHARED").is_none_or(|v| v != "0"))
 }
 
 /// Waits for `p` while frame `frame` has budget left.
@@ -753,7 +753,7 @@ fn wait(p: &Pending, frame: u64) {
             ms = waited.as_millis() as u64,
             made = p.made.get().is_some(),
             shaders = ?p.shaders,
-            "a pass over the screen was waited for (VICTORY_SCREEN_WAIT_MS=0: dropped past half a second a frame)"
+            "a pass over the screen was waited for (MIRANDA_SCREEN_WAIT_MS=0: dropped past half a second a frame)"
         );
     }
     {
@@ -786,11 +786,11 @@ const MAKING: u8 = 3;
 /// through the whole of the title's loading, 97 pipelines made in 20 s, and
 /// the first minute and a half of the world ran at 0.5 to 1.6 s a frame,
 /// dropping up to 2,900 draws a frame (run shaders-1).
-/// `VICTORY_PIPELINE_SLOW=0`: in the order the title creates them, as before.
+/// `MIRANDA_PIPELINE_SLOW=0`: in the order the title creates them, as before.
 fn slow_limit() -> usize {
     static LIMIT: OnceLock<usize> = OnceLock::new();
     *LIMIT.get_or_init(|| {
-        if std::env::var_os("VICTORY_PIPELINE_SLOW").is_some_and(|v| v == "0") {
+        if std::env::var_os("MIRANDA_PIPELINE_SLOW").is_some_and(|v| v == "0") {
             usize::MAX
         } else {
             (worker_count(None, std::thread::available_parallelism().map_or(2, |n| n.get())) / 4).max(1)
@@ -881,7 +881,7 @@ impl Queue {
     }
 }
 
-/// `VICTORY_PIPELINE_NOW_FIRST=1`: of the requested pipelines, the first
+/// `MIRANDA_PIPELINE_NOW_FIRST=1`: of the requested pipelines, the first
 /// one a draw of this frame or the one before asked for, else the oldest.
 /// In the order asked alone, a cold library had the world's requests waiting
 /// 10 to 175 s behind requests of scenes the title had already left, and the
@@ -889,7 +889,7 @@ impl Queue {
 /// order asked, as before.
 fn now_first() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PIPELINE_NOW_FIRST").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PIPELINE_NOW_FIRST").is_some_and(|v| v == "1"))
 }
 
 fn newest(list: &mut VecDeque<Arc<Pending>>) -> Option<Arc<Pending>> {
@@ -943,7 +943,7 @@ fn next(screens_only: bool) -> Arc<Pending> {
     }
 }
 
-/// How many workers make pipelines: `asked` (`VICTORY_PIPELINE_WORKERS`, 1 to
+/// How many workers make pipelines: `asked` (`MIRANDA_PIPELINE_WORKERS`, 1 to
 /// 64), else two thirds of the logical processors, 2 to 16. They run below the
 /// title's own threads, and a cold cache queues hundreds at once.
 fn worker_count(asked: Option<usize>, processors: usize) -> usize {
@@ -964,7 +964,7 @@ fn workers() -> bool {
     *RUNNING.get_or_init(|| {
         let mut running = false;
         let workers = worker_count_for(
-            std::env::var("VICTORY_PIPELINE_WORKERS")
+            std::env::var("MIRANDA_PIPELINE_WORKERS")
                 .ok()
                 .and_then(|v| v.trim().parse().ok()),
             std::thread::available_parallelism().map_or(2, |n| n.get()),
@@ -979,8 +979,8 @@ fn workers() -> bool {
                 .spawn(move || {
                     // Below the title's own threads (loading, recording),
                     // and the streaming one, which is below normal itself
-                    // (`VICTORY_PIPELINE_LOWEST=0`: level with it, as before).
-                    let lowest = !screens_only && std::env::var_os("VICTORY_PIPELINE_LOWEST").is_none_or(|v| v != "0");
+                    // (`MIRANDA_PIPELINE_LOWEST=0`: level with it, as before).
+                    let lowest = !screens_only && std::env::var_os("MIRANDA_PIPELINE_LOWEST").is_none_or(|v| v != "0");
                     if !screens_only {
                         crate::cores::keep_off_the_frames_cores("victory-pipelines");
                     }
@@ -1137,7 +1137,7 @@ mod tests {
     }
 
     /// The lighting tables' pixel shaders are scene inputs only with
-    /// `VICTORY_PROTECT_LUTS=1` ([`LIGHTING_TABLES`]).
+    /// `MIRANDA_PROTECT_LUTS=1` ([`LIGHTING_TABLES`]).
     #[test]
     fn lighting_tables_are_scene_inputs_only_when_protected() {
         let shader = |stage: &'static str, hash: &str| {
@@ -1176,7 +1176,7 @@ mod tests {
         let r = ready(&p);
         if compute_waits() {
             // A compute pipeline is made on the asking thread (#243,
-            // `VICTORY_PIPELINE_COMPUTE_WAIT`, on by default): nothing waits
+            // `MIRANDA_PIPELINE_COMPUTE_WAIT`, on by default): nothing waits
             // for the next launch.
             assert!(p.made.get().is_some());
             return;

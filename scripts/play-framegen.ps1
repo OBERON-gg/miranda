@@ -115,20 +115,20 @@ if ($hagsOff) { Write-Host 'Hardware-accelerated GPU scheduling is off: frame ge
 if (-not (Test-Path $victory)) { Write-Host 'First start: building the layer, a few minutes ...' }
 Write-Host "Starting the title: $what"
 Write-Host 'In the game: F1 settings menu, F3 stats panel. Keep this window open while playing.'
-$env:VICTORY_GAME_DIR = $GameDir
+$env:MIRANDA_GAME_DIR = $GameDir
 $ErrorActionPreference = 'Continue'
 # The layer reads these but play-nvidia.ps1 does not set them: AnyXboxX's worker pools for 16/24+ logical CPUs
 # (measured on an RTX 4070 SUPER: heavy scenes +22-29 %) and Vice-Tay's placed order. MIRANDA_NO_TUNE=1: leave them out.
 $cpus = [Environment]::ProcessorCount
-$more = @{ VICTORY_PLACED_ORDER = '1' }
-if ($cpus -ge 24) { $more.VICTORY_THIN_THREADS = '12'; $more.VICTORY_UNDER_THREADS = '8'; $more.VICTORY_LAND_THREADS = '8' }
-elseif ($cpus -ge 16) { $more.VICTORY_THIN_THREADS = '12'; $more.VICTORY_UNDER_THREADS = '8'; $more.VICTORY_LAND_THREADS = '6' }
+$more = @{ MIRANDA_PLACED_ORDER = '1' }
+if ($cpus -ge 24) { $more.MIRANDA_THIN_THREADS = '12'; $more.MIRANDA_UNDER_THREADS = '8'; $more.MIRANDA_LAND_THREADS = '8' }
+elseif ($cpus -ge 16) { $more.MIRANDA_THIN_THREADS = '12'; $more.MIRANDA_UNDER_THREADS = '8'; $more.MIRANDA_LAND_THREADS = '6' }
 # Extreme: the landing pool sat full at 8 (x6.1-6.6 of 8 in AnyXboxX's heavy scenes), one more pipeline worker.
-if (($Mode -in @('5', '6')) -and $cpus -ge 24) { $more.VICTORY_LAND_THREADS = '12'; $more.VICTORY_PIPELINE_WORKERS = '4' }
+if (($Mode -in @('5', '6')) -and $cpus -ge 24) { $more.MIRANDA_LAND_THREADS = '12'; $more.MIRANDA_PIPELINE_WORKERS = '4' }
 if ($env:MIRANDA_NO_TUNE -eq '1' -or $env:GTA6_NO_TUNE -eq '1') { $more = @{}; Write-Host 'MIRANDA_NO_TUNE=1: the layer defaults (no pool or placed-order tuning).' }
 else { Write-Host ("Tuning for {0} logical CPUs: {1}" -f $cpus, (($more.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ' ')) }
 if ($FaceMeshFix) {
-    $more.VICTORY_LEAVE_OUT = $HEAT_HAZE_HASH
+    $more.MIRANDA_LEAVE_OUT = $HEAT_HAZE_HASH
     Write-Host "Face mesh relocation enabled (kept $FACE_MESH_RELOCATION_HASH; heat haze remains skipped)."
 }
 $opts.More = $more

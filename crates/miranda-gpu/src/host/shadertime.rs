@@ -1,5 +1,5 @@
 //! The card's time per pipeline inside the title's lists
-//! (`VICTORY_GPU_SHADERS=1`; off by default): a timestamp in front of each
+//! (`MIRANDA_GPU_SHADERS=1`; off by default): a timestamp in front of each
 //! draw, dispatch and indirect execution, in front of each copy of ours
 //! recorded in the list, and one at its end. The stretch from one stamp to the
 //! next is the pipeline (or our copy) that stamp names; overlapping work smears
@@ -10,7 +10,7 @@
 //! when it is next reset: the card has run every submission of it by then.
 //!
 //! Why: in the opening's cell block the title's lists take 40-45 ms of the
-//! card a frame, our own lists ~1 ms (`VICTORY_GPU_SPLIT`, 2026-11-28). This
+//! card a frame, our own lists ~1 ms (`MIRANDA_GPU_SPLIT`, 2026-11-28). This
 //! says which of the title's ~6,600 draws a frame that is.
 
 use std::collections::HashMap;
@@ -31,7 +31,7 @@ pub(crate) const OURS_PLACED_COPY: usize = 1;
 
 pub(crate) fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| crate::switch::on("VICTORY_GPU_SHADERS"))
+    *ON.get_or_init(|| crate::switch::on("MIRANDA_GPU_SHADERS"))
 }
 
 struct Pool {
@@ -69,7 +69,7 @@ fn with_pool<R>(f: impl FnOnce(&mut Pool) -> R) -> Option<R> {
     let pool = made
         .get_or_insert_with(|| {
             make_pool()
-                .inspect_err(|e| tracing::warn!(error = %e, "VICTORY_GPU_SHADERS: no stamps"))
+                .inspect_err(|e| tracing::warn!(error = %e, "MIRANDA_GPU_SHADERS: no stamps"))
                 .ok()
         })
         .as_mut()?;
@@ -94,7 +94,7 @@ fn make_pool() -> windows::core::Result<Pool> {
         let back = host.read_back_buffer(8 * u64::from(count)).ok_or_else(windows::core::Error::empty)?;
         let mut data = std::ptr::null_mut();
         back.Map(0, None, Some(&mut data))?;
-        tracing::info!(stamps = count, "VICTORY_GPU_SHADERS: stamps made");
+        tracing::info!(stamps = count, "MIRANDA_GPU_SHADERS: stamps made");
         Ok(Pool {
             heap,
             back,
@@ -238,7 +238,7 @@ pub(crate) fn line(frames: f64) {
         .collect();
     let ours: Vec<String> = ours.iter().map(|(k, (t, n))| format!("{:.2} ms {} x{:.0}", ms(*t), k, *n as f64 / frames)).collect();
     tracing::info!(
-        "the card's time per frame in the title's lists by pipeline (VICTORY_GPU_SHADERS): all {:.2} ms in {} pipelines ({} \
+        "the card's time per frame in the title's lists by pipeline (MIRANDA_GPU_SHADERS): all {:.2} ms in {} pipelines ({} \
          shader sets), {:.1} stamps a frame left out; ours: {}; the longest: {}",
         ms(all),
         pipelines,

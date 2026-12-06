@@ -144,7 +144,7 @@ pub const DEFAULT_LOOP_LIMIT: u32 = lower::LOOP_LIMIT;
 /// The iteration count after which a translated loop is left, per lane and
 /// per entry into the loop: [`DEFAULT_LOOP_LIMIT`].
 ///
-/// With the `diagnostics` feature, `VICTORY_SHADER_LOOP_LIMIT` (decimal or
+/// With the `diagnostics` feature, `MIRANDA_SHADER_LOOP_LIMIT` (decimal or
 /// `0x` hex, at least 1) sets it instead. A loop that hits the limit in
 /// every lane of a full-screen pass still runs for seconds (2^20 times a
 /// 4K screen is about 10^13 iterations); a much lower limit shows whether
@@ -154,7 +154,7 @@ pub fn loop_limit() -> u32 {
     static LIMIT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *LIMIT.get_or_init(|| {
         if cfg!(feature = "diagnostics") {
-            parse_loop_limit(std::env::var("VICTORY_SHADER_LOOP_LIMIT").ok().as_deref())
+            parse_loop_limit(std::env::var("MIRANDA_SHADER_LOOP_LIMIT").ok().as_deref())
         } else {
             lower::LOOP_LIMIT
         }
@@ -162,11 +162,11 @@ pub fn loop_limit() -> u32 {
 }
 
 /// Whether a pixel shader's helper lane reads its own value where the console reads the first
-/// lane's (`lower.rs` `first_lane`); on unless `VICTORY_HELPER_OWN=0`. Part of the translation:
+/// lane's (`lower.rs` `first_lane`); on unless `MIRANDA_HELPER_OWN=0`. Part of the translation:
 /// the shader cache keys on it.
 pub fn helper_own() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_HELPER_OWN").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_HELPER_OWN").is_none_or(|v| v != "0"))
 }
 
 /// `DB_SHADER_CONTROL.DEPTH_BEFORE_SHADER` of a console pixel program: the
@@ -183,7 +183,7 @@ thread_local! {
     static EARLY_DEPTH_FOR_TESTS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-/// `VICTORY_EARLY_DEPTH=1`: a pixel program whose console code tests depth and
+/// `MIRANDA_EARLY_DEPTH=1`: a pixel program whose console code tests depth and
 /// stencil before it runs ([`DEPTH_BEFORE_SHADER`]) gets D3D12's early
 /// depth-stencil test too (DXIL shader flag ForceEarlyDepthStencil). Without
 /// it the host tests after the program wherever the program writes to
@@ -203,7 +203,7 @@ pub fn early_depth() -> bool {
         return on;
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_EARLY_DEPTH").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_EARLY_DEPTH").is_some_and(|v| v == "1"))
 }
 
 /// What a pixel program gets of its console code's early depth test.
@@ -255,7 +255,7 @@ pub fn early_depth_counts() -> [u64; 3] {
 /// reaches is undefined on the host, and NVIDIA's wait is for every
 /// thread: the group stands until Windows resets the card. (The console's
 /// barrier is the wave's, whatever lanes are live, and a wave that ended
-/// is not waited for.) `VICTORY_GROUP_SYNC`:
+/// is not waited for.) `MIRANDA_GROUP_SYNC`:
 /// - unset or `2`: every barrier waits, as before.
 /// - `1`: the title's `s_barrier` waits only in a block every lane runs,
 ///   in a program no lane can be cut out of at the iteration limit.
@@ -269,7 +269,7 @@ pub fn early_depth_counts() -> [u64; 3] {
 /// does).
 pub fn group_sync() -> u8 {
     static MODE: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
-    *MODE.get_or_init(|| match std::env::var("VICTORY_GROUP_SYNC").ok().as_deref().map(str::trim) {
+    *MODE.get_or_init(|| match std::env::var("MIRANDA_GROUP_SYNC").ok().as_deref().map(str::trim) {
         Some("0") => 0,
         Some("1") => 1,
         _ => 2,
@@ -277,43 +277,43 @@ pub fn group_sync() -> u8 {
 }
 
 /// Whether buffer atomics of the ray-tracing structure builder stand between
-/// two fences (`VICTORY_BVH_FENCES=0`: they do not). Part of the
+/// two fences (`MIRANDA_BVH_FENCES=0`: they do not). Part of the
 /// translation: the shader cache keys on it.
 pub fn builder_fences() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_BVH_FENCES").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_BVH_FENCES").is_none_or(|v| v != "0"))
 }
 
 /// Whether a load by address in a program that walks the title's structures
 /// takes the copy an earlier load of the same 64 KiB page found, without a
 /// look in the directory of its own (`lower.rs` `memory_near`;
-/// `VICTORY_MEMORY_NEAR=0`: every load looks). The same bytes are read
+/// `MIRANDA_MEMORY_NEAR=0`: every load looks). The same bytes are read
 /// either way: the switch is for measuring what the looks cost. Part of the
 /// translation: the shader cache keys on it.
 pub fn memory_near() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_MEMORY_NEAR").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_MEMORY_NEAR").is_none_or(|v| v != "0"))
 }
 
 /// Whether the structure builder's accesses through its root views stay near
 /// them, and a size in a structure's header that cannot be one counts as none
-/// (`VICTORY_BVH_BOUNDS=0`: neither). Part of the translation: the shader
+/// (`MIRANDA_BVH_BOUNDS=0`: neither). Part of the translation: the shader
 /// cache keys on it.
 pub fn builder_bounds() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_BVH_BOUNDS").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_BVH_BOUNDS").is_none_or(|v| v != "0"))
 }
 
 /// Whether ray-tracing node tests answer "no hit" and read nothing
-/// (opt-in via `VICTORY_BVH_NO_HIT=1`; off by default; never active with
-/// `VICTORY_BVH_BUILDER=1`).
+/// (opt-in via `MIRANDA_BVH_NO_HIT=1`; off by default; never active with
+/// `MIRANDA_BVH_BUILDER=1`).
 /// Part of the translation: the shader cache keys on it (`miranda-gpu`'s does).
 pub fn bvh_no_hit() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         bvh_no_hit_for(
-            std::env::var_os("VICTORY_BVH_NO_HIT").as_deref(),
-            std::env::var_os("VICTORY_BVH_BUILDER").as_deref(),
+            std::env::var_os("MIRANDA_BVH_NO_HIT").as_deref(),
+            std::env::var_os("MIRANDA_BVH_BUILDER").as_deref(),
         )
     })
 }
@@ -330,7 +330,7 @@ pub(crate) fn bvh_no_hit_for(
 /// written (`bitcode::opt`): a set of that module's pass bits. Every pass
 /// is exact, so the switch is for telling a translator fault from a
 /// clean-up fault, and for measuring what the clean-up is worth.
-/// `VICTORY_SHADER_OPT`:
+/// `MIRANDA_SHADER_OPT`:
 /// - unset: every pass except `WIDE` (`447`).
 /// - `0`: none (the module as the lowering made it).
 /// - a number (decimal or `0x` hex): those passes; 1 dead code, 2 constants
@@ -351,7 +351,7 @@ pub fn shader_opt() -> u32 {
         return passes & bitcode::opt::ALL;
     }
     static PASSES: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-    *PASSES.get_or_init(|| parse_shader_opt(std::env::var("VICTORY_SHADER_OPT").ok().as_deref()))
+    *PASSES.get_or_init(|| parse_shader_opt(std::env::var("MIRANDA_SHADER_OPT").ok().as_deref()))
 }
 
 #[cfg(test)]
@@ -378,7 +378,7 @@ pub(crate) fn with_shader_opt<R>(passes: u32, f: impl FnOnce() -> R) -> R {
 /// RDNA, [`set_host_rdna`]): which of the console's float instructions are
 /// written as the one host operation the driver makes the same instruction
 /// of, instead of spelled out in operations every host agrees on.
-/// `VICTORY_RDNA_FLOAT`: a set of [`rdna`]'s bits (decimal or `0x` hex); all
+/// `MIRANDA_RDNA_FLOAT`: a set of [`rdna`]'s bits (decimal or `0x` hex); all
 /// of them when it is unset, `0` none. Nothing on other hosts.
 ///
 /// Measured on an RX 7900 XTX (a frame of the yard, replayed turn by turn with
@@ -391,7 +391,7 @@ pub(crate) fn with_shader_opt<R>(passes: u32, f: impl FnOnce() -> R) -> R {
 pub fn rdna_float() -> u32 {
     static BITS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *BITS.get_or_init(|| {
-        let value = std::env::var("VICTORY_RDNA_FLOAT").ok();
+        let value = std::env::var("MIRANDA_RDNA_FLOAT").ok();
         parse_set(value.as_deref(), rdna::ALL, rdna::ALL)
     })
 }
@@ -402,17 +402,17 @@ pub fn rdna_float() -> u32 {
 /// `valu_tests::nvidia_forms_give_what_the_spelled_out_ones_give` checks on
 /// such a card. Never [`rdna::FRACT`]: hosts differ there. With
 /// [`rdna::ZERO_SIGN`], a legacy product's zero is the hardware's.
-/// `VICTORY_HOST_FLOAT`: a set of those bits (decimal or `0x` hex);
+/// `MIRANDA_HOST_FLOAT`: a set of those bits (decimal or `0x` hex);
 /// [`HOST_FLOAT_ALL`] (23) when it is unset, the default; `0` none, as
 /// before. Nothing on other hosts.
 ///
 /// Part of the translation: the shader cache keys on it ([`host_settings`]).
 pub fn host_float() -> u32 {
     static BITS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-    *BITS.get_or_init(|| parse_host_float(std::env::var("VICTORY_HOST_FLOAT").ok().as_deref()))
+    *BITS.get_or_init(|| parse_host_float(std::env::var("MIRANDA_HOST_FLOAT").ok().as_deref()))
 }
 
-/// `VICTORY_HOST_FLOAT`'s value. Pure, for testing.
+/// `MIRANDA_HOST_FLOAT`'s value. Pure, for testing.
 fn parse_host_float(value: Option<&str>) -> u32 {
     parse_set(value, HOST_FLOAT_ALL, HOST_FLOAT_ALL)
 }
@@ -455,20 +455,20 @@ fn parse_set(value: Option<&str>, unset: u32, all: u32) -> u32 {
     parsed.map_or(unset, |n| n & all)
 }
 
-/// Every `VICTORY_*` switch the translator's sources name (`build.rs`,
+/// Every `MIRANDA_*` switch the translator's sources name (`build.rs`,
 /// comma-separated): for a cache's check that each one that changes a
 /// translation is in its key (`miranda-gpu`'s shader cache).
-pub const SWITCHES: &str = env!("VICTORY_SHADER_SWITCHES");
+pub const SWITCHES: &str = env!("MIRANDA_SHADER_SWITCHES");
 
 /// Everything a translation depends on besides the container: the
 /// translator's own source (hashed at build time), the value of every
-/// `VICTORY_*` switch it reads, the host facts the device hands it (widest
+/// `MIRANDA_*` switch it reads, the host facts the device hands it (widest
 /// wave, view heap limit) and the settings above. The shader cache keys on
 /// this instead of on the whole executable, so a rebuild that leaves the
 /// translator alone keeps its translations. Call it after the device is made.
 pub fn translation_fingerprint() -> Vec<u8> {
     let mut out = Vec::new();
-    out.extend_from_slice(env!("VICTORY_SHADER_SOURCE_HASH").as_bytes());
+    out.extend_from_slice(env!("MIRANDA_SHADER_SOURCE_HASH").as_bytes());
     out.push(u8::from(cfg!(feature = "diagnostics")));
     out.push(u8::from(cfg!(debug_assertions)));
     for name in SWITCHES.split(',').filter(|n| !n.is_empty()) {
@@ -489,7 +489,7 @@ pub fn translation_fingerprint() -> Vec<u8> {
     out
 }
 
-/// `VICTORY_SHADER_OPT`'s value; every pass when it is unset or
+/// `MIRANDA_SHADER_OPT`'s value; every pass when it is unset or
 /// unreadable. Pure, for testing.
 fn parse_shader_opt(value: Option<&str>) -> u32 {
     let parsed = value
@@ -501,7 +501,7 @@ fn parse_shader_opt(value: Option<&str>) -> u32 {
     parsed.map_or(bitcode::opt::DEFAULT, |n| n & bitcode::opt::ALL)
 }
 
-/// `VICTORY_SHADER_LOOP_LIMIT`'s value; the default when it is unset,
+/// `MIRANDA_SHADER_LOOP_LIMIT`'s value; the default when it is unset,
 /// unreadable or 0. Pure, for testing.
 fn parse_loop_limit(value: Option<&str>) -> u32 {
     let parsed = value
@@ -654,7 +654,7 @@ pub fn emit(
         && let Ok(shader) =
             ir::with_loose_guards(|| lds::without_last_resort(|| emit_guarded(c, native, p, st, io, res)))
     {
-        if std::env::var_os("VICTORY_WAVE_WHY").is_some() {
+        if std::env::var_os("MIRANDA_WAVE_WHY").is_some() {
             eprintln!("GUARDS loose: the program translates with the empty-EXEC guards before #888");
         }
         return Ok(shader);
@@ -668,7 +668,7 @@ pub fn emit(
 }
 
 /// Whether [`emit`] tries a refused program once more with the empty-EXEC guards kept as before
-/// upstream #888 ([`ir::with_loose_guards`]; `VICTORY_GUARD_RETRY=0`: not). Without it, four
+/// upstream #888 ([`ir::with_loose_guards`]; `MIRANDA_GUARD_RETRY=0`: not). Without it, four
 /// wave64 compute programs of the prologue that translated before #888 were dropped
 /// (1f1fbd86759b3da2, a1bf269d5b19f025, b8f3f7979d6bbc50, eae3498e6553afa8; run LR1's log,
 /// 2026-11-28). Not the cause of the hard bands on walls and faces: those were there with all
@@ -676,7 +676,7 @@ pub fn emit(
 /// stricter guards keep them (#888's water fix stays).
 fn guard_retry() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_GUARD_RETRY").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_GUARD_RETRY").is_none_or(|v| v != "0"))
 }
 
 /// [`emit`]'s one try with the guards as they are.
@@ -695,10 +695,10 @@ fn emit_guarded(
         && lower::host_max_wave() == 32
         && matches!(native.io, crate::native::StageIo::Cs(cs) if cs.threads.iter().product::<u32>() == 64)
         && known_write_only_kernel(c.digest)
-        && std::env::var_os("VICTORY_LDS_WRITE_ONLY_OK").is_none()
+        && std::env::var_os("MIRANDA_LDS_WRITE_ONLY_OK").is_none()
         && let Ok(shader) = lds::with_known_write_only_retry(|| emit_with_loop_retry(c, native, p, st, io, res))
     {
-        if std::env::var_os("VICTORY_WAVE_WHY").is_some() {
+        if std::env::var_os("MIRANDA_WAVE_WHY").is_some() {
             eprintln!("WAVE64-RETRY known write-only LDS kernel: wave Some(32)");
         }
         return Ok(shader);
@@ -739,7 +739,7 @@ fn emit_with_loop_retry(
     LOOPS_OFF.with(|off| off.set(false));
     match again {
         Ok(shader) => {
-            if std::env::var_os("VICTORY_WAVE_WHY").is_some() {
+            if std::env::var_os("MIRANDA_WAVE_WHY").is_some() {
                 eprintln!("WAVE-LOOPS left out: the program translates without them");
             }
             Ok(shader)
@@ -805,7 +805,7 @@ fn emit_strict(
     // on its own)
     let exact_only = matches!(&original, Err(ShaderError::Unsupported { what, .. }) if *what == lower::MASK_ELSEWHERE);
     if stuck && native.stage == HwStage::Cs && native.wave64 && lower::host_max_wave() == 32 {
-        let why = std::env::var_os("VICTORY_WAVE_WHY").is_some();
+        let why = std::env::var_os("MIRANDA_WAVE_WHY").is_some();
         if why {
             // (the digest names the program in `scene_kernel` below)
             eprintln!("WAVE64-SHADER digest={:02x?}", c.digest);
@@ -821,13 +821,13 @@ fn emit_strict(
         let done = |r: &Result<(HostShader, Option<u32>), ShaderError>| matches!(r, Ok((_, wave)) if *wave != Some(64));
         // Each host wave as a wave of its own (`lower::with_local_waves`),
         // for programs still stopped where not every lane runs.
-        let local_on = std::env::var_os("VICTORY_WAVE_LOCAL").is_none_or(|v| v != "0");
+        let local_on = std::env::var_os("MIRANDA_WAVE_LOCAL").is_none_or(|v| v != "0");
         // Where the wave operations are the allocation idiom
         // ([`lower::wave_local`]) that is exact. Other programs are taken
         // the same way last of all, each half-wave giving its own results
         // (approximate: a tile-wide result becomes two half-tile ones);
-        // `VICTORY_WAVE_LOCAL=idiom` refuses those instead.
-        let strict = std::env::var_os("VICTORY_WAVE_LOCAL").is_some_and(|v| v == "idiom");
+        // `MIRANDA_WAVE_LOCAL=idiom` refuses those instead.
+        let strict = std::env::var_os("MIRANDA_WAVE_LOCAL").is_some_and(|v| v == "idiom");
         let idiom = |p: &ir::Program, st: &structure::Structured| match lower::wave_local(p, st) {
             Ok(()) => true,
             Err((offset, what)) => {
@@ -888,12 +888,12 @@ fn emit_strict(
                 }
             }
         }
-        // Off unless asked for (`VICTORY_WAVE_WIDE=1`), for a console wave run as two host
+        // Off unless asked for (`MIRANDA_WAVE_WIDE=1`), for a console wave run as two host
         // waves: this form puts group barriers inside branches and loops, and runs 121-124
         // lost the card in a submission of two programs that had just moved to it
         // (`ptfx_CS_lightAtlas_Sprite` and `_Trail`). The 32-lane programs' form below, which
         // has no barrier, stays on.
-        let wide_option = std::env::var_os("VICTORY_WAVE_WIDE");
+        let wide_option = std::env::var_os("MIRANDA_WAVE_WIDE");
         // Both archived kernels use one logical wave per group and have
         // validated wave32 PSOs on RTX. Explicit policy wins.
         // The volumetric light's two tiled programs (`CS_TransmissionVolumetrics_Tiled`
@@ -932,7 +932,7 @@ fn emit_strict(
         // The preferred build validates this one additional 64-thread water
         // lighting program with its wave-wide route. Keep it isolated for a
         // matched trial on this renderer, where the lowering has diverged.
-        let water_portals = std::env::var_os("VICTORY_WATER_VOLUME_PORTALS").is_some_and(|v| v == "1")
+        let water_portals = std::env::var_os("MIRANDA_WATER_VOLUME_PORTALS").is_some_and(|v| v == "1")
             && c.digest == [0x4f, 0xa5, 0x83, 0x20, 0xd7, 0x61, 0xbf, 0x55, 0x81, 0x20, 0xf9, 0x2c, 0x19, 0xd3, 0x84, 0xaa]
             && matches!(native.io, crate::native::StageIo::Cs(cs) if cs.threads.iter().product::<u32>() == 64);
         let wide_on = wide_option.as_ref().map_or(scene_kernel || water_portals, |v| v == "1");
@@ -940,9 +940,9 @@ fn emit_strict(
         // divergent LDS is read and written in one region, so it only lowers
         // once that region is taken by both halves of a wave. The other wave
         // of the group does not wait (`with_half_meets`). Not the global switch.
-        // `VICTORY_DEFRAG=0` leaves this compute untranslated, so its dispatches
+        // `MIRANDA_DEFRAG=0` leaves this compute untranslated, so its dispatches
         // are dropped and a run can be compared with one where it executes.
-        let defrag_off = std::env::var_os("VICTORY_DEFRAG").is_some_and(|v| v == "0");
+        let defrag_off = std::env::var_os("MIRANDA_DEFRAG").is_some_and(|v| v == "0");
         let defrag = !defrag_off
             && c.digest
                 == [
@@ -965,8 +965,8 @@ fn emit_strict(
                 // Every skip left out that the code after it cannot see
                 // ([`ir::without_skips`], `deep`): most of the body is then code every
                 // lane runs, where the two host waves can exchange.
-                // (`VICTORY_WAVE_DEEP_SKIPS=0` and `VICTORY_WAVE_WIDE=0` turn the two off.)
-                let deep_on = std::env::var_os("VICTORY_WAVE_DEEP_SKIPS").is_none_or(|v| v != "0");
+                // (`MIRANDA_WAVE_DEEP_SKIPS=0` and `MIRANDA_WAVE_WIDE=0` turn the two off.)
+                let deep_on = std::env::var_os("MIRANDA_WAVE_DEEP_SKIPS").is_none_or(|v| v != "0");
                 let deep = if deep_on { form("without skips, scalars followed", ir::without_skips(p, true)) } else { None };
                 if let Some((p, st, io, res)) = &deep {
                     let again = emit_program(c, native, p, st, io, res);
@@ -1052,9 +1052,9 @@ fn emit_strict(
         Err(ShaderError::Unsupported { what, .. })
             if native.stage == HwStage::Cs
                 && what == lower::LANE_MASK
-                && std::env::var_os("VICTORY_WAVE_WIDE").is_none_or(|v| v != "0") =>
+                && std::env::var_os("MIRANDA_WAVE_WIDE").is_none_or(|v| v != "0") =>
         {
-            let again = widen(c, native, p, std::env::var_os("VICTORY_WAVE_WHY").is_some(), false, false);
+            let again = widen(c, native, p, std::env::var_os("MIRANDA_WAVE_WHY").is_some(), false, false);
             match again {
                 Ok(_) => again,
                 Err(_) => emit_program(c, native, p, st, io, res),
@@ -1223,7 +1223,7 @@ fn loops_wave(native: &NativeProgram) -> bool {
     if native.stage != HwStage::Cs || LOOPS_OFF.with(std::cell::Cell::get) {
         return false;
     }
-    match std::env::var("VICTORY_LOOPS_WAVE").ok().as_deref().map(str::trim) {
+    match std::env::var("MIRANDA_LOOPS_WAVE").ok().as_deref().map(str::trim) {
         Some("0") => false,
         Some("2") => true,
         _ => native.wave64 && lower::host_max_wave() == 32,
@@ -1274,7 +1274,7 @@ fn emit_program(
         let res = resource::track(p, &native.layout, native.stage, Some(&st))?;
         emit_program_plain(c, native, p, &st, io, &res)
     });
-    let why = std::env::var_os("VICTORY_WAVE_WHY").is_some();
+    let why = std::env::var_os("MIRANDA_WAVE_WHY").is_some();
     match again {
         Ok((shader, Some(w))) if w <= *wave && !too_wide(Some(w)) => {
             if why {
@@ -1584,7 +1584,7 @@ mod tests {
     /// is installed.
     #[cfg(windows)]
     fn dump_dxil(container: &[u8]) -> Option<String> {
-        let dxc = match std::env::var_os("VICTORY_PC_DXC") {
+        let dxc = match std::env::var_os("MIRANDA_PC_DXC") {
             Some(p) => std::path::PathBuf::from(p),
             None => super::validator::Validator::default_path()?.with_file_name("dxc.exe"),
         };
@@ -1829,7 +1829,7 @@ mod tests {
 
     /// A pixel program whose console code tests depth before it declares
     /// D3D12's early depth-stencil test (ShaderFlags bit 3) with
-    /// `VICTORY_EARLY_DEPTH` on, and not with it off nor where the console
+    /// `MIRANDA_EARLY_DEPTH` on, and not with it off nor where the console
     /// tests after it; dxil.dll, where there is one, takes the declaration.
     #[test]
     fn the_consoles_early_depth_test_is_declared_with_the_switch() {
@@ -2332,8 +2332,8 @@ mod tests {
                 root_indexed_views: Vec::new(),
             })
         };
-        let ps = file("VICTORY_REF_PS", crate::HwStage::Ps).unwrap_or(ps);
-        let vs = file("VICTORY_REF_VS", crate::HwStage::Vs)
+        let ps = file("MIRANDA_REF_PS", crate::HwStage::Ps).unwrap_or(ps);
+        let vs = file("MIRANDA_REF_VS", crate::HwStage::Vs)
             .unwrap_or_else(|| super::host::stub_vs(&ps).unwrap());
         if let Ok(mut v) = super::validator::Validator::load(
             super::validator::Validator::default_path().as_deref(),
@@ -2963,10 +2963,10 @@ mod tests {
 
     /// `s_buffer_load_dwordx4`, `x8` and `x16` from a raw SRV read the dwords
     /// the console's range-checked load reads, a call a dword or
-    /// (`VICTORY_SHADER_OPT` with 64) a call for every four: also where a
+    /// (`MIRANDA_SHADER_OPT` with 64) a call for every four: also where a
     /// call's four dwords lie across the view's end (the dwords out of it
     /// are 0, the others are read). On the software adapter only: run the
-    /// test once plain and once with `VICTORY_SHADER_OPT=127`.
+    /// test once plain and once with `MIRANDA_SHADER_OPT=127`.
     #[test]
     #[cfg(windows)]
     fn scalar_buffer_loads_read_the_same_dwords_one_call_or_four() {

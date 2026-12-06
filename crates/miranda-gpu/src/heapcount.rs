@@ -1,5 +1,5 @@
 //! The process's global allocator, with the Rust heap counted when
-//! `VICTORY_HEAP_COUNT=1` (off by default): the bytes and blocks alive,
+//! `MIRANDA_HEAP_COUNT=1` (off by default): the bytes and blocks alive,
 //! by size of block, the most bytes there were, and the allocations made in
 //! all, in the memory-pools thread's lines (`crate::memacct`).
 //!
@@ -144,7 +144,7 @@ static COUNTS: Counts = Counts::new();
 /// 0: not asked yet; 1: off; 2: on.
 static STATE: AtomicU8 = AtomicU8::new(0);
 
-/// Whether the heap is counted (`VICTORY_HEAP_COUNT=1`; off by default).
+/// Whether the heap is counted (`MIRANDA_HEAP_COUNT=1`; off by default).
 #[inline]
 pub(crate) fn on() -> bool {
     match STATE.load(Relaxed) {
@@ -154,9 +154,9 @@ pub(crate) fn on() -> bool {
     }
 }
 
-/// `VICTORY_HEAP_COUNT` as the system's wide characters.
+/// `MIRANDA_HEAP_COUNT` as the system's wide characters.
 const NAME: [u16; 19] = {
-    let ascii = b"VICTORY_HEAP_COUNT\0";
+    let ascii = b"MIRANDA_HEAP_COUNT\0";
     let mut wide = [0u16; 19];
     let mut i = 0;
     while i < 19 {
@@ -266,7 +266,7 @@ fn mb(bytes: i64) -> i64 {
     bytes >> 20
 }
 
-/// The line for the memory-pools thread (`VICTORY_HEAP_COUNT=1`).
+/// The line for the memory-pools thread (`MIRANDA_HEAP_COUNT=1`).
 pub(crate) fn line() -> Option<String> {
     on().then(|| text(&COUNTS.look()))
 }
@@ -296,7 +296,7 @@ pub(crate) fn text(t: &Totals) -> String {
         })
         .collect();
     format!(
-        "memory pools, the Rust heap (VICTORY_HEAP_COUNT=1; what the code asked for, not the system heap's rounding): {} MB alive in {} blocks, the most {} MB as looked at (each second and at each block of 256 KiB or more), {} allocations since the start; by size of block: {}",
+        "memory pools, the Rust heap (MIRANDA_HEAP_COUNT=1; what the code asked for, not the system heap's rounding): {} MB alive in {} blocks, the most {} MB as looked at (each second and at each block of 256 KiB or more), {} allocations since the start; by size of block: {}",
         mb(t.live()),
         t.blocks.iter().sum::<i64>(),
         mb(t.peak as i64),

@@ -1,5 +1,5 @@
 //! Every pipeline the title has ever created, kept on disk
-//! (`VICTORY_PIPELINE_BOOK=1`), and their host pipelines made ahead of a run
+//! (`MIRANDA_PIPELINE_BOOK=1`), and their host pipelines made ahead of a run
 //! (`victory warm`), so that the driver's own cache on disk has them before
 //! a draw asks for one.
 //!
@@ -8,7 +8,7 @@
 //! those are made during loading. One met for the first time (a place never
 //! seen, or everything after a change of the translator or of the driver) is
 //! compiled when a draw wants it. Making all of them in the running title
-//! (`VICTORY_EARLY_ALL=1`) ended it inside the driver's compiler; made here,
+//! (`MIRANDA_EARLY_ALL=1`) ended it inside the driver's compiler; made here,
 //! a compiler that crashes or hangs ends a child process, costs that pipeline
 //! alone and is named in `warm-bad.txt`.
 //!
@@ -37,10 +37,10 @@ const PIPELINES: &str = "known-pipelines.bin";
 const STAGES: [&str; 8] =
     ["vertex", "pixel", "domain", "hull", "geometry", "compute", "amplification", "mesh"];
 
-/// `VICTORY_PIPELINE_BOOK=1`: the pipelines the title creates are kept.
+/// `MIRANDA_PIPELINE_BOOK=1`: the pipelines the title creates are kept.
 fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PIPELINE_BOOK").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PIPELINE_BOOK").is_some_and(|v| v == "1"))
 }
 
 struct Book {

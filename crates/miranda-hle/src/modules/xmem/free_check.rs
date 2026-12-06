@@ -1,5 +1,5 @@
 //! Whether a page of the stream pool that no alias view shows is free
-//! (`VICTORY_POOL_FREE_CHECK=1`; off by default; counts only, nothing here
+//! (`MIRANDA_POOL_FREE_CHECK=1`; off by default; counts only, nothing here
 //! changes what the layer does).
 //!
 //! Why: pages of the pool shown by two views or more (the title's one view
@@ -29,19 +29,19 @@ use std::time::Instant;
 
 use super::{PAGE, Section};
 
-/// Whether pages are checked (`VICTORY_POOL_FREE_CHECK=1`).
+/// Whether pages are checked (`MIRANDA_POOL_FREE_CHECK=1`).
 pub(super) fn on() -> bool {
     static ON: LazyLock<bool> =
-        LazyLock::new(|| std::env::var_os("VICTORY_POOL_FREE_CHECK").is_some_and(|v| v == "1"));
+        LazyLock::new(|| std::env::var_os("MIRANDA_POOL_FREE_CHECK").is_some_and(|v| v == "1"));
     *ON
 }
 
 /// Whether freed pages are zeroed, as a page given back and committed
-/// again would be (`VICTORY_POOL_FREE_ZERO=1`, with the check on; a picture
+/// again would be (`MIRANDA_POOL_FREE_ZERO=1`, with the check on; a picture
 /// test, not a fix: what used a freed page's old bytes now sees zeros).
 pub(super) fn zeroing() -> bool {
     static ON: LazyLock<bool> =
-        LazyLock::new(|| std::env::var_os("VICTORY_POOL_FREE_ZERO").is_some_and(|v| v == "1"));
+        LazyLock::new(|| std::env::var_os("MIRANDA_POOL_FREE_ZERO").is_some_and(|v| v == "1"));
     on() && *ON
 }
 
@@ -179,7 +179,7 @@ enum C {
     /// bytes used again, or the page never used).
     Reused,
     ReusedNoDs,
-    /// Pages zeroed when freed (`VICTORY_POOL_FREE_ZERO=1`).
+    /// Pages zeroed when freed (`MIRANDA_POOL_FREE_ZERO=1`).
     Zeroed,
     /// Of `Changed`, changed again before that alias went (written while shown).
     WrittenShown,
@@ -376,7 +376,7 @@ pub(super) fn line() -> Option<String> {
     };
     let prints = get(C::Prints).max(1);
     Some(format!(
-        "memory pools, are pool pages with no alias free (VICTORY_POOL_FREE_CHECK): last aliases unmapped {} pages ({} of them all zero), {} pages ({} MB) without an alias now, in wholly free chunks of {chunks}; \
+        "memory pools, are pool pages with no alias free (MIRANDA_POOL_FREE_CHECK): last aliases unmapped {} pages ({} of them all zero), {} pages ({} MB) without an alias now, in wholly free chunks of {chunks}; \
          shown again {}: changed while without an alias {}, unchanged all zero {}, unchanged with bytes {}; \
          of those unchanged with bytes, still unchanged when that alias went: with a DirectStorage write meanwhile (the same bytes loaded again) {}, without one (old bytes used again, or never used) {}; zeroed when freed {}; of those changed, changed again while shown {}; \
          shown by an alias for the first time {}; \

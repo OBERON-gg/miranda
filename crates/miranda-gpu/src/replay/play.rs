@@ -106,7 +106,7 @@ pub struct Options {
     /// The debug layer, if it is installed.
     pub debug: bool,
     /// The system's breadcrumbs after every command, as
-    /// `VICTORY_D3D12_DRED=light` has them.
+    /// `MIRANDA_D3D12_DRED=light` has them.
     pub breadcrumbs: bool,
 }
 
@@ -754,10 +754,10 @@ impl Player {
                 Type: D3D12_HEAP_TYPE_DEFAULT,
                 ..Default::default()
             };
-            // (Another vendor's card, `VICTORY_REPLAY_VENDOR`: a card with no memory of its
+            // (Another vendor's card, `MIRANDA_REPLAY_VENDOR`: a card with no memory of its
             // own has no pool L1, so custom heaps there become plain ones.)
             let made = gpu::to_props(p);
-            if std::env::var_os("VICTORY_REPLAY_VENDOR").is_some()
+            if std::env::var_os("MIRANDA_REPLAY_VENDOR").is_some()
                 && made.Type == D3D12_HEAP_TYPE_CUSTOM
                 && made.MemoryPoolPreference == D3D12_MEMORY_POOL_L1
             {
@@ -798,11 +798,11 @@ impl Player {
                 .filter(|id| !textures.contains(id))
                 .collect()
         };
-        // `VICTORY_REPLAY_KEEP=<file>` with `VICTORY_REPLAY_LEAN=1`: only the resources the
+        // `MIRANDA_REPLAY_KEEP=<file>` with `MIRANDA_REPLAY_LEAN=1`: only the resources the
         // file lists are made at all (a few commands on another vendor's card).
-        let lean: Option<HashSet<u32>> = std::env::var("VICTORY_REPLAY_LEAN")
+        let lean: Option<HashSet<u32>> = std::env::var("MIRANDA_REPLAY_LEAN")
             .is_ok_and(|v| v.trim() == "1")
-            .then(|| std::env::var_os("VICTORY_REPLAY_KEEP"))
+            .then(|| std::env::var_os("MIRANDA_REPLAY_KEEP"))
             .flatten()
             .and_then(|f| {
                 let text = std::fs::read_to_string(f).ok()?;
@@ -1438,8 +1438,8 @@ impl Player {
         // Batches of parts with their place in the buffer.
         let mut batches: Vec<Vec<(usize, u64)>> = vec![Vec::new()];
         let (mut at, mut most) = (0u64, 0u64);
-        // (`VICTORY_REPLAY_STEPS`: each part alone and waited for.)
-        let stepped = std::env::var_os("VICTORY_REPLAY_STEPS").is_some();
+        // (`MIRANDA_REPLAY_STEPS`: each part alone and waited for.)
+        let stepped = std::env::var_os("MIRANDA_REPLAY_STEPS").is_some();
         for (i, (_, len, _)) in parts.iter().enumerate() {
             at = at.next_multiple_of(512);
             if (at + len > STAGING || stepped) && at > 0 {
@@ -1536,9 +1536,9 @@ impl Player {
                 if loaded { &mut into } else { &mut early },
             );
         }
-        // `VICTORY_REPLAY_KEEP=<file>`: contents only of the resources whose numbers the
+        // `MIRANDA_REPLAY_KEEP=<file>`: contents only of the resources whose numbers the
         // file lists (what a few commands read, from `--flow`): the others stay as made.
-        let keep: Option<HashSet<u32>> = std::env::var_os("VICTORY_REPLAY_KEEP").and_then(|f| {
+        let keep: Option<HashSet<u32>> = std::env::var_os("MIRANDA_REPLAY_KEEP").and_then(|f| {
             let text = std::fs::read_to_string(f).ok()?;
             Some(text.split(|c: char| !c.is_ascii_digit()).filter_map(|w| w.parse().ok()).collect())
         });
@@ -1551,9 +1551,9 @@ impl Player {
             .map(|c| (c.clone(), c.len, c.file))
             .collect();
         let missing = self.frame.contents.len() - textures.len();
-        // `VICTORY_REPLAY_STEPS=<n>`: the state changes in lists of n, each waited for and
+        // `MIRANDA_REPLAY_STEPS=<n>`: the state changes in lists of n, each waited for and
         // counted in the log (to find the one another vendor's card stops at).
-        if let Some(n) = std::env::var("VICTORY_REPLAY_STEPS").ok().and_then(|v| v.trim().parse::<usize>().ok()).filter(|&n| n > 0) {
+        if let Some(n) = std::env::var("MIRANDA_REPLAY_STEPS").ok().and_then(|v| v.trim().parse::<usize>().ok()).filter(|&n| n > 0) {
             for (k, all) in early.chunks(n).enumerate() {
                 // SAFETY: an open list; live resources.
                 self.worker.run(|list| unsafe { list.ResourceBarrier(all) }).with_context(|| format!("state changes of idle resources, step {k} of {n}"))?;
@@ -1586,7 +1586,7 @@ impl Player {
                     continue;
                 };
                 let r = &player.frame.resources[o.index];
-                if std::env::var_os("VICTORY_REPLAY_STEPS").is_some() {
+                if std::env::var_os("MIRANDA_REPLAY_STEPS").is_some() {
                     tracing::info!("contents of {} ({}): first {} count {} bytes {}", r.id, r.name, c.first, c.count, len);
                 }
                 // SAFETY: an open list; live resources.
@@ -3537,7 +3537,7 @@ fn make_device(frame: &Frame, debug: bool, breadcrumbs: bool) -> Result<(ID3D12D
                 Ok(()) => layer.iter().for_each(|l| {
                     l.EnableDebugLayer();
                     // Every shader access checked on the card: very slow.
-                    if std::env::var_os("VICTORY_REPLAY_GBV").is_some()
+                    if std::env::var_os("MIRANDA_REPLAY_GBV").is_some()
                         && let Ok(l) = l.cast::<ID3D12Debug1>()
                     {
                         l.SetEnableGPUBasedValidation(true);
@@ -3561,9 +3561,9 @@ fn make_device(frame: &Frame, debug: bool, breadcrumbs: bool) -> Result<(ID3D12D
                 break;
             };
             let d = a.GetDesc1()?;
-            // `VICTORY_REPLAY_VENDOR=<hex>`: the first adapter of that vendor instead of
+            // `MIRANDA_REPLAY_VENDOR=<hex>`: the first adapter of that vendor instead of
             // the one recorded on (1002: AMD, whose waves can be the console's 64 lanes).
-            let wanted = match std::env::var("VICTORY_REPLAY_VENDOR").ok().and_then(|v| u32::from_str_radix(v.trim(), 16).ok()) {
+            let wanted = match std::env::var("MIRANDA_REPLAY_VENDOR").ok().and_then(|v| u32::from_str_radix(v.trim(), 16).ok()) {
                 Some(vendor) => d.VendorId == vendor,
                 None => (d.VendorId, d.DeviceId) == (frame.vendor, frame.device),
             };

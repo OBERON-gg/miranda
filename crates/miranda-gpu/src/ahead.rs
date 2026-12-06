@@ -1,7 +1,7 @@
 //! Buffers of 64 KiB made ahead of the title's need for them.
 //!
 //! Every title buffer gets a copy of the host's, rounded up to 64 KiB, and with
-//! `VICTORY_CARD_BUFFERS` a second one in the card's memory. Making one pair takes about
+//! `MIRANDA_CARD_BUFFERS` a second one in the card's memory. Making one pair takes about
 //! 0.8 ms (two committed resources, each waited for until its memory is there), and the title
 //! asks for thousands in the frame a scene starts in: the first frame with a 3D scene of a new
 //! game made 3,450 of them and stood for 2.8 s of its 4 s over them alone (run full1,
@@ -9,7 +9,7 @@
 //! thousand a second are made by the threads a frame waits for.
 //!
 //! A thread of low priority makes them while the title shows its logos and keeps some in
-//! store afterwards (`VICTORY_BUFFERS_AHEAD=<n>`: that many at first, at most 1024 kept
+//! store afterwards (`MIRANDA_BUFFERS_AHEAD=<n>`: that many at first, at most 1024 kept
 //! afterwards; default 4096; `0`: none, every buffer is made when it is asked for, as before).
 //! A buffer taken from here is what [`crate::host::Host::shared_buffer`] or
 //! [`crate::host::Host::uav_buffer`] would have made then: new, zeroed, its memory there.
@@ -47,7 +47,7 @@ static TAKEN: [AtomicUsize; 2] = [AtomicUsize::new(0), AtomicUsize::new(0)];
 fn first() -> usize {
     static N: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *N.get_or_init(|| {
-        std::env::var("VICTORY_BUFFERS_AHEAD").ok().and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(4096).min(16384)
+        std::env::var("MIRANDA_BUFFERS_AHEAD").ok().and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(4096).min(16384)
     })
 }
 
@@ -136,7 +136,7 @@ fn fill() {
             if !said && shared >= want && (card >= want || !card_room) && card_wanted {
                 said = true;
                 tracing::info!(
-                    "buffers of 64 KiB made ahead (VICTORY_BUFFERS_AHEAD={}): {} the CPU maps, {} on the card, in store {:.1} s after \
+                    "buffers of 64 KiB made ahead (MIRANDA_BUFFERS_AHEAD={}): {} the CPU maps, {} on the card, in store {:.1} s after \
                      the first title buffer got its copy on the card; taken meanwhile {} and {}; from now on {} are kept",
                     first(),
                     shared,

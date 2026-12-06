@@ -1,4 +1,4 @@
-//! Diagnostics (`VICTORY_UPCOPY_CHECK=1`; off by default): whether what goes
+//! Diagnostics (`MIRANDA_UPCOPY_CHECK=1`; off by default): whether what goes
 //! up to a copy in the card's memory is older than what the card holds.
 //!
 //! What every send up rests on: outside ranges shaders may be writing, and
@@ -30,7 +30,7 @@ use crate::shadow::Shadow;
 
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_UPCOPY_CHECK").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_UPCOPY_CHECK").is_some_and(|v| v == "1"))
 }
 
 /// One dispatch looks at up to a piece: `words` words of the card's buffer
@@ -702,7 +702,7 @@ mod tests {
     }
 
     /// The tests below want processes of their own with the relay on: each
-    /// `VICTORY_RELAY=2 VICTORY_RELAY_COPY=1 VICTORY_UPCOPY_CHECK=1 cargo
+    /// `MIRANDA_RELAY=2 MIRANDA_RELAY_COPY=1 MIRANDA_UPCOPY_CHECK=1 cargo
     /// test -p miranda-gpu --lib upcheck -- --ignored --test-threads=1
     /// <name>`.
     const LEN: usize = 4 << 20;
@@ -733,7 +733,7 @@ mod tests {
         assert!(!base.is_null());
         crate::shadow::register(resource, base as u64, len as u64);
         let shadow = crate::shadow::find(base as u64, 64).expect("a copy");
-        assert!(super::super::relay_exact() && super::super::relay_copy(), "set VICTORY_RELAY=2 VICTORY_RELAY_COPY=1");
+        assert!(super::super::relay_exact() && super::super::relay_copy(), "set MIRANDA_RELAY=2 MIRANDA_RELAY_COPY=1");
         // SAFETY: `len` bytes just committed.
         (unsafe { std::slice::from_raw_parts_mut(base, len) }, base as usize, shadow)
     }
@@ -783,10 +783,10 @@ mod tests {
 
     /// (e) of the list in `Host::relay_card_back`'s fetch: a flight's result
     /// is fetched while the next flight is at the same bytes, which ends with
-    /// what it found. Without `VICTORY_FETCH_CHECK` title memory keeps what
+    /// what it found. Without `MIRANDA_FETCH_CHECK` title memory keeps what
     /// was in between, and the next refresh of the 64 KiB sends it up.
     #[test]
-    #[ignore = "wants VICTORY_RELAY=2 VICTORY_RELAY_COPY=1 and a process of its own"]
+    #[ignore = "wants MIRANDA_RELAY=2 MIRANDA_RELAY_COPY=1 and a process of its own"]
     fn a_result_caught_in_between_is_put_right() {
         let Some(host) = host() else {
             return;
@@ -831,19 +831,19 @@ mod tests {
             super::torn::STATS.iter().map(|s| s.load(Ordering::Relaxed)).collect::<Vec<_>>()
         );
         assert_eq!(look(host), Some(0));
-        assert_eq!((wrong, undone), (0, 0), "without VICTORY_FETCH_CHECK=1 most are wrong");
+        assert_eq!((wrong, undone), (0, 0), "without MIRANDA_FETCH_CHECK=1 most are wrong");
     }
 
     /// What nobody declared: a shader writes a piece through a view that was
     /// not known. The title writes another byte of the piece: it goes up
     /// whole, with title memory's older bytes, and the check says so.
     #[test]
-    #[ignore = "wants VICTORY_RELAY=2 VICTORY_RELAY_COPY=1 VICTORY_UPCOPY_CHECK=1 and a process of its own"]
+    #[ignore = "wants MIRANDA_RELAY=2 MIRANDA_RELAY_COPY=1 MIRANDA_UPCOPY_CHECK=1 and a process of its own"]
     fn the_check_finds_an_undeclared_write_undone() {
         let Some(host) = host() else {
             return;
         };
-        assert!(on(), "set VICTORY_UPCOPY_CHECK=1");
+        assert!(on(), "set MIRANDA_UPCOPY_CHECK=1");
         let (title, start, shadow) = title(0x4444, false);
         let a = host.new_list().unwrap();
         shadow.refresh(&a, start as u64, LEN as u64);
@@ -871,12 +871,12 @@ mod tests {
     /// A shader that writes through views it picks: its buffer is found when
     /// it comes to it in turn, and what it writes from then on is landed.
     #[test]
-    #[ignore = "wants VICTORY_RELAY=2 VICTORY_RELAY_COPY=1 VICTORY_PICKED_WRITES=1 VICTORY_PICKED_MB=1 and a process of its own"]
+    #[ignore = "wants MIRANDA_RELAY=2 MIRANDA_RELAY_COPY=1 MIRANDA_PICKED_WRITES=1 MIRANDA_PICKED_MB=1 and a process of its own"]
     fn writes_through_picked_views_come_back() {
         let Some(host) = host() else {
             return;
         };
-        assert!(crate::picked::on(), "set VICTORY_PICKED_WRITES=1");
+        assert!(crate::picked::on(), "set MIRANDA_PICKED_WRITES=1");
         let (title, start, shadow) = title(0x6666, true);
         crate::picked::shown(vec![(shadow.clone(), start as u64, (start + LEN) as u64)], true);
         let at = (37 << 16) + 512;
@@ -972,20 +972,20 @@ mod tests {
         eprintln!("the check at sends found {found} words");
         assert!(wrong.is_empty());
         assert_eq!(found, 0);
-        // With the debug layer (`VICTORY_D3D12_DEBUG=1`, diagnostics).
+        // With the debug layer (`MIRANDA_D3D12_DEBUG=1`, diagnostics).
         assert_eq!(host.log_messages(), None);
     }
 
     #[test]
-    #[ignore = "wants VICTORY_RELAY=2 VICTORY_RELAY_COPY=1 and a process of its own"]
+    #[ignore = "wants MIRANDA_RELAY=2 MIRANDA_RELAY_COPY=1 and a process of its own"]
     fn each_submission_reads_its_own_copy_on_the_card() {
         each_reads_its_own(LEN, 0x7777, true);
     }
 
     #[test]
-    #[ignore = "wants VICTORY_RELAY=2 VICTORY_RELAY_COPY=1 and a process of its own"]
+    #[ignore = "wants MIRANDA_RELAY=2 MIRANDA_RELAY_COPY=1 and a process of its own"]
     fn each_submission_reads_its_own_copy_in_pc_memory() {
-        each_reads_its_own(256 << 10, 0x8888, std::env::var_os("VICTORY_CARD_ALL").is_some_and(|v| v == "1"));
+        each_reads_its_own(256 << 10, 0x8888, std::env::var_os("MIRANDA_CARD_ALL").is_some_and(|v| v == "1"));
     }
 
     /// What a draw of `list` reads at `at`: comes to `out`.
@@ -1138,21 +1138,21 @@ mod tests {
 
     /// Two buffers with two sides.
     #[test]
-    #[ignore = "wants VICTORY_RELAY=2 VICTORY_RELAY_COPY=1 and a process of its own"]
+    #[ignore = "wants MIRANDA_RELAY=2 MIRANDA_RELAY_COPY=1 and a process of its own"]
     fn copies_stand_where_the_list_has_them_on_the_card() {
         in_order(0x9100, [LEN, LEN, LEN]);
     }
 
     /// One in the card's memory, one in the PC's (one side without
-    /// `VICTORY_CARD_ALL`).
+    /// `MIRANDA_CARD_ALL`).
     #[test]
-    #[ignore = "wants VICTORY_RELAY=2 VICTORY_RELAY_COPY=1 and a process of its own"]
+    #[ignore = "wants MIRANDA_RELAY=2 MIRANDA_RELAY_COPY=1 and a process of its own"]
     fn copies_stand_where_the_list_has_them_mixed() {
         in_order(0x9200, [LEN, 256 << 10, 256 << 10]);
     }
 
     #[test]
-    #[ignore = "wants VICTORY_RELAY=2 VICTORY_RELAY_COPY=1 and a process of its own"]
+    #[ignore = "wants MIRANDA_RELAY=2 MIRANDA_RELAY_COPY=1 and a process of its own"]
     fn copies_stand_where_the_list_has_them_in_pc_memory() {
         in_order(0x9300, [256 << 10, 256 << 10, LEN]);
     }
@@ -1160,7 +1160,7 @@ mod tests {
     /// As the title records it: copy, draw, copy, draw in one list; a source
     /// a shader writes first; a counter copied to zero and counted up.
     #[test]
-    #[ignore = "wants VICTORY_RELAY=2 VICTORY_RELAY_COPY=1 and a process of its own"]
+    #[ignore = "wants MIRANDA_RELAY=2 MIRANDA_RELAY_COPY=1 and a process of its own"]
     fn copy_draw_copy_draw() {
         let Some(host) = host() else {
             return;
@@ -1228,7 +1228,7 @@ mod tests {
     /// the end title memory and the card hold what each wrote last. (A byte
     /// is written by flights or by the title, not both at a time.)
     #[test]
-    #[ignore = "wants VICTORY_RELAY=2 VICTORY_RELAY_COPY=1 and a process of its own"]
+    #[ignore = "wants MIRANDA_RELAY=2 MIRANDA_RELAY_COPY=1 and a process of its own"]
     fn declared_writes_beside_the_titles_own_stay() {
         let Some(host) = host() else {
             return;

@@ -1,5 +1,5 @@
 //! Submissions prepared and sent by a thread of ours, in order, instead of by
-//! the thread of the title that submits them (`VICTORY_ASYNC_SUBMIT=1`).
+//! the thread of the title that submits them (`MIRANDA_ASYNC_SUBMIT=1`).
 //!
 //! The idea and the argument are fxceless/victory-fork's, commit f85101b6
 //! (GPL-3.0-or-later, as this): a profile had the title's render thread inside
@@ -729,18 +729,18 @@ const JOINED: usize = 10;
 const UNFOLDING: usize = 11;
 
 /// How many submissions may be in the line when a submit call returns
-/// (`VICTORY_SUBMIT_DEPTH`; 64: about two frames of the title's).
+/// (`MIRANDA_SUBMIT_DEPTH`; 64: about two frames of the title's).
 fn runs_most() -> usize {
     static MOST: OnceLock<usize> = OnceLock::new();
-    *MOST.get_or_init(|| number("VICTORY_SUBMIT_DEPTH").unwrap_or(64).max(1))
+    *MOST.get_or_init(|| number("MIRANDA_SUBMIT_DEPTH").unwrap_or(64).max(1))
 }
 
 /// How many presents may be in the line when a present call returns
-/// (`VICTORY_SUBMIT_FRAMES`; 1: the frame before is sent, this one may not be;
+/// (`MIRANDA_SUBMIT_FRAMES`; 1: the frame before is sent, this one may not be;
 /// 0: both are).
 fn frames_most() -> usize {
     static MOST: OnceLock<usize> = OnceLock::new();
-    *MOST.get_or_init(|| number("VICTORY_SUBMIT_FRAMES").unwrap_or(1))
+    *MOST.get_or_init(|| number("MIRANDA_SUBMIT_FRAMES").unwrap_or(1))
 }
 
 fn number(name: &str) -> Option<usize> {
@@ -753,17 +753,17 @@ thread_local! {
 }
 
 /// Whether submissions are prepared by a thread of ours
-/// (`VICTORY_ASYNC_SUBMIT=1`; needs flights with the present sent ahead, as
+/// (`MIRANDA_ASYNC_SUBMIT=1`; needs flights with the present sent ahead, as
 /// the relay has them, and lists cut at their waits).
 pub(super) fn on() -> bool {
     // Diagnostics: on and off while the title runs (`crate::ab`).
     #[cfg(feature = "diagnostics")]
-    if let Some(on) = crate::ab::pick("VICTORY_ASYNC_SUBMIT") {
+    if let Some(on) = crate::ab::pick("MIRANDA_ASYNC_SUBMIT") {
         return on && started();
     }
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        (std::env::var_os("VICTORY_ASYNC_SUBMIT").is_some_and(|v| v == "1") || crate::list::thin::wanted()) && started()
+        (std::env::var_os("MIRANDA_ASYNC_SUBMIT").is_some_and(|v| v == "1") || crate::list::thin::wanted()) && started()
     })
 }
 
@@ -780,7 +780,7 @@ fn started() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         if !crate::host::late_free_present() || !super::cuts() {
-            tracing::warn!("VICTORY_ASYNC_SUBMIT=1 needs the relay and lists cut at their waits: submissions are prepared by the thread that makes them");
+            tracing::warn!("MIRANDA_ASYNC_SUBMIT=1 needs the relay and lists cut at their waits: submissions are prepared by the thread that makes them");
             return false;
         }
         let worker = || {
@@ -801,7 +801,7 @@ fn started() -> bool {
                 tracing::info!(
                     frames = frames_most(),
                     runs = runs_most(),
-                    "submissions are prepared and sent by a thread of ours, not by the thread that submits (VICTORY_ASYNC_SUBMIT=1)"
+                    "submissions are prepared and sent by a thread of ours, not by the thread that submits (MIRANDA_ASYNC_SUBMIT=1)"
                 );
                 true
             }
@@ -950,11 +950,11 @@ pub(super) fn line(frames: f64) {
     let s: Vec<f64> = STATS.iter().map(|s| s.swap(0, Relaxed) as f64).collect();
     let ms = |i: usize| s[i] / 1000.0 / frames;
     tracing::info!(
-        "submissions prepared by a thread of ours, per frame (VICTORY_ASYNC_SUBMIT): {:.1} in {:.1} presents, {:.1} in the line \
+        "submissions prepared by a thread of ours, per frame (MIRANDA_ASYNC_SUBMIT): {:.1} in {:.1} presents, {:.1} in the line \
          when one was added (at most {:.0}); that thread worked {:.1} ms, and {:.2} ms more taking translated lists out of the \
          line (under its lock); threads of the title waited {:.1} ms for room in the \
          line, {:.1} ms at presents, {:.1} ms in {:.1} drains; waits not met at a present {:.2}; {:.1} of the \
-         submissions were prepared together with the one before them (VICTORY_JOIN_PARTS)",
+         submissions were prepared together with the one before them (MIRANDA_JOIN_PARTS)",
         s[RUNS] / frames,
         s[PRESENTS] / frames,
         s[DEPTH] / s[RUNS].max(1.0),

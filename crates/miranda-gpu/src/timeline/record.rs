@@ -477,14 +477,14 @@ fn asked() -> Option<&'static Asked> {
     static ASKED: OnceLock<Option<Asked>> = OnceLock::new();
     ASKED
         .get_or_init(|| {
-            let file = std::env::var_os("VICTORY_TIMELINE").filter(|v| !v.is_empty())?;
+            let file = std::env::var_os("MIRANDA_TIMELINE").filter(|v| !v.is_empty())?;
             let number = |name: &str| std::env::var(name).ok().and_then(|v| v.trim().parse::<f64>().ok());
             let text = file.to_string_lossy();
             let (when, file) = parse(&text);
             let (after, frames) = when.unwrap_or_else(|| {
                 (
-                    vec![number("VICTORY_TIMELINE_AT").unwrap_or(60.0)],
-                    number("VICTORY_TIMELINE_FRAMES").map_or(3, |n| n as u64),
+                    vec![number("MIRANDA_TIMELINE_AT").unwrap_or(60.0)],
+                    number("MIRANDA_TIMELINE_FRAMES").map_or(3, |n| n as u64),
                 )
             });
             Some(Asked {
@@ -544,7 +544,7 @@ pub(crate) fn presented() {
     if !stage.began {
         stage.began = true;
         stage.before = Some(super::report::Threads::now());
-        tracing::info!(file = %asked.file.display(), frames = asked.frames, "the timeline begins (VICTORY_TIMELINE)");
+        tracing::info!(file = %asked.file.display(), frames = asked.frames, "the timeline begins (MIRANDA_TIMELINE)");
         begin();
         if std::thread::Builder::new().name("victory-sample".into()).spawn(sample).is_err() {
             tracing::warn!("the timeline is without samples of the title's threads");

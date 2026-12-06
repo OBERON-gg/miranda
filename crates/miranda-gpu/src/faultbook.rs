@@ -1,8 +1,8 @@
 //! A book of the title's write faults on guarded view memory
-//! (`VICTORY_FAULT_BOOK=<file>`; builds with diagnostics): which block, when
+//! (`MIRANDA_FAULT_BOOK=<file>`; builds with diagnostics): which block, when
 //! in the frame, what it waited for, and what else happened to the block
 //! (taken by a refresh, asked about), for 40 frames from each of the times
-//! `VICTORY_FAULT_BOOK_AT` gives (seconds after the start; 150,210,270 unless
+//! `MIRANDA_FAULT_BOOK_AT` gives (seconds after the start; 150,210,270 unless
 //! given). Written as `<file>.<n>.bin`, records of 40 bytes: ticks of the
 //! performance counter, two words, thread, what.
 #![cfg(feature = "diagnostics")]
@@ -38,7 +38,7 @@ pub(crate) enum What {
     /// `b`.
     Stored = 10,
     /// A write fault opened block `a` without the guards' lock
-    /// (`VICTORY_FAULT_UNLOCKED`); b: other views of its page told as
+    /// (`MIRANDA_FAULT_UNLOCKED`); b: other views of its page told as
     /// written; c: nanoseconds in it.
     Unlocked = 11,
 }
@@ -88,8 +88,8 @@ pub(crate) fn frame() {
     static MADE: AtomicU64 = AtomicU64::new(0);
     let began = *BEGAN.get_or_init(std::time::Instant::now);
     let Some((file, times)) = SETTINGS.get_or_init(|| {
-        let file = std::env::var("VICTORY_FAULT_BOOK").ok().filter(|f| !f.is_empty())?;
-        let times = std::env::var("VICTORY_FAULT_BOOK_AT").unwrap_or_else(|_| "150,210,270".into());
+        let file = std::env::var("MIRANDA_FAULT_BOOK").ok().filter(|f| !f.is_empty())?;
+        let times = std::env::var("MIRANDA_FAULT_BOOK_AT").unwrap_or_else(|_| "150,210,270".into());
         Some((file, times.split(',').filter_map(|t| t.trim().parse().ok()).collect()))
     }) else {
         return;

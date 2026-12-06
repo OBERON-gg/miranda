@@ -8,7 +8,7 @@
 //! pick by index (`draw.rs` `heap_textures`) got through 350-500 of the
 //! 24,000 queued when the world loads in each of its 250 ms turns, some
 //! forty seconds of a world without its textures.
-//! `VICTORY_TEXTURE_POOL=0` makes every one an allocation of its own again.
+//! `MIRANDA_TEXTURE_POOL=0` makes every one an allocation of its own again.
 //!
 //! A piece given back is used again only two seconds later (nothing the card
 //! was told before that is still running: Windows resets a card that takes
@@ -110,11 +110,11 @@ fn now() -> u64 {
 
 pub(crate) fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_TEXTURE_POOL").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_TEXTURE_POOL").is_none_or(|v| v != "0"))
 }
 
 /// How many blocks of textures are made ahead, so that one has been there
-/// for a while when its first piece is taken (`VICTORY_RIPE_BLOCKS`, 12;
+/// for a while when its first piece is taken (`MIRANDA_RIPE_BLOCKS`, 12;
 /// 0: none, and new blocks are used at once, as before).
 ///
 /// A page fault of lists already on the card, in a texture made the same
@@ -127,7 +127,7 @@ pub(crate) fn on() -> bool {
 /// no such lists: pieces are cut from those first.
 fn ahead() -> usize {
     static AHEAD: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    *AHEAD.get_or_init(|| std::env::var("VICTORY_RIPE_BLOCKS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(12))
+    *AHEAD.get_or_init(|| std::env::var("MIRANDA_RIPE_BLOCKS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(12))
 }
 
 /// Submissions begun and finished ([`crate::host::submissions`]), and how
@@ -567,20 +567,20 @@ pub(crate) fn memory() -> [u64; 2] {
 }
 
 /// Whether the texture blocks are counted in the log every five seconds
-/// (`VICTORY_POOL_STATS=1`; off by default): how full the blocks are, how
+/// (`MIRANDA_POOL_STATS=1`; off by default): how full the blocks are, how
 /// their free bytes lie, the textures by the size of their pieces, and what
 /// the small ones would hold at multiples of 4 KiB ([`small_placement`]),
 /// which costs one more question of the host for each texture made.
 ///
 /// What it showed on an RTX 4070 Laptop (8 GiB), Series S profile,
-/// 2026-11-27, five minutes into a run with `VICTORY_POOL_SMALL=0`: 57
+/// 2026-11-27, five minutes into a run with `MIRANDA_POOL_SMALL=0`: 57
 /// blocks (3,648 MB) for 2,387 MB of textures, 1,260 MB of them free in 1,655
 /// ranges, 25 blocks less than half full and none empty; 13,363 of 15,836
 /// textures in pieces of 64 KiB, and 13,748 that would hold 222 MB at
 /// multiples of 4 KiB where they held 907 MB.
 fn stats_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_POOL_STATS").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_POOL_STATS").is_some_and(|v| v == "1"))
 }
 
 /// The live textures by their piece's bytes (64 KiB and less, to 256 KiB, to
@@ -628,7 +628,7 @@ fn stats() {
     let smaller: [u64; 3] = std::array::from_fn(|i| SMALLER[i].load(Ordering::Relaxed));
     let mb = |bytes: u64| bytes >> 20;
     tracing::info!(
-        "texture blocks (VICTORY_POOL_STATS=1): {} of them ({} MB), {} MB held by {} textures, {} MB free now in {} ranges (the largest \
+        "texture blocks (MIRANDA_POOL_STATS=1): {} of them ({} MB), {} MB held by {} textures, {} MB free now in {} ranges (the largest \
          {} KB; {} MB of it in ranges of 1 MiB and more), {} MB resting, {} blocks empty; blocks by how full: {} under a quarter, {} \
          under a half, {} under three quarters, {} above; textures by their piece: {} of 64 KiB ({} MB), {} to 256 KiB ({} MB), {} to \
          1 MiB ({} MB), {} to 4 MiB ({} MB), {} larger ({} MB); {} of them could lie at multiples of 4 KiB and would hold {} MB where \
@@ -762,7 +762,7 @@ unsafe extern "system" fn release(this: *mut c_void) -> u32 {
 }
 
 /// Whether textures of 64 KiB and less are placed at multiples of 4 KiB in
-/// their block, where the host allows it (as before; `VICTORY_POOL_SMALL=0`:
+/// their block, where the host allows it (as before; `MIRANDA_POOL_SMALL=0`:
 /// at multiples of 64 KiB, as every other texture).
 ///
 /// Ported from Belobug/VIctory-Belobug-AMD c278f0d, where 64 KiB multiples
@@ -778,11 +778,11 @@ unsafe extern "system" fn release(this: *mut c_void) -> u32 {
 /// small texture).
 fn small_placement() -> bool {
     #[cfg(feature = "diagnostics")]
-    if let Some(on) = crate::ab::pick("VICTORY_POOL_SMALL") {
+    if let Some(on) = crate::ab::pick("MIRANDA_POOL_SMALL") {
         return on;
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_POOL_SMALL").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_POOL_SMALL").is_none_or(|v| v != "0"))
 }
 
 /// Diagnostics: whether the card reads a pooled texture inside the piece it
@@ -1073,7 +1073,7 @@ pub(crate) unsafe fn texture(
 
 /// Whether upload buffers and shared buffers (the PC's memory, which the
 /// CPU maps) of up to [`BUFFER_MOST`] are cut from blocks
-/// (`VICTORY_BUFFER_POOL=0`: each an allocation of its own, as before).
+/// (`MIRANDA_BUFFER_POOL=0`: each an allocation of its own, as before).
 ///
 /// Each was a committed resource made resident on the thread that asked
 /// for it, about a millisecond each and up to 22 ms while the system pages.
@@ -1092,7 +1092,7 @@ pub(crate) unsafe fn texture(
 /// them.
 pub(crate) fn buffers_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_BUFFER_POOL").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_BUFFER_POOL").is_none_or(|v| v != "0"))
 }
 
 /// The largest buffer [`cpu_buffer`] cuts from a block; larger ones are
@@ -1321,7 +1321,7 @@ mod tests {
     /// against made each as an allocation of its own (what the threads that
     /// translate and submit lists made 60 to 90 a second of, each kind, in
     /// a play log of 2026-11-28). Prints both times; with
-    /// `VICTORY_ACCEPTANCE=1`, in a release build and a run of its own
+    /// `MIRANDA_ACCEPTANCE=1`, in a release build and a run of its own
     /// (`cargo test --release -p miranda-gpu --lib acceptance_buffers --
     /// --test-threads=1`), fails unless the pool is at least five times as
     /// fast. Measured 118 to 139 times on an RTX 5070 Ti.
@@ -1366,7 +1366,7 @@ mod tests {
                 own.as_secs_f64() * 1e3,
                 cut.as_secs_f64() * 1e3
             );
-            let checked = std::env::var_os("VICTORY_ACCEPTANCE").is_some_and(|v| v == "1");
+            let checked = std::env::var_os("MIRANDA_ACCEPTANCE").is_some_and(|v| v == "1");
             assert!(!checked || cfg!(debug_assertions) || ratio >= 5.0, "{kind:?}: {ratio:.2} times as fast, asked for 5");
         }
     }
@@ -1632,7 +1632,7 @@ mod tests {
         }
     }
 
-    /// Bench (`--ignored --nocapture`, with `VICTORY_RIPE_BLOCKS=0`): a
+    /// Bench (`--ignored --nocapture`, with `MIRANDA_RIPE_BLOCKS=0`): a
     /// thread places textures of 256 KiB, which blocks with pieces have
     /// room for, while another places textures of 24 MiB, which need a new
     /// block every second one.

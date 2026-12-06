@@ -100,14 +100,14 @@ pub(crate) struct Staging {
     /// (`title_memory_reading`) instead of taking `no_wait()` /
     /// `refresh_unlocked()` or the 30-frame partial-read throttle.
     exact: std::sync::atomic::AtomicBool,
-    /// Detiled on the card (`crate::gpudetile`, `VICTORY_GPU_DETILE`):
+    /// Detiled on the card (`crate::gpudetile`, `MIRANDA_GPU_DETILE`):
     /// `buffer` then holds the title's bytes as they lie in its memory
     /// (and the levels' mask and the pattern tables after them), and this
     /// what the card detiles them into and the list copies from.
     gpu: Option<Gpu>,
 }
 
-/// Once a second, on a thread of its own (`VICTORY_STALE_CHECK=0`: off):
+/// Once a second, on a thread of its own (`MIRANDA_STALE_CHECK=0`: off):
 /// up to [`STALE_PER_CHECK`] textures used in the last two seconds, whose
 /// staging buffer was uploaded and has no upload pending, are read from
 /// title memory and hashed; one whose memory differs from what its staging
@@ -120,7 +120,7 @@ pub(crate) fn stale_check_soon() {
     use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     static BUSY: AtomicBool = AtomicBool::new(false);
-    if !*ON.get_or_init(|| std::env::var_os("VICTORY_STALE_CHECK").is_none_or(|v| v != "0")) {
+    if !*ON.get_or_init(|| std::env::var_os("MIRANDA_STALE_CHECK").is_none_or(|v| v != "0")) {
         return;
     }
     if BUSY.swap(true, Relaxed) {
@@ -229,7 +229,7 @@ fn stale_check() {
         since_the_start_checked = COUNTS[0].load(Relaxed),
         distinct_stale_textures = distinct,
         ?examples,
-        "stale textures: title memory changed since the upload, no upload pending, two checks running (VICTORY_STALE_CHECK)"
+        "stale textures: title memory changed since the upload, no upload pending, two checks running (MIRANDA_STALE_CHECK)"
     );
 }
 
@@ -323,11 +323,11 @@ fn partial_due(at: Option<u64>, frame: u64, written: bool) -> bool {
 }
 
 /// Whether a write the guards see makes a partly mapped texture read again
-/// the next frame (`VICTORY_PARTIAL_WRITTEN=1`; off by default: every 30th
+/// the next frame (`MIRANDA_PARTIAL_WRITTEN=1`; off by default: every 30th
 /// frame only, as before).
 fn partial_written() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PARTIAL_WRITTEN").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PARTIAL_WRITTEN").is_some_and(|v| v == "1"))
 }
 
 /// Whether a guarded texture whose memory the hash found changed although
@@ -340,11 +340,11 @@ fn partial_written() -> bool {
 /// the presented picture cycled through three, a new one every eight
 /// frames). A texture also starts hot, for the ones written that way from
 /// the start (the six-star screen of the first seconds, which the hash
-/// never caught changing). `VICTORY_TEXTURE_HOT=0`: every eighth frame
+/// never caught changing). `MIRANDA_TEXTURE_HOT=0`: every eighth frame
 /// only, as before.
 fn hot_textures() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_TEXTURE_HOT").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_TEXTURE_HOT").is_none_or(|v| v != "0"))
 }
 
 // SAFETY: the staging mapping is written only at submission, under
@@ -379,7 +379,7 @@ unsafe impl Sync for Through {}
 
 /// Whether [`alias`] copies texture to texture, without the buffer, when
 /// the host may copy the written format into the read one as it is
-/// (`VICTORY_ALIAS_DIRECT=1`; off by default).
+/// (`MIRANDA_ALIAS_DIRECT=1`; off by default).
 ///
 /// D3D12 copies the bits of R32_UINT and R32_SINT into R9G9B9E5_SHAREDEXP
 /// and back, so those need no buffer. They are every alias copy of a
@@ -392,7 +392,7 @@ fn direct(
 ) -> bool {
     use windows::Win32::Graphics::Dxgi::Common::*;
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let on = *ON.get_or_init(|| std::env::var_os("VICTORY_ALIAS_DIRECT").is_some_and(|v| v == "1"));
+    let on = *ON.get_or_init(|| std::env::var_os("MIRANDA_ALIAS_DIRECT").is_some_and(|v| v == "1"));
     let word = |f| f == DXGI_FORMAT_R32_UINT || f == DXGI_FORMAT_R32_SINT;
     let shared = |f| f == DXGI_FORMAT_R9G9B9E5_SHAREDEXP;
     on && (word(written) && shared(read) || shared(written) && word(read))
@@ -607,7 +607,7 @@ pub(crate) fn alias(list: &HostList, placed: This, source: This) -> bool {
 }
 
 /// Whether a texture refresh that finds the runtime remapping title memory
-/// goes on without waiting for it (`VICTORY_TEXTURE_NO_WAIT=1`; off by
+/// goes on without waiting for it (`MIRANDA_TEXTURE_NO_WAIT=1`; off by
 /// default).
 ///
 /// A texture whose memory is all mapped is read in place, under a lock
@@ -632,12 +632,12 @@ pub(crate) fn alias(list: &HostList, placed: This, source: This) -> bool {
 /// has recorded the upload from it by then.
 fn no_wait() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_TEXTURE_NO_WAIT").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_TEXTURE_NO_WAIT").is_some_and(|v| v == "1"))
 }
 
 /// Whether a refresh that does not wait ([`no_wait`]) and finds a page
 /// missing fills a staging buffer that was never filled from the pages that
-/// are there (`VICTORY_TEXTURE_FILL=0`: it was left as it was made).
+/// are there (`MIRANDA_TEXTURE_FILL=0`: it was left as it was made).
 ///
 /// Left for the next refresh, it was uploaded as it was: the upload is
 /// recorded before the refresh, and a texture picked by index has no next
@@ -650,7 +650,7 @@ fn no_wait() -> bool {
 /// in the 150 s of world of run play1).
 fn fill_unlocked() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_TEXTURE_FILL").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_TEXTURE_FILL").is_none_or(|v| v != "0"))
 }
 
 /// Since the last frame-rate line, with [`no_wait`]: refreshes that read
@@ -669,16 +669,16 @@ pub(crate) static EXACT_UNLOCKED: [std::sync::atomic::AtomicU64; 2] = [const { s
 /// Whether an exact refresh (the uploads before a bake, `BAKING`) that
 /// finds the runtime remapping title memory first reads the texture whole
 /// through the kernel, and waits for the remapping to end only if a page of
-/// it is not there (`VICTORY_EXACT_NO_WAIT=0`: it always waits, as before).
+/// it is not there (`MIRANDA_EXACT_NO_WAIT=0`: it always waits, as before).
 /// A read through the kernel that succeeds got every byte as title memory
 /// holds it at that moment, which is what waiting gave; it fails, rather
 /// than reading something else, where a page is away. Waiting made the
 /// texture refreshes of a cutscene second 866 ms a frame, 808 of them
 /// waiting for title memory to hold still (diag run of 2026-11-26 15:58,
-/// with `VICTORY_TEXTURE_NO_WAIT=1`, where only exact refreshes wait).
+/// with `MIRANDA_TEXTURE_NO_WAIT=1`, where only exact refreshes wait).
 fn exact_unlocked() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_EXACT_NO_WAIT").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_EXACT_NO_WAIT").is_none_or(|v| v != "0"))
 }
 
 /// Since the last frame-rate line, of texture refreshes on every thread, in
@@ -725,7 +725,7 @@ fn with_read<R>(size: usize, f: impl FnOnce(&mut [u8]) -> R) -> R {
 }
 
 /// Whether a texture all of whose memory is mapped is read through the
-/// kernel's copy instead of in place (`VICTORY_TEXTURE_COPY=1`; off by
+/// kernel's copy instead of in place (`MIRANDA_TEXTURE_COPY=1`; off by
 /// default). Round 3 of the memory work read every such texture that way
 /// to be safe from pages taken away under the read; it cost 0.6 ms per MB
 /// against 0.3 in place (90-105 ms a frame while the world streams in, runs
@@ -735,7 +735,7 @@ fn with_read<R>(size: usize, f: impl FnOnce(&mut [u8]) -> R) -> R {
 /// left to tell whether the copy was what lost the device.
 fn through_copy() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_TEXTURE_COPY").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_TEXTURE_COPY").is_some_and(|v| v == "1"))
 }
 
 /// Calls `f` with the `size` bytes of title memory at `memory`, read
@@ -963,13 +963,13 @@ thread_local! {
 
 /// Whether a staging buffer made for one upload of a texture picked by index
 /// is filled without asking the write watch and the guards
-/// (`VICTORY_TEXTURE_ONCE=0`: with, as before). What they say is for the next
+/// (`MIRANDA_TEXTURE_ONCE=0`: with, as before). What they say is for the next
 /// refresh, and there is none: the buffer goes with the upload. Asking guards
 /// the texture's blocks (a change of protection, under the lock every other
 /// refresh wants), and the title's next write there faults to open them.
 fn once() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_TEXTURE_ONCE").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_TEXTURE_ONCE").is_none_or(|v| v != "0"))
 }
 
 /// A 128-bit digest of `bytes`, to tell a texture's memory changed: four
@@ -1137,7 +1137,7 @@ pub(crate) fn upload_from(list: &HostList, resource: This, first: u32) {
                     left_out = n,
                     mb = PLANES[2].load(Relaxed) >> 20,
                     uploaded = PLANES[0].load(Relaxed),
-                    "linear planes the CPU writes: uploads left out as their memory had not changed (VICTORY_PLANE_SAME=0: all made)"
+                    "linear planes the CPU writes: uploads left out as their memory had not changed (MIRANDA_PLANE_SAME=0: all made)"
                 );
             }
             return;
@@ -1160,7 +1160,7 @@ pub(crate) fn upload_from(list: &HostList, resource: This, first: u32) {
         staging.uploaded.store(true, Relaxed);
         return;
     }
-    // With `VICTORY_PRELUDE_UPLOADS=1`: whether to upload is decided when
+    // With `MIRANDA_PRELUDE_UPLOADS=1`: whether to upload is decided when
     // the list is submitted, after the check that refreshes the staging
     // buffer, and the copy goes on the list's prelude ([`PreludeUpload`]).
     if prelude_uploads() && !baking {
@@ -1247,7 +1247,7 @@ pub(crate) fn upload_from(list: &HostList, resource: This, first: u32) {
 
 /// Whether title textures that lists sample are uploaded on each list's
 /// prelude at submission, when the check that refreshes the staging buffer
-/// has run, if it changed or was never uploaded (`VICTORY_PRELUDE_UPLOADS=1`;
+/// has run, if it changed or was never uploaded (`MIRANDA_PRELUDE_UPLOADS=1`;
 /// off: the list records the upload when it samples the texture, if the
 /// staging buffer was changed then, as before; bakes and movie planes keep
 /// that either way).
@@ -1265,7 +1265,7 @@ pub(crate) fn upload_from(list: &HostList, resource: This, first: u32) {
 /// flicker at scene loads (analysis 6.12).
 pub(crate) fn prelude_uploads() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PRELUDE_UPLOADS").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PRELUDE_UPLOADS").is_some_and(|v| v == "1"))
 }
 
 /// Whether the prelude of the list being submitted records the upload into
@@ -1300,11 +1300,11 @@ fn is_host_written(resource: usize) -> bool {
     HOST_WRITTEN.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|set| set.contains(&resource))
 }
 
-/// `VICTORY_PRELUDE_RECHECK=0`: a prelude upload is not checked again at
+/// `MIRANDA_PRELUDE_RECHECK=0`: a prelude upload is not checked again at
 /// submission for a host write made after its list was recorded (as before).
 fn prelude_recheck() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PRELUDE_RECHECK").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PRELUDE_RECHECK").is_none_or(|v| v != "0"))
 }
 
 impl PreludeUpload {
@@ -1407,13 +1407,13 @@ impl PreludeUpload {
     }
 }
 
-/// `VICTORY_TRACE_TEXTURE_AT=<hex title address>` (diagnostics): the
+/// `MIRANDA_TRACE_TEXTURE_AT=<hex title address>` (diagnostics): the
 /// uploads of the texture whose memory starts there are logged step by step.
 #[cfg(feature = "diagnostics")]
 fn traced_at(at: *const u8) -> bool {
     static AT: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
     AT.get_or_init(|| {
-        std::env::var("VICTORY_TRACE_TEXTURE_AT")
+        std::env::var("MIRANDA_TRACE_TEXTURE_AT")
             .ok()
             .and_then(|v| usize::from_str_radix(v.trim().trim_start_matches("0x"), 16).ok())
     })
@@ -1466,7 +1466,7 @@ fn record_upload(
             first = staging.first,
             level0 = staging.level0,
             footprints = ?staging.footprints.iter().take(3).map(|f| (f.Offset, f.Footprint.Width, f.Footprint.Height, f.Footprint.RowPitch, f.Footprint.Format.0)).collect::<Vec<_>>(),
-            "VICTORY_TRACE_TEXTURE_AT: upload recorded (staging to texture)"
+            "MIRANDA_TRACE_TEXTURE_AT: upload recorded (staging to texture)"
         );
     }
     // The staging/plane upload buffer lives until the list is reset.
@@ -1576,7 +1576,7 @@ fn fill_plane(
 }
 
 /// Whether a linear plane the CPU writes is uploaded again only when its
-/// memory changed (`VICTORY_PLANE_SAME=0`: by every list that uses it, every
+/// memory changed (`MIRANDA_PLANE_SAME=0`: by every list that uses it, every
 /// frame, as before; on by default).
 ///
 /// Every single-level linear R8 texture counts as such a plane (a video's
@@ -1584,15 +1584,15 @@ fn fill_plane(
 /// of it when it was submitted, changed or not.
 fn plane_same() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PLANE_SAME").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PLANE_SAME").is_none_or(|v| v != "0"))
 }
 
 /// Whether such a plane is always read with the runtime's lock on its
-/// mappings held (`VICTORY_PLANE_PIN=1`: yes, as before; off by default: it
+/// mappings held (`MIRANDA_PLANE_PIN=1`: yes, as before; off by default: it
 /// is read without first).
 fn plane_pin() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_PLANE_PIN").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PLANE_PIN").is_some_and(|v| v == "1"))
 }
 
 /// The line at the start that names these settings.
@@ -1600,7 +1600,7 @@ pub(crate) fn log_plane_settings() {
     tracing::info!(
         same = plane_same(),
         pin = plane_pin(),
-        "linear planes the CPU writes: uploaded only when changed (VICTORY_PLANE_SAME), read with the mapping lock (VICTORY_PLANE_PIN)"
+        "linear planes the CPU writes: uploaded only when changed (MIRANDA_PLANE_SAME), read with the mapping lock (MIRANDA_PLANE_PIN)"
     );
 }
 
@@ -2287,14 +2287,14 @@ impl Staging {
         // write to the same pages through another view) is still found by
         // the hash, which is taken every eighth frame only, by the
         // texture's address, so the textures take turns.
-        // `VICTORY_TEXTURE_GUARD=0` hashes at every check, as before.
+        // `MIRANDA_TEXTURE_GUARD=0` hashes at every check, as before.
         static GUARD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         // The guard saw no write: a change the hash finds came another way.
         let mut blind = false;
         // The guard saw a write since the last check.
         let mut seen = false;
         if !alone
-            && *GUARD.get_or_init(|| std::env::var_os("VICTORY_TEXTURE_GUARD").is_none_or(|v| v != "0"))
+            && *GUARD.get_or_init(|| std::env::var_os("MIRANDA_TEXTURE_GUARD").is_none_or(|v| v != "0"))
             && let Some((now, written)) = waited(1, || crate::watch::writes(start, start + size, true))
         {
             const HASH_EVERY: u64 = 8;
@@ -2331,7 +2331,7 @@ impl Staging {
         // it a page went between the asking and the read in runs 71 and
         // 74).
         static LOCKLESS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
-            std::env::var_os("VICTORY_REFRESH_LOCKLESS").is_some_and(|v| v == "1")
+            std::env::var_os("MIRANDA_REFRESH_LOCKLESS").is_some_and(|v| v == "1")
         });
         if *LOCKLESS {
             let epoch = crate::watch::changes();
@@ -2420,7 +2420,7 @@ impl Staging {
             return size;
         }
         // (A texture with pages in views the runtime keeps in its books
-        // alone, `VICTORY_SOFT_VIEWS`, has no memory to read in place: its
+        // alone, `MIRANDA_SOFT_VIEWS`, has no memory to read in place: its
         // bytes come from the pages, through the copy. `_mapped` is held: no
         // view becomes one of those before the read in place below is done.)
         if through_copy() || !crate::watch::soft_runs(start, size).is_empty() {
@@ -2554,7 +2554,7 @@ impl Staging {
         size
     }
 
-    /// Whether this staging buffer is detiled on the card (`VICTORY_GPU_DETILE`).
+    /// Whether this staging buffer is detiled on the card (`MIRANDA_GPU_DETILE`).
     pub(super) fn is_gpu(&self) -> bool {
         self.gpu.is_some()
     }
@@ -2658,7 +2658,7 @@ impl Staging {
                 tracing::info!(
                     i, mip, slice, pitch, rows, len, offset = footprint.Offset,
                     layout = ?self.layout.desc,
-                    "VICTORY_TRACE_TEXTURE_AT: detiled into staging"
+                    "MIRANDA_TRACE_TEXTURE_AT: detiled into staging"
                 );
             }
             if let Err(e) =
@@ -2755,10 +2755,10 @@ fn staged_from(resource: This) -> u32 {
 /// from the bytes title memory holds now: an upload would bring nothing new.
 /// (Of 787 repeated uploads of a frame that streams 398 were equal in every
 /// byte, and a texture uploaded again costs a staging buffer, a detiling and
-/// a copy more than this look.) `VICTORY_TEXTURE_SAME=0`: not asked.
+/// a copy more than this look.) `MIRANDA_TEXTURE_SAME=0`: not asked.
 pub(crate) fn unchanged(resource: This, first: u32) -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if !*ON.get_or_init(|| std::env::var_os("VICTORY_TEXTURE_SAME").is_none_or(|v| v != "0")) {
+    if !*ON.get_or_init(|| std::env::var_os("MIRANDA_TEXTURE_SAME").is_none_or(|v| v != "0")) {
         return false;
     }
     let Some(copy) = crate::resource::made_copy(resource) else {
@@ -2814,7 +2814,7 @@ pub(crate) fn is_staged(resource: This) -> bool {
 /// count, 13 us each. Of one at a title address, the runtime's views of
 /// physical pages answer where they cover the memory ([`all_there`]: one
 /// look, under a microsecond), as they do for placed textures
-/// ([`mapped_bytes`]). `VICTORY_STAGED_ASK_ALL=1`: Windows is asked of every
+/// ([`mapped_bytes`]). `MIRANDA_STAGED_ASK_ALL=1`: Windows is asked of every
 /// texture, as before.
 pub(crate) fn staged(resource: This, ask: bool) -> Option<(u64, bool)> {
     static ALL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -2823,7 +2823,7 @@ pub(crate) fn staged(resource: This, ask: bool) -> Option<(u64, bool)> {
         map.as_ref()?.get(&(resource as usize))?.clone()
     };
     let whole = !ask
-        || if *ALL.get_or_init(|| std::env::var_os("VICTORY_STAGED_ASK_ALL").is_some_and(|v| v == "1")) {
+        || if *ALL.get_or_init(|| std::env::var_os("MIRANDA_STAGED_ASK_ALL").is_some_and(|v| v == "1")) {
             committed(s.memory, s.read)
         } else {
             !crate::resource::at_title_address(resource) || all_there(s.memory, s.read)
@@ -2842,17 +2842,17 @@ fn all_there(at: *const u8, len: usize) -> bool {
 }
 
 /// Whether how much of title memory is mapped is asked of the runtime's
-/// views of physical pages first (`VICTORY_MAPPED_BY_VIEWS=0`: of Windows).
+/// views of physical pages first (`MIRANDA_MAPPED_BY_VIEWS=0`: of Windows).
 fn by_views() -> bool {
     static BY_VIEWS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *BY_VIEWS.get_or_init(|| std::env::var_os("VICTORY_MAPPED_BY_VIEWS").is_none_or(|v| v != "0"))
+    *BY_VIEWS.get_or_init(|| std::env::var_os("MIRANDA_MAPPED_BY_VIEWS").is_none_or(|v| v != "0"))
 }
 
 /// Whether `[at, at + len)` is committed memory (streamed textures may be
 /// unmapped until their pages arrive).
 pub(crate) fn committed(at: *const u8, len: usize) -> bool {
     if crate::watch::soft().is_some() {
-        // Views the runtime keeps in its books alone (`VICTORY_SOFT_VIEWS`)
+        // Views the runtime keeps in its books alone (`MIRANDA_SOFT_VIEWS`)
         // are committed as far as the title goes, and stay as they are;
         // Windows is asked about what lies between them.
         let runs = crate::watch::soft_runs(at as usize, len);
@@ -2887,7 +2887,7 @@ fn committed_there(at: *const u8, len: usize) -> bool {
 }
 
 /// Whether the two questions above and below are put to `VirtualQuery`, as
-/// they were (`VICTORY_COMMITTED_QUERY=1`). `VirtualQuery` answers with the
+/// they were (`MIRANDA_COMMITTED_QUERY=1`). `VirtualQuery` answers with the
 /// length of the run of pages in the same state, which it finds by walking
 /// the page tables to the run's end: 8.8 ms for one question in the title's
 /// 1.1 GB block (round 6). The pass over the heap's views asks three or
@@ -2897,7 +2897,7 @@ fn committed_there(at: *const u8, len: usize) -> bool {
 /// the walks (run 76: 8-22 askings a frame of 6-21 ms each, 46-172 ms).
 fn by_query() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_COMMITTED_QUERY").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_COMMITTED_QUERY").is_some_and(|v| v == "1"))
 }
 
 /// Of the kernel's pages that hold `[at, at + len)` (`len > 0`): how many
@@ -2980,7 +2980,7 @@ pub(crate) fn mapped_bytes(at: *const u8, len: usize) -> u64 {
     // Streamed textures lie in views of physical pages, of which the runtime
     // knows which are there: one look, where the host was asked for every
     // 64 KiB of the texture (and once more for each that is not there).
-    // `VICTORY_MAPPED_BY_VIEWS=0`: the host is asked, as before.
+    // `MIRANDA_MAPPED_BY_VIEWS=0`: the host is asked, as before.
     if by_views()
         && let Some(there) = crate::inplace::shown_bytes(start, len)
     {
@@ -2991,7 +2991,7 @@ pub(crate) fn mapped_bytes(at: *const u8, len: usize) -> u64 {
     }
     if !by_query() {
         static BY_PAGE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *BY_PAGE.get_or_init(|| std::env::var_os("VICTORY_MAPPED_BY_PAGE").is_some_and(|v| v == "1")) {
+        if *BY_PAGE.get_or_init(|| std::env::var_os("MIRANDA_MAPPED_BY_PAGE").is_some_and(|v| v == "1")) {
             // By page, without the walk: whole pages, cut to the range.
             let (there, _) = readable(start, len, false);
             return (there as u64 * 4096).min(len as u64);
@@ -3003,7 +3003,7 @@ pub(crate) fn mapped_bytes(at: *const u8, len: usize) -> u64 {
         // kernel). By page, a texture half there cost a failed kernel read
         // for each of its missing pages, every frame it stayed due: 1,663
         // textures "uploaded in part" kept the pass over the heap's views at
-        // 90-160 ms a frame (run 81). `VICTORY_MAPPED_BY_PAGE=1`: by page.
+        // 90-160 ms a frame (run 81). `MIRANDA_MAPPED_BY_PAGE=1`: by page.
         const BLOCK: usize = 64 << 10;
         let mut there = 0u64;
         let mut block = start & !(BLOCK - 1);
@@ -3089,7 +3089,7 @@ fn staging(resource: This, copy: &crate::resource::HostTexture, first: u32) -> O
             Some(&mut total),
         );
     }
-    // On the card's way (`VICTORY_GPU_DETILE`): the dispatches, if every
+    // On the card's way (`MIRANDA_GPU_DETILE`): the dispatches, if every
     // subresource can be detiled so, and the buffer they write. Only full
     // textures starting at mip 0 use the GPU path so `footprints` matches
     // `0..mips` per slice and the upload buffer begins at GPU offset 0.
@@ -3539,7 +3539,7 @@ mod allocation_costs {
     /// What a texture met for the first time costs, by step, in
     /// milliseconds a megabyte on one thread: for whether a store of
     /// detiled copies on disk could be worth it (its key is a hash of the
-    /// title's bytes, so reading and hashing them stay; `VICTORY_BENCH_FILE`
+    /// title's bytes, so reading and hashing them stay; `MIRANDA_BENCH_FILE`
     /// is a big file to read past the system's cache).
     #[test]
     #[ignore = "a measurement, not a check"]
@@ -3582,7 +3582,7 @@ mod allocation_costs {
             }
         });
         timed("copied into upload memory", &mut || up[..size].copy_from_slice(&title));
-        if let Some(file) = std::env::var_os("VICTORY_BENCH_FILE") {
+        if let Some(file) = std::env::var_os("MIRANDA_BENCH_FILE") {
             use std::os::windows::fs::{FileExt, OpenOptionsExt};
             const NO_BUFFERING: u32 = 0x2000_0000;
             let file = std::fs::OpenOptions::new().read(true).custom_flags(NO_BUFFERING).open(file).unwrap();

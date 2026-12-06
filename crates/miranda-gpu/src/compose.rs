@@ -12,7 +12,7 @@ use crate::host::Host;
 /// Display-space lift of dark scene pixels, before the interface is blended.
 /// Zero preserves the title's output; the largest accepted lift is 0.3.
 fn shadow_lift() -> f32 {
-    std::env::var("VICTORY_SHADOW_LIFT")
+    std::env::var("MIRANDA_SHADOW_LIFT")
         .ok()
         .and_then(|s| s.parse::<f32>().ok())
         .filter(|v| v.is_finite())
@@ -59,10 +59,10 @@ float4 ps(V v) : SV_Target {
 "#;
 
 /// Whether the composer's clamp keeps a NaN from coming out black
-/// (`VICTORY_COMPOSE_NAN=0`: plain `saturate`, as before).
+/// (`MIRANDA_COMPOSE_NAN=0`: plain `saturate`, as before).
 fn clean() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_COMPOSE_NAN").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_COMPOSE_NAN").is_none_or(|v| v != "0"))
 }
 
 pub(crate) struct Composer {
@@ -222,16 +222,16 @@ impl Composer {
 
 /// Whether the composer is made on a thread of its own ([`Aside`]), so that
 /// the thread that presents doesn't wait for its shaders and pipeline; the
-/// base plane is shown alone until it is there. `VICTORY_COMPOSER_ASIDE=1`:
+/// base plane is shown alone until it is there. `MIRANDA_COMPOSER_ASIDE=1`:
 /// yes; `0`: no, as before; unset, the default: yes only with
-/// `VICTORY_FRAMEGEN=1`.
+/// `MIRANDA_FRAMEGEN=1`.
 pub(crate) fn aside_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         let value = |name| std::env::var(name).ok();
         aside_wanted(
-            value("VICTORY_COMPOSER_ASIDE").as_deref(),
-            value("VICTORY_FRAMEGEN").as_deref(),
+            value("MIRANDA_COMPOSER_ASIDE").as_deref(),
+            value("MIRANDA_FRAMEGEN").as_deref(),
         )
     })
 }
@@ -249,7 +249,7 @@ fn aside_wanted(aside: Option<&str>, framegen: Option<&str>) -> bool {
 pub(crate) fn log_aside() {
     tracing::info!(
         aside = aside_on(),
-        "the two-plane composer is made on a thread of its own (VICTORY_COMPOSER_ASIDE)"
+        "the two-plane composer is made on a thread of its own (MIRANDA_COMPOSER_ASIDE)"
     );
 }
 
@@ -274,7 +274,7 @@ pub(crate) fn composer(host: &Host, format: DXGI_FORMAT) -> Option<Result<Compos
         let made = Composer::new(host, format).map_err(|e| e.to_string())?;
         tracing::info!(
             ms = began.elapsed().as_millis(),
-            "the two-plane composer was made on a thread of its own (VICTORY_COMPOSER_ASIDE)"
+            "the two-plane composer was made on a thread of its own (MIRANDA_COMPOSER_ASIDE)"
         );
         Ok(made)
     })

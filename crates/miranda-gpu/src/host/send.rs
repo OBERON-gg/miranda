@@ -1,10 +1,10 @@
 //! What goes up to copies in the card's memory goes up as it was when its
-//! submission was prepared (`VICTORY_SEND_OWN`, on by default; `0`: as
+//! submission was prepared (`MIRANDA_SEND_OWN`, on by default; `0`: as
 //! before).
 //!
 //! The sends were copies out of the copies' CPU sides, which the card makes
 //! when it comes to the submission. By then later submissions are prepared
-//! (two frames of them with `VICTORY_RELAY`), and their refreshes have
+//! (two frames of them with `MIRANDA_RELAY`), and their refreshes have
 //! written the same CPU sides: the earlier submission's shaders then read a
 //! later one's bytes. For what the title's CPU writes that is as on the
 //! console (it does not write what the card still reads). But the title's
@@ -24,7 +24,7 @@ use crate::shadow::Shadow;
 
 pub(super) fn own() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_SEND_OWN").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_SEND_OWN").is_none_or(|v| v != "0"))
 }
 
 /// Runs up to this many bytes go as pairs.
@@ -43,7 +43,7 @@ pub(crate) fn goes_as_words(at: usize, len: usize) -> bool {
 
 /// Whether the title's bytes that go in under flights' writes
 /// (`Shadow::merge_under_writes`) go in by whole words
-/// (`VICTORY_UNDER_WORDS=0`: by the bytes that changed, as before).
+/// (`MIRANDA_UNDER_WORDS=0`: by the bytes that changed, as before).
 ///
 /// By bytes nearly every run (a float's three low bytes) was a copy command
 /// of its own, and a submission with more than 4,096 of them stood until the
@@ -57,7 +57,7 @@ pub(crate) fn goes_as_words(at: usize, len: usize) -> bool {
 /// same ([`crate::shadow::exact_back`]).
 pub(crate) fn words_under() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| own() && std::env::var_os("VICTORY_UNDER_WORDS").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| own() && std::env::var_os("MIRANDA_UNDER_WORDS").is_none_or(|v| v != "0"))
 }
 
 const SCATTER: &str = r#"
@@ -126,7 +126,7 @@ fn kept() -> u64 {
 }
 
 /// Whether the memory lies in the card's memory, written by the CPU through
-/// the bus (`VICTORY_SEND_BAR=1`): the copies on the card's drawing queue, which
+/// the bus (`MIRANDA_SEND_BAR=1`): the copies on the card's drawing queue, which
 /// nothing overlaps, then cross no bus. In a captured frame they took 5.4 ms of
 /// the card's 30 (342 copies), and take 0.4 this way; but filling it takes the
 /// submitting thread 8-9 ms a frame instead of 3 (73-93 MB, run card-3 against
@@ -134,26 +134,26 @@ fn kept() -> u64 {
 /// default.
 fn on_card() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_SEND_BAR").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_SEND_BAR").is_some_and(|v| v == "1"))
 }
 
 /// Whether submission send buffers use CPU write-back (`L0`) memory instead of
-/// write-combined upload memory (`VICTORY_SEND_WB=1`; off by default). Large
+/// write-combined upload memory (`MIRANDA_SEND_WB=1`; off by default). Large
 /// send buffers (16–64 MiB) can evict hotter CPU working sets from L3 when
 /// write-back cached, so write-combined upload memory remains the default.
 fn writeback() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_SEND_WB").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_SEND_WB").is_some_and(|v| v == "1"))
 }
 
 /// Whether memory for big sends is made in steps of [`STEP`] instead of by
-/// doubles (`VICTORY_SEND_FINE=1`; off by default). While the world loads, one
+/// doubles (`MIRANDA_SEND_FINE=1`; off by default). While the world loads, one
 /// submission can send more than 1 GiB: by doubles 1,448 MB took 2 GiB of
 /// commit, when Windows had little left (2026-11-28), and more than 2 GiB
 /// would ask for 4 GiB.
 fn fine() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_SEND_FINE").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_SEND_FINE").is_some_and(|v| v == "1"))
 }
 
 /// The step of big sends' memory with [`fine`], which is also the size up to

@@ -142,7 +142,7 @@ fn parse(file: &str) -> Result<Bindings, String> {
 }
 
 fn load() -> Option<Bindings> {
-    let file = std::env::var_os("VICTORY_MNK_BINDINGS")?;
+    let file = std::env::var_os("MIRANDA_MNK_BINDINGS")?;
     match std::fs::read_to_string(file)
         .map_err(|e| e.to_string())
         .and_then(|s| parse(&s))
@@ -454,7 +454,7 @@ pub(super) fn sample() -> Option<PadState> {
     let b = config()?;
     shortcuts_off();
     static RELEASE: Mutex<Release> = Mutex::new(Release { free: false, esc: false, click: false, swallow: false });
-    // The scripted keys (`VICTORY_KEYS`, `VICTORY_KEYS_UNTIL_WORLD`) are held as the
+    // The scripted keys (`MIRANDA_KEYS`, `MIRANDA_KEYS_UNTIL_WORLD`) are held as the
     // player's own are: while MOUSE AND KEYBOARD is on, this pad is the keyboard's only way
     // into the game, and a scripted Enter would otherwise press nothing.
     let scripted = super::host::scripted();

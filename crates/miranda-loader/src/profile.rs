@@ -1,6 +1,6 @@
-//! Where the process's time goes: `VICTORY_PROFILE=<from>,<to>,<ms>,<file>`
+//! Where the process's time goes: `MIRANDA_PROFILE=<from>,<to>,<ms>,<file>`
 //! samples the stacks of the busiest threads every `<ms>` milliseconds
-//! between two times (seconds, as `VICTORY_STACKS`), and writes them counted
+//! between two times (seconds, as `MIRANDA_STACKS`), and writes them counted
 //! to `<file>` at the end (several of them, one after another, with `;`
 //! between). A thread that waits is sampled like one that
 //! runs: its top frame says which (`ntdll`'s system calls).
@@ -27,7 +27,7 @@ const BUSIEST: usize = 28;
 /// How often they are chosen anew.
 const CHOOSE: Duration = Duration::from_secs(1);
 
-/// What `VICTORY_PROFILE` says: from, to, every, the file.
+/// What `MIRANDA_PROFILE` says: from, to, every, the file.
 fn asked(list: &str) -> Option<(Duration, Duration, Duration, String)> {
     let mut parts = list.splitn(4, ',');
     let mut seconds = || parts.next()?.trim().parse::<f64>().ok();
@@ -58,10 +58,10 @@ fn cpu(thread: HANDLE) -> u64 {
     of(&t[2]) + of(&t[3])
 }
 
-/// Reads `VICTORY_PROFILE` and, if set, starts the thread that samples.
+/// Reads `MIRANDA_PROFILE` and, if set, starts the thread that samples.
 /// `phase` is asked at each round.
 pub fn profile_on_schedule(phase: fn() -> u32) {
-    let Ok(list) = std::env::var("VICTORY_PROFILE") else {
+    let Ok(list) = std::env::var("MIRANDA_PROFILE") else {
         return;
     };
     let start = Instant::now();

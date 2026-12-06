@@ -161,7 +161,7 @@ enum Arena {
 
 /// Whether the host copies of big title buffers are in the card's own
 /// memory (on by default since run 75 showed it holds: the BVH skinning
-/// list went from 50.5 to 4.5 ms on the card; `VICTORY_CARD_BUFFERS=0`
+/// list went from 50.5 to 4.5 ms on the card; `MIRANDA_CARD_BUFFERS=0`
 /// keeps every copy in the PC's memory, as before. Read when a copy is
 /// made, so it takes a fresh start).
 ///
@@ -192,7 +192,7 @@ enum Arena {
 /// range holds its piece (before: never).
 pub(crate) fn cards() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_CARD_BUFFERS").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_CARD_BUFFERS").is_none_or(|v| v != "0"))
 }
 
 /// Default `(min_mb, max_mb)` for [`card_limits`] chosen from the adapter's
@@ -230,8 +230,8 @@ fn default_card_limits_mb(local_vram_budget: Option<u64>) -> (u64, u64) {
 }
 
 /// Resolve `(min_bytes, max_bytes)` from the adapter's local VRAM budget and
-/// optional explicit MiB overrides from `VICTORY_CARD_BUFFERS_MIN_MB` /
-/// `VICTORY_CARD_BUFFERS_MB`.
+/// optional explicit MiB overrides from `MIRANDA_CARD_BUFFERS_MIN_MB` /
+/// `MIRANDA_CARD_BUFFERS_MB`.
 fn resolve_card_limits(
     local_vram_budget: Option<u64>,
     min_mb_override: Option<u64>,
@@ -247,7 +247,7 @@ fn resolve_card_limits(
 /// The smallest title buffer whose copy goes to the card's memory, and the
 /// most bytes of such copies (their "before" twins not counted: a copy
 /// shaders write takes its size twice), both in bytes:
-/// `VICTORY_CARD_BUFFERS_MIN_MB` and `VICTORY_CARD_BUFFERS_MB`.
+/// `MIRANDA_CARD_BUFFERS_MIN_MB` and `MIRANDA_CARD_BUFFERS_MB`.
 /// Defaults scale with the adapter's local VRAM budget (16 MiB / 512 MiB on
 /// `<= 12 GiB` budgets, 4 MiB / 2048 MiB on 16 GB cards, 1 MiB / up to 8192 MiB
 /// on `>= 20 GiB` budgets), and explicit env vars always override.
@@ -258,15 +258,15 @@ fn card_limits() -> (u64, u64) {
         let vram_budget = crate::host::host().and_then(|h| h.video_memory()).map(|[budget, ..]| budget);
         let (mut min_bytes, max_bytes) = resolve_card_limits(
             vram_budget,
-            env_mb("VICTORY_CARD_BUFFERS_MIN_MB"),
-            env_mb("VICTORY_CARD_BUFFERS_MB"),
+            env_mb("MIRANDA_CARD_BUFFERS_MIN_MB"),
+            env_mb("MIRANDA_CARD_BUFFERS_MB"),
         );
-        // `VICTORY_CARD_BUFFERS_MIN_KB` (after fxceless c36971b2) says the
+        // `MIRANDA_CARD_BUFFERS_MIN_KB` (after fxceless c36971b2) says the
         // least size in KiB, so that it can go under 1 MiB: 64 is every title
         // buffer. Copies under 1 MiB are nearly all there are and few bytes;
         // in the PC's memory every load, store and atomic a shader does on
         // them crosses the bus.
-        if let Some(kib) = std::env::var("VICTORY_CARD_BUFFERS_MIN_KB").ok().and_then(|v| v.trim().parse::<u64>().ok())
+        if let Some(kib) = std::env::var("MIRANDA_CARD_BUFFERS_MIN_KB").ok().and_then(|v| v.trim().parse::<u64>().ok())
             && kib > 0
         {
             min_bytes = kib << 10;
@@ -289,7 +289,7 @@ static CARD_BYTES: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
 /// Whether the texture queue leaves room on the card for the card copies
 /// of title buffers that are not made yet
-/// (`VICTORY_CARD_ROOM_FOR_BUFFERS=1`; off by default).
+/// (`MIRANDA_CARD_ROOM_FOR_BUFFERS=1`; off by default).
 ///
 /// The copies are made in one burst when the world loads (run 189: 94 of
 /// its 95 within two seconds, right before the first world frame), and
@@ -308,7 +308,7 @@ static CARD_BYTES: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 /// burst left of the limit (87 MB of 1,024 in run 189).
 ///
 /// On by default from the build after run 199
-/// (`VICTORY_CARD_ROOM_FOR_BUFFERS=0`: off, as before). Run 193 had it on and still made 31 copies of 95: the copies
+/// (`MIRANDA_CARD_ROOM_FOR_BUFFERS=0`: off, as before). Run 193 had it on and still made 31 copies of 95: the copies
 /// and the world's render targets (+1,603 MB) arrive in the same first
 /// world frame and raced for the 448 MB left under the line, and a copy
 /// turned down is not asked for again (`lookup` asks once), while its room
@@ -318,7 +318,7 @@ static CARD_BYTES: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 /// and the room of a copy turned down is given up ([`CARD_REFUSED`]).
 fn card_room_kept_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_CARD_ROOM_FOR_BUFFERS").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_CARD_ROOM_FOR_BUFFERS").is_none_or(|v| v != "0"))
 }
 
 /// Title buffers big enough for a copy in the card's memory that were
@@ -424,7 +424,7 @@ fn card_for(size: u64) -> Option<ID3D12Resource> {
 }
 
 /// Whether every title buffer's copy has two sides, however small
-/// (`VICTORY_CARD_ALL=1`; off by default).
+/// (`MIRANDA_CARD_ALL=1`; off by default).
 ///
 /// A copy with one side, in the PC's memory, is what the card reads while
 /// our refreshes write it: a submission that is prepared changes it under
@@ -434,7 +434,7 @@ fn card_for(size: u64) -> Option<ID3D12Resource> {
 /// sides), and so are the bytes put in beside shaders' writes.
 fn card_all() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_CARD_ALL").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_CARD_ALL").is_some_and(|v| v == "1"))
 }
 
 /// [`card_for`] in the card's own memory.
@@ -499,7 +499,7 @@ fn card_room_for(size: u64) -> Option<ID3D12Resource> {
 }
 
 /// The most bytes of windows outside buffers whose copies go to the card's
-/// memory (`VICTORY_CARD_WINDOWS_MB`; 0, the default, none).
+/// memory (`MIRANDA_CARD_WINDOWS_MB`; 0, the default, none).
 ///
 /// Windows are two thirds of the PC memory the card shares (run 104: 861
 /// windows, 3,552 MB of 5,400), and every draw that takes vertices, indices
@@ -520,7 +520,7 @@ fn card_room_for(size: u64) -> Option<ID3D12Resource> {
 fn window_card_most() -> u64 {
     static MOST: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *MOST.get_or_init(|| {
-        let asked = std::env::var("VICTORY_CARD_WINDOWS_MB").ok().and_then(|v| v.trim().parse::<u64>().ok());
+        let asked = std::env::var("MIRANDA_CARD_WINDOWS_MB").ok().and_then(|v| v.trim().parse::<u64>().ok());
         let budget = || crate::host::host().and_then(|h| h.video_memory()).map(|[budget, ..]| budget);
         let mb = asked.unwrap_or_else(|| default_window_card_mb(budget()));
         tracing::info!(window_card_mb = mb, asked = asked.is_some(), "card room for windows");
@@ -563,11 +563,11 @@ static ARENA_CARD_BYTES: AtomicU64 = AtomicU64::new(0);
 /// Bytes alive of arenas whose card side is in the PC's memory instead.
 static ARENA_SPILLED_BYTES: AtomicU64 = AtomicU64::new(0);
 
-/// The most [`ARENA_CARD_BYTES`] may come to: 4 GiB unless `VICTORY_MEMORY_CARD_MB` says otherwise.
+/// The most [`ARENA_CARD_BYTES`] may come to: 4 GiB unless `MIRANDA_MEMORY_CARD_MB` says otherwise.
 fn arena_card_most() -> u64 {
     static MOST: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *MOST.get_or_init(|| {
-        let mb = std::env::var("VICTORY_MEMORY_CARD_MB").ok().and_then(|v| v.trim().parse::<u64>().ok());
+        let mb = std::env::var("MIRANDA_MEMORY_CARD_MB").ok().and_then(|v| v.trim().parse::<u64>().ok());
         mb.unwrap_or(4096) << 20
     })
 }
@@ -604,7 +604,7 @@ fn window_card_for(size: u64) -> Option<ID3D12Resource> {
 }
 
 /// The most bytes of windows outside buffers that lie in the card's memory
-/// and are filled by the CPU through the bus (`VICTORY_WINDOWS_BAR_MB`; 0, the
+/// and are filled by the CPU through the bus (`MIRANDA_WINDOWS_BAR_MB`; 0, the
 /// default, none): one buffer (`D3D12_HEAP_TYPE_GPU_UPLOAD`), no CPU's side, no
 /// copy to send and no list of changes, unlike [`window_card_most`]. The CPU
 /// only writes them, as no shader is declared to write a window; if one were,
@@ -617,7 +617,7 @@ fn window_card_for(size: u64) -> Option<ID3D12Resource> {
 fn window_mapped_most() -> u64 {
     static MOST: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *MOST.get_or_init(|| {
-        std::env::var("VICTORY_WINDOWS_BAR_MB").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0) << 20
+        std::env::var("MIRANDA_WINDOWS_BAR_MB").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0) << 20
     })
 }
 
@@ -649,13 +649,13 @@ fn window_mapped_for(size: u64) -> Option<(ID3D12Resource, *mut u8)> {
 }
 
 /// Whether windows outside buffers have two sides too, so that submissions
-/// in the air read the bytes they were prepared with (`VICTORY_WINDOWS_OWN=1`;
+/// in the air read the bytes they were prepared with (`MIRANDA_WINDOWS_OWN=1`;
 /// off by default: it takes the windows' bytes again, 3.3 GB in capture
 /// replay2, and what changes in them under submissions in the air is what the
 /// title's CPU writes, which it does not while they read it).
 fn windows_own() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_WINDOWS_OWN").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_WINDOWS_OWN").is_some_and(|v| v == "1"))
 }
 
 /// [`window_card_for`] in the card's own memory.
@@ -1097,7 +1097,7 @@ mod card_tests {
 
 /// Whether the copy-back of what shaders wrote runs on a thread of its own,
 /// beside the submitting thread and outside the submission lock
-/// (`VICTORY_RELAY=1` or `2`; off by default; not with kept snapshots,
+/// (`MIRANDA_RELAY=1` or `2`; off by default; not with kept snapshots,
 /// [`keeps`]). `crate::host::relay` says what it does; here it changes
 /// what a copy keeps:
 ///
@@ -1113,12 +1113,12 @@ mod card_tests {
 ///   had not received from bytes the card wrote.
 pub(crate) fn relay() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    // On by default (stage 2, `crate::host::relay_exact`); `VICTORY_RELAY=0`
+    // On by default (stage 2, `crate::host::relay_exact`); `MIRANDA_RELAY=0`
     // turns it off, `=1` asks for the first stage.
     // The crate's own tests run without it unless they ask: several of
     // them look at title memory right after a submission, which the
     // relay's landing thread may still be writing.
-    *ON.get_or_init(|| std::env::var("VICTORY_RELAY").map_or(!cfg!(test), |v| v == "1" || v == "2") && !keeps())
+    *ON.get_or_init(|| std::env::var("MIRANDA_RELAY").map_or(!cfg!(test), |v| v == "1" || v == "2") && !keeps())
 }
 
 /// The submission being prepared (its number among those started): what
@@ -1528,7 +1528,7 @@ fn pooled(n: usize) -> Vec<u8> {
     v
 }
 
-/// How many snapshot buffers are kept (`VICTORY_SNAPSHOT_POOL`; `8`: as
+/// How many snapshot buffers are kept (`MIRANDA_SNAPSHOT_POOL`; `8`: as
 /// before).
 ///
 /// A frame gives some 330 ranges of copies in the PC's memory to shaders, and
@@ -1539,7 +1539,7 @@ fn pooled(n: usize) -> Vec<u8> {
 /// [`Shadow::writing`]), and the page faults of filling it.
 fn snapshots_kept() -> usize {
     static MOST: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    *MOST.get_or_init(|| std::env::var("VICTORY_SNAPSHOT_POOL").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(1024))
+    *MOST.get_or_init(|| std::env::var("MIRANDA_SNAPSHOT_POOL").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(1024))
 }
 
 /// Returns a snapshot buffer to the pool: at most [`snapshots_kept`] kept,
@@ -1710,7 +1710,7 @@ unsafe fn copy_wide(src: *const u8, dst: *mut u8, len: usize) {
 
 /// Whether the snapshots of a submission's shader-written ranges, and the
 /// compare that finds what the shaders wrote, run on several threads
-/// across ranges (`VICTORY_WIDE_BACK=1`; off by default).
+/// across ranges (`MIRANDA_WIDE_BACK=1`; off by default).
 ///
 /// Both ran range by range on the submitting thread, a range on several
 /// threads only if it was 16 MiB or more. The ranges left on the CPU's side
@@ -1731,8 +1731,8 @@ unsafe fn copy_wide(src: *const u8, dst: *mut u8, len: usize) {
 /// lists only afterwards).
 pub(crate) fn wide_back() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    // On by default; `VICTORY_WIDE_BACK=0` turns it off.
-    *ON.get_or_init(|| std::env::var_os("VICTORY_WIDE_BACK").is_none_or(|v| v != "0"))
+    // On by default; `MIRANDA_WIDE_BACK=0` turns it off.
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_WIDE_BACK").is_none_or(|v| v != "0"))
 }
 
 type Job = Box<dyn FnOnce() + Send>;
@@ -1785,7 +1785,7 @@ fn now_us() -> u64 {
 
 static HOT_US: AtomicU64 = AtomicU64::new(u64::MAX);
 
-/// `VICTORY_PASSES_HOT` (read here; microseconds, `0` by default: off, as
+/// `MIRANDA_PASSES_HOT` (read here; microseconds, `0` by default: off, as
 /// before): while a submission is prepared ([`hot`], from its start to its
 /// end) the helpers are woken at its start, and an idle one waits awake for
 /// the next pass instead of sleeping, up to this long after the last work
@@ -1809,7 +1809,7 @@ pub(crate) fn passes_hot_us() -> u64 {
     if v != u64::MAX {
         return v;
     }
-    let v = std::env::var("VICTORY_PASSES_HOT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+    let v = std::env::var("MIRANDA_PASSES_HOT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
     HOT_US.store(v, Ordering::Relaxed);
     v
 }
@@ -1856,12 +1856,12 @@ fn stay_awake(workers: &Workers) -> bool {
         && now_us().saturating_sub(workers.busy_at.load(Ordering::Relaxed)) < most
 }
 
-/// Waits awake until `there` says so, `VICTORY_WIDE_SPIN` microseconds at
+/// Waits awake until `there` says so, `MIRANDA_WIDE_SPIN` microseconds at
 /// most (0, the default: not at all): asleep, a thread is woken in 50 us and
 /// more, 95 times a frame.
 fn spin(there: impl Fn() -> bool) {
     static MOST: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-    let most = *MOST.get_or_init(|| std::env::var("VICTORY_WIDE_SPIN").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0));
+    let most = *MOST.get_or_init(|| std::env::var("MIRANDA_WIDE_SPIN").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0));
     spin_for(most, there);
 }
 
@@ -1879,7 +1879,7 @@ pub(crate) fn spin_for(most: u64, there: impl Fn() -> bool) {
     }
 }
 
-/// `VICTORY_WAIT_SPIN=<microseconds>` (0, the default: not at all): how long
+/// `MIRANDA_WAIT_SPIN=<microseconds>` (0, the default: not at all): how long
 /// the thread that spread work over helpers ([`wide`], `crate::land`'s
 /// pools) waits awake for the last of it before it sleeps.
 ///
@@ -1888,17 +1888,17 @@ pub(crate) fn spin_for(most: u64, there: impl Fn() -> bool) {
 /// share, and then sleeps until a helper is done with its last piece, which
 /// is microseconds away more often than not; woken, it is not running for 50
 /// us and more (2 to 4 ms a frame of "woken, not running yet" on the frame's
-/// chain, timeline of 2026-11-27). `VICTORY_WIDE_SPIN` keeps the helpers awake
+/// chain, timeline of 2026-11-27). `MIRANDA_WIDE_SPIN` keeps the helpers awake
 /// too, after every job, on cores the title's threads want; this is the one
 /// waiting thread, for a bounded time, and only while helpers are at work.
 pub(crate) fn wait_spin() -> u64 {
     static MOST: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *MOST.get_or_init(|| {
-        let most = std::env::var("VICTORY_WAIT_SPIN").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0u64).min(2000);
+        let most = std::env::var("MIRANDA_WAIT_SPIN").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0u64).min(2000);
         if most > 0 {
             tracing::info!(
                 micros = most,
-                "the thread that spreads work over helpers waits awake for the last of it (VICTORY_WAIT_SPIN)"
+                "the thread that spreads work over helpers waits awake for the last of it (MIRANDA_WAIT_SPIN)"
             );
         }
         most
@@ -1906,7 +1906,7 @@ pub(crate) fn wait_spin() -> u64 {
 }
 
 /// How many threads are kept for [`wide`]: three eighths of the logical processors, 2 to 8
-/// (`VICTORY_WIDE_THREADS=<n>`, 1 to 32, in its place). A quarter of them, 2 to 6, until
+/// (`MIRANDA_WIDE_THREADS=<n>`, 1 to 32, in its place). A quarter of them, 2 to 6, until
 /// 2026-11-27: on 16 logical processors 4 threads; with 8, the opening's cutscenes had 13
 /// seconds of 256 at 40 ms a frame or more in place of 28, and the stretch in which a scene
 /// streams in 38.9 ms a frame in place of 41.6 (runs v5q, v6q; gameplay not measured, the
@@ -1917,11 +1917,11 @@ fn wide_threads() -> usize {
     // thousands of times a frame. An affinity changed during a run isn't seen.
     static THREADS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *THREADS.get_or_init(|| {
-        let asked = asked_wide_threads(std::env::var("VICTORY_WIDE_THREADS").ok().as_deref());
+        let asked = asked_wide_threads(std::env::var("MIRANDA_WIDE_THREADS").ok().as_deref());
         if let Some(n) = asked {
             tracing::info!(
                 n,
-                "threads kept for refreshes on several threads (VICTORY_WIDE_THREADS)"
+                "threads kept for refreshes on several threads (MIRANDA_WIDE_THREADS)"
             );
         }
         wide_threads_of(
@@ -1931,7 +1931,7 @@ fn wide_threads() -> usize {
     })
 }
 
-/// `VICTORY_WIDE_THREADS`'s value as a count, 1 to 32. Pure, for testing.
+/// `MIRANDA_WIDE_THREADS`'s value as a count, 1 to 32. Pure, for testing.
 fn asked_wide_threads(value: Option<&str>) -> Option<usize> {
     Some(value?.trim().parse::<usize>().ok()?.clamp(1, 32))
 }
@@ -2234,7 +2234,7 @@ pub(crate) fn wide_each(n: usize, work: impl Fn(usize) + Send + Sync + 'static) 
     wide(jobs);
 }
 
-/// `VICTORY_WIDE_CHUNK=<n>` (1, the default: as before): a submission's
+/// `MIRANDA_WIDE_CHUNK=<n>` (1, the default: as before): a submission's
 /// refreshes of copies go to the kept threads `n` at a time, and a thread is
 /// woken for every `n` of them ([`wide_each_from`]).
 ///
@@ -2246,9 +2246,9 @@ pub(crate) fn wide_chunk() -> usize {
     static CHUNK: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *CHUNK.get_or_init(|| {
         let chunk =
-            std::env::var("VICTORY_WIDE_CHUNK").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(1usize).clamp(1, 256);
+            std::env::var("MIRANDA_WIDE_CHUNK").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(1usize).clamp(1, 256);
         if chunk > 1 {
-            tracing::info!(chunk, "refreshes of copies go to the kept threads several at a time (VICTORY_WIDE_CHUNK)");
+            tracing::info!(chunk, "refreshes of copies go to the kept threads several at a time (MIRANDA_WIDE_CHUNK)");
         }
         chunk
     })
@@ -2473,7 +2473,7 @@ static BACK_CLASS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
 
 /// For the frame-rate line: where the CPU's search for shader writes goes
 /// (per frame). A copy of a title buffer can go to the card's memory,
-/// where the card does the search (`VICTORY_CARD_BUFFERS_MIN_MB`); a
+/// where the card does the search (`MIRANDA_CARD_BUFFERS_MIN_MB`); a
 /// window outside buffers cannot as the code stands.
 pub(crate) fn back_line(frames: f64) {
     let c: Vec<f64> = BACK_CLASS.iter().map(|c| c.swap(0, Ordering::Relaxed) as f64 / frames).collect();
@@ -2484,7 +2484,7 @@ pub(crate) fn back_line(frames: f64) {
     tracing::info!(
         "shader writes looked for on the CPU per frame: {:.1} MB compared in {:.0} ranges of windows outside buffers ({:.1} MB \
          snapshotted), {:.1} MB in {:.0} ranges of title buffers' copies ({:.1} MB snapshotted), of them {:.1} MB in copies \
-         of 1 MiB or more (VICTORY_CARD_BUFFERS_MIN_MB=1 would have the card look there)",
+         of 1 MiB or more (MIRANDA_CARD_BUFFERS_MIN_MB=1 would have the card look there)",
         mb(c[2]),
         c[5],
         mb(c[0]),
@@ -2556,7 +2556,7 @@ mod wide_tests {
         assert_eq!(total.load(Ordering::Relaxed), 32);
     }
 
-    /// What a pass costs beyond its work (`VICTORY_PASSES_HOT`): passes of
+    /// What a pass costs beyond its work (`MIRANDA_PASSES_HOT`): passes of
     /// as many pieces as there are threads, each 20 us of work, with 300 us
     /// of the submitting thread's own work between them (as between a
     /// submission's passes), as before (the helpers asleep between passes)
@@ -2568,8 +2568,8 @@ mod wide_tests {
         const WORK: u64 = 20;
         const PASSES: usize = 400;
         let pieces = super::wide_threads() + 1;
-        // `VICTORY_BENCH_LOAD=n`: n threads busy beside, as the title's are.
-        let load: usize = std::env::var("VICTORY_BENCH_LOAD").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        // `MIRANDA_BENCH_LOAD=n`: n threads busy beside, as the title's are.
+        let load: usize = std::env::var("MIRANDA_BENCH_LOAD").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let busy_threads: Vec<_> = (0..load)
             .map(|_| {
@@ -2842,7 +2842,7 @@ fn changed_runs(now: &[u8], was: &[u8]) -> Vec<(usize, usize)> {
 const KERNEL_PAGE: usize = 4096;
 
 /// Whether a refresh looks if what counts as written is only what a landing
-/// put there, and then sends nothing of it up (`VICTORY_LAND_ECHO=0`: it copies
+/// put there, and then sends nothing of it up (`MIRANDA_LAND_ECHO=0`: it copies
 /// and sends it, as before).
 ///
 /// What shaders wrote comes down, goes into title memory and into the CPU's
@@ -2854,7 +2854,7 @@ const KERNEL_PAGE: usize = 4096;
 /// landing was noted in are compared, 4 KiB at a time: a page that is not the
 /// same goes up whole, as before, and so does every other.
 fn land_echo() -> bool {
-    crate::toggled!("VICTORY_LAND_ECHO")
+    crate::toggled!("MIRANDA_LAND_ECHO")
 }
 
 /// Since the last frame-rate line: bytes found to be a landing's alone, and
@@ -2900,7 +2900,7 @@ fn is_write_combined(start: u64, len: u64) -> bool {
 
 /// Whether what shaders write into copies in the card's memory of
 /// write-combined title memory stays on the card and is not compared,
-/// fetched and merged into title memory (`VICTORY_WC_NO_BACK=1`; off by
+/// fetched and merged into title memory (`MIRANDA_WC_NO_BACK=1`; off by
 /// default: an experiment).
 ///
 /// The write-back of shader writes (`Shadow::gpu_writes`: hashes after
@@ -2925,18 +2925,18 @@ fn is_write_combined(start: u64, len: u64) -> bool {
 ///   see what shaders wrote through title memory.
 fn wc_no_back() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_WC_NO_BACK").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_WC_NO_BACK").is_some_and(|v| v == "1"))
 }
 
 /// The smallest copy whose shader writes [`wc_no_back`] leaves on the card,
-/// in bytes (`VICTORY_WC_NO_BACK_MIN_KB`, 0 unset: all). With every copy
+/// in bytes (`MIRANDA_WC_NO_BACK_MIN_KB`, 0 unset: all). With every copy
 /// left, the 4070 SUPER's cutscenes went near black (run xd-wcnoback,
 /// 2026-11-26: small results the title reads back, such as exposure, came
 /// back stale) while most of the saving is in a few ranges of hundreds of MB.
 fn wc_no_back_min() -> u64 {
     static MIN: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *MIN.get_or_init(|| {
-        std::env::var("VICTORY_WC_NO_BACK_MIN_KB").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0) * 1024
+        std::env::var("MIRANDA_WC_NO_BACK_MIN_KB").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0) * 1024
     })
 }
 
@@ -2947,7 +2947,7 @@ pub(crate) static WC_LEFT: AtomicU64 = AtomicU64::new(0);
 /// Whether a title buffer in write-combined memory gets one copy, in card
 /// memory the CPU maps (`D3D12_HEAP_TYPE_GPU_UPLOAD`: a resizable BAR, this
 /// PC's 4070 SUPER has a 16 GiB one) instead of two sides
-/// (`VICTORY_WC_BAR=1`; off by default: an experiment).
+/// (`MIRANDA_WC_BAR=1`; off by default: an experiment).
 ///
 /// Refreshes write title memory into the mapping through the bus (as they
 /// write a CPU's side now); shaders read and write the card's memory; there
@@ -2965,7 +2965,7 @@ pub(crate) static WC_LEFT: AtomicU64 = AtomicU64::new(0);
 /// stay in the PC's memory.
 fn wc_bar() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_WC_BAR").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_WC_BAR").is_some_and(|v| v == "1"))
 }
 
 /// A buffer of `size` bytes in card memory the CPU maps, for [`wc_bar`],
@@ -2994,7 +2994,7 @@ fn wc_mapped_for(size: u64) -> Option<(ID3D12Resource, *mut u8)> {
 
 /// Whether a refresh of a copy in the card's memory takes, and sends up,
 /// the dwords that title memory changed and no others
-/// (`VICTORY_SEND_CHANGED=1`; off: the 64 KiB pages written since it last
+/// (`MIRANDA_SEND_CHANGED=1`; off: the 64 KiB pages written since it last
 /// took them, whole). Off since run tile1-0: the room lost its indirect light
 /// and geometry exploded; run bis1-0, the same but for this, was right.
 ///
@@ -3028,7 +3028,7 @@ fn send_changed() -> bool {
         if crate::copystat::mode() != 0 {
             return false;
         }
-        std::env::var_os("VICTORY_SEND_CHANGED").is_some_and(|v| v != "0")
+        std::env::var_os("MIRANDA_SEND_CHANGED").is_some_and(|v| v != "0")
     })
 }
 
@@ -3044,11 +3044,11 @@ pub(crate) fn send_stats() -> [u64; 4] {
 }
 
 /// Whether what shaders wrote goes into title memory run by run
-/// ([`put_changed`]; on by default, `VICTORY_EXACT_BACK=0` writes the whole
+/// ([`put_changed`]; on by default, `MIRANDA_EXACT_BACK=0` writes the whole
 /// stretch from the first changed byte to the last, as before).
 pub(crate) fn exact_back() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_EXACT_BACK").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_EXACT_BACK").is_none_or(|v| v != "0"))
 }
 
 /// Since the last frame-rate line: pieces put back by [`put_changed`], the
@@ -3135,9 +3135,9 @@ unsafe fn word_runs_avx2(title: &[u8], held: &[u8]) -> Vec<(usize, usize)> {
 }
 
 /// Whether the pages of [`Shadow::merge_under_writes`] are compared on several
-/// threads (`VICTORY_UNDER_WIDE=0`: on the submitting one).
+/// threads (`MIRANDA_UNDER_WIDE=0`: on the submitting one).
 fn under_wide() -> bool {
-    crate::toggled!("VICTORY_UNDER_WIDE")
+    crate::toggled!("MIRANDA_UNDER_WIDE")
 }
 
 /// What shaders wrote goes into title memory from `at` on: `title` is what
@@ -3203,7 +3203,7 @@ fn put_changed(at: usize, title: &[u8], merged: &[u8]) -> usize {
 }
 
 /// For `crate::land`'s measurement: a piece as [`Shadow::card_merge_relay`]
-/// lands it without `VICTORY_LAND`: `n` bytes at `now`, `held` what the CPU's
+/// lands it without `MIRANDA_LAND`: `n` bytes at `now`, `held` what the CPU's
 /// side held, both the caller's alone.
 #[cfg(test)]
 pub(crate) fn land_as_before(start: usize, now: usize, held: usize, n: usize, title: &mut Vec<u8>) {
@@ -3488,7 +3488,7 @@ impl Drop for Shadow {
 
 /// Whether a copy's snapshot is kept from one submission to the next and
 /// only the pieces that changed in between are taken again
-/// (`VICTORY_KEEP_SNAPSHOTS=1`; off by default).
+/// (`MIRANDA_KEEP_SNAPSHOTS=1`; off by default).
 ///
 /// A snapshot is the copy's bytes before a submission, to find what its
 /// shaders wrote. Taken anew for every submission it is 1,050 MB of copying
@@ -3507,18 +3507,18 @@ impl Drop for Shadow {
 /// wrote there since.
 fn keeps() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_KEEP_SNAPSHOTS").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_KEEP_SNAPSHOTS").is_some_and(|v| v == "1"))
 }
 
 /// Bytes of the snapshots kept, and the most that may be.
 static KEPT_BYTES: AtomicU64 = AtomicU64::new(0);
-/// `VICTORY_KEEP_SNAPSHOTS_MB`, 256 unless set (it was 768: run 80, with
+/// `MIRANDA_KEEP_SNAPSHOTS_MB`, 256 unless set (it was 768: run 80, with
 /// kept snapshots beside copies in the card's memory, ran the PC out of
 /// memory in 27 s; kept snapshots are the PC's memory, all of it resident).
 fn kept_most() -> u64 {
     static MOST: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *MOST.get_or_init(|| {
-        std::env::var("VICTORY_KEEP_SNAPSHOTS_MB").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(256) << 20
+        std::env::var("MIRANDA_KEEP_SNAPSHOTS_MB").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(256) << 20
     })
 }
 
@@ -3580,7 +3580,7 @@ mod piece_tests {
 /// copy never took, and the title had not written lately, was neither
 /// merged nor a reason to settle; the refresh leaves such ranges alone, and
 /// shaders read zeros there (fxceless/victory-fork#206: missing geometry
-/// with `VICTORY_LATE_WAIT`/`VICTORY_RELAY`).
+/// with `MIRANDA_LATE_WAIT`/`MIRANDA_RELAY`).
 #[cfg(test)]
 fn stale_pages_in(base: usize, copied: &[u64], a: usize, e: usize, written: &[(usize, u64)]) -> Vec<usize> {
     (a / PAGE..e.div_ceil(PAGE))
@@ -4027,7 +4027,7 @@ impl Shadow {
             return;
         }
         // Write-combined title memory, which the title's CPU does not read
-        // (`VICTORY_WC_NO_BACK`, and always for `VICTORY_WC_BAR`'s copies,
+        // (`MIRANDA_WC_NO_BACK`, and always for `MIRANDA_WC_BAR`'s copies,
         // which the CPU would read through the bus): what shaders write stays
         // on the card.
         if (self.card.is_some() && wc_no_back() && self.len >= wc_no_back_min() || self.mapped && !self.window)
@@ -4056,7 +4056,7 @@ impl Shadow {
                     tracing::info!(
                         start = format_args!("{:#x}", self.start),
                         len = format_args!("{:#x}", self.len),
-                        "write-combined title memory: what shaders write in its copy is not copied back (VICTORY_WC_NO_BACK)"
+                        "write-combined title memory: what shaders write in its copy is not copied back (MIRANDA_WC_NO_BACK)"
                     );
                 }
                 wc
@@ -4957,7 +4957,7 @@ impl Shadow {
         to - from
     }
 
-    /// Diagnostic (`VICTORY_REFRESH_CHECK=1`; off by default): after a
+    /// Diagnostic (`MIRANDA_REFRESH_CHECK=1`; off by default): after a
     /// refresh of `[from, to)` that trusted the write watch or the guards,
     /// the first 256 bytes of every 64 KiB block of it are read from title
     /// memory and compared with the copy. A block that differs on three
@@ -4968,7 +4968,7 @@ impl Shadow {
     /// title's that arrived between the refresh and the look.
     fn refresh_check(&self, from: usize, to: usize) {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if !*ON.get_or_init(|| std::env::var_os("VICTORY_REFRESH_CHECK").is_some_and(|v| v == "1")) {
+        if !*ON.get_or_init(|| std::env::var_os("MIRANDA_REFRESH_CHECK").is_some_and(|v| v == "1")) {
             return;
         }
         const SAMPLE: usize = 256;
@@ -5003,7 +5003,7 @@ impl Shadow {
                                 refreshed = format_args!("{from:#x}..{to:#x}"),
                                 on_the_card = self.card.is_some(),
                                 window = self.window,
-                                "a host copy of title memory is stale after its refresh, three times in a row:                                  the memory changed with nothing to tell of it (VICTORY_REFRESH_CHECK=1)"
+                                "a host copy of title memory is stale after its refresh, three times in a row:                                  the memory changed with nothing to tell of it (MIRANDA_REFRESH_CHECK=1)"
                             );
                         }
                     }
@@ -5467,11 +5467,11 @@ impl Shadow {
     /// rounded up to the hash's 16-byte step. The card's buffer is the title
     /// buffer rounded up to 64 KiB, of which a title buffer of 288 bytes can
     /// give nothing back but those (after fxceless c36971b2).
-    /// `VICTORY_CARD_HASH_LEN=0`: the whole buffer.
+    /// `MIRANDA_CARD_HASH_LEN=0`: the whole buffer.
     pub(crate) fn card_hash_size(&self) -> u64 {
         static OWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let size = self.card.as_ref().map_or(self.len, |c| c.size);
-        if *OWN.get_or_init(|| std::env::var_os("VICTORY_CARD_HASH_LEN").is_none_or(|v| v != "0")) {
+        if *OWN.get_or_init(|| std::env::var_os("MIRANDA_CARD_HASH_LEN").is_none_or(|v| v != "0")) {
             self.len.next_multiple_of(16).min(size)
         } else {
             size
@@ -6015,9 +6015,9 @@ thread_local! {
     static FOUND: std::cell::RefCell<Vec<Found>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// Whether [`FOUND`] is kept (`VICTORY_QUICK_FIND=0`: not).
+/// Whether [`FOUND`] is kept (`MIRANDA_QUICK_FIND=0`: not).
 fn quick_find() -> bool {
-    crate::toggled!("VICTORY_QUICK_FIND")
+    crate::toggled!("MIRANDA_QUICK_FIND")
 }
 
 fn found_at(address: u64, len: u64) -> usize {
@@ -6208,7 +6208,7 @@ fn lookup(address: u64, len: u64, any: bool) -> Option<Arc<Shadow>> {
         // memory. Not the big ones `cards` puts in the card's memory: those
         // are read too often to stay in the PC's.
         let big = cards() && (size >= card_limits().0 || card_all());
-        // Renderer port 1 (`crate::port`, `VICTORY_PORT_CONSTANTS=1`): the
+        // Renderer port 1 (`crate::port`, `MIRANDA_PORT_CONSTANTS=1`): the
         // title's 32-bit graphics heap in place, big or not.
         if let Some(placed) = crate::port::place_for(key.0, len, false) {
             entry.shadow = Some(Arc::new(Shadow::placed(placed, key.0, len, false)));
@@ -6218,7 +6218,7 @@ fn lookup(address: u64, len: u64, any: bool) -> Option<Arc<Shadow>> {
             entry.shadow = Some(Arc::new(Shadow::placed(placed, key.0, len, false)));
             return entry.shadow.clone();
         }
-        // Write-combined memory with `VICTORY_WC_BAR`: one buffer in the card's
+        // Write-combined memory with `MIRANDA_WC_BAR`: one buffer in the card's
         // memory that the CPU maps, no CPU's side, nothing sent, and what
         // shaders write stays there ([`wc_bar`]).
         if wc_bar()
@@ -6304,7 +6304,7 @@ fn lookup(address: u64, len: u64, any: bool) -> Option<Arc<Shadow>> {
 const WINDOW: u64 = 4 << 20;
 
 /// The grid the windows of asks with a length are cut on, in bytes: 4 MiB
-/// unless `VICTORY_WINDOW_KB` names a smaller power of two (64 at least).
+/// unless `MIRANDA_WINDOW_KB` names a smaller power of two (64 at least).
 /// A window is the PC's memory, all of it, however little of it is read:
 /// 803 windows held 3.3 GB in run 60's gameplay, and all that was ever
 /// asked for in them lay within 1.6 GB. On a grid of 1 MiB or 256 KiB a
@@ -6317,7 +6317,7 @@ const WINDOW: u64 = 4 << 20;
 fn window() -> u64 {
     static GRID: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *GRID.get_or_init(|| {
-        let kb = std::env::var("VICTORY_WINDOW_KB").ok().and_then(|v| v.trim().parse::<u64>().ok());
+        let kb = std::env::var("MIRANDA_WINDOW_KB").ok().and_then(|v| v.trim().parse::<u64>().ok());
         grid(kb)
     })
 }
@@ -6332,7 +6332,7 @@ fn grid(kb: Option<u64>) -> u64 {
 }
 
 /// What an ask without a length can read past the end of its 4 MiB cell,
-/// in bytes: 2 MiB unless `VICTORY_WINDOW_REACH_KB` says otherwise (a
+/// in bytes: 2 MiB unless `MIRANDA_WINDOW_REACH_KB` says otherwise (a
 /// multiple of 64, 4096 at the most; 0: nothing, as before).
 /// A root view has no length: the console reads from its address as far as
 /// the program goes. The title binds each mesh's vertex block that way, and
@@ -6349,7 +6349,7 @@ fn grid(kb: Option<u64>) -> u64 {
 fn reach() -> u64 {
     static REACH: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *REACH.get_or_init(|| {
-        let kb = std::env::var("VICTORY_WINDOW_REACH_KB").ok().and_then(|v| v.trim().parse::<u64>().ok());
+        let kb = std::env::var("MIRANDA_WINDOW_REACH_KB").ok().and_then(|v| v.trim().parse::<u64>().ok());
         reach_of(kb)
     })
 }
@@ -6400,16 +6400,16 @@ fn window_of(address: u64, end: u64, grid: u64) -> (u64, u64) {
 /// window is the cell's tail from the ask's step on ([`TAIL_STEP`]); an ask
 /// lower in the cell later makes a longer tail, which every ask from then
 /// on takes, and the shorter one goes when nothing holds it any more.
-/// shortcut: off unless `VICTORY_WINDOW_TAILS=1`. A longer tail is another
+/// shortcut: off unless `MIRANDA_WINDOW_TAILS=1`. A longer tail is another
 /// host buffer than the shorter one: what was bound to the shorter stays
 /// right only because every list brings up to date the copy it bound
 /// (`draw.rs` keeps a root view's copy with its slot). It pays only
-/// together with `VICTORY_WINDOW_KB` below 4096: on the 4 MiB grid an ask
+/// together with `MIRANDA_WINDOW_KB` below 4096: on the 4 MiB grid an ask
 /// with a length in the same cell makes the whole cell's window, and the
 /// tail is that.
 fn tails() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_WINDOW_TAILS").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_WINDOW_TAILS").is_some_and(|v| v == "1"))
 }
 
 /// Tails begin on multiples of this. A longer tail is a new host buffer,
@@ -6686,7 +6686,7 @@ fn exact_bucket(len: u64) -> u64 {
 
 /// Host allocation size [`exact`] uses for `len` bytes under the current
 /// pooling policy (`exact_bucket(len)` when pooled, `len.next_multiple_of(256)`
-/// when `VICTORY_EXACT_POOL_MB=0`).
+/// when `MIRANDA_EXACT_POOL_MB=0`).
 #[cfg(test)]
 pub(crate) fn exact_alloc_size(len: u64) -> u64 {
     if exact_pool_limit() > 0 {
@@ -6697,7 +6697,7 @@ pub(crate) fn exact_alloc_size(len: u64) -> u64 {
 }
 
 /// Byte budget for quarantined + ready recycled buffers in [`exact`]
-/// (`VICTORY_EXACT_POOL_MB`; `0` disables pooling and bucket rounding; unset
+/// (`MIRANDA_EXACT_POOL_MB`; `0` disables pooling and bucket rounding; unset
 /// defaults to 256 MiB under limited host RAM, else 320 MiB).
 fn exact_pool_limit_from(limited_ram: bool, override_mb: Option<u64>) -> u64 {
     match override_mb {
@@ -6710,7 +6710,7 @@ fn exact_pool_limit_from(limited_ram: bool, override_mb: Option<u64>) -> u64 {
 fn exact_pool_limit() -> u64 {
     static LIMIT: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *LIMIT.get_or_init(|| {
-        let asked = std::env::var("VICTORY_EXACT_POOL_MB")
+        let asked = std::env::var("MIRANDA_EXACT_POOL_MB")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok());
         exact_pool_limit_from(crate::residency::limited_host_ram(), asked)
@@ -7154,7 +7154,7 @@ pub(crate) fn exact_line(frames: f64) {
     }
     let (kept, quarantined, pooled_bytes) = EXACT.snapshot();
     tracing::info!(
-        "buffer views off their copy's elements (they were refused and read zeros; VICTORY_VIEW_BYTES=0 refuses them again): \
+        "buffer views off their copy's elements (they were refused and read zeros; MIRANDA_VIEW_BYTES=0 refuses them again): \
          {:.1} asked for per frame, {:.1} new + {:.1} recycled copies per frame, {kept} kept ({quarantined} quarantined, {} MiB pooled)",
         asked as f64 / frames,
         made as f64 / frames,

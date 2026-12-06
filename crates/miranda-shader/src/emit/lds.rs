@@ -11,7 +11,7 @@
 //!   per-thread slots across all active group dimensions (`base + linear(tid) + off`) with
 //!   proper alignment and non-overlapping footprints across clusters.
 //!   Pure write-only regions also require Refinement A or B by default; the legacy write-only
-//!   shortcut stays behind the opt-in 32-lane `VICTORY_LDS_WRITE_ONLY_OK=1` switch.
+//!   shortcut stays behind the opt-in 32-lane `MIRANDA_LDS_WRITE_ONLY_OK=1` switch.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -172,7 +172,7 @@ thread_local! {
     static LAST_RESORT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Runs `f` (a translation) with the write-only shortcut on, as `VICTORY_LDS_WRITE_ONLY_OK=1`
+/// Runs `f` (a translation) with the write-only shortcut on, as `MIRANDA_LDS_WRITE_ONLY_OK=1`
 /// has it: what a wave64 compute program falls back to on a 32-lane host when the proof the
 /// analysis asks for is missing and the program would otherwise be dropped (issue #1435).
 pub(super) fn with_last_resort<T>(f: impl FnOnce() -> T) -> T {
@@ -182,7 +182,7 @@ pub(super) fn with_last_resort<T>(f: impl FnOnce() -> T) -> T {
     out
 }
 
-/// `VICTORY_LDS_LAST_RESORT=1`: a wave64 program the analysis refuses on a 32-lane host is tried
+/// `MIRANDA_LDS_LAST_RESORT=1`: a wave64 program the analysis refuses on a 32-lane host is tried
 /// again with the write-only shortcut ([`with_last_resort`]), the rule before #43: two writes in
 /// one lane-branch region are taken not to hit the same dword from both halves of the console
 /// wave. Refusals the shortcut does not cover (a barrier or an unhandled LDS instruction in such
@@ -195,7 +195,7 @@ pub(super) fn with_last_resort<T>(f: impl FnOnce() -> T) -> T {
 /// them dropped), which the shortcut had been taking first (check of 2026-11-28, log 193653).
 pub(super) fn last_resort_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    !EXACT_ONLY.get() && *ON.get_or_init(|| std::env::var_os("VICTORY_LDS_LAST_RESORT").is_some_and(|v| v == "1"))
+    !EXACT_ONLY.get() && *ON.get_or_init(|| std::env::var_os("MIRANDA_LDS_LAST_RESORT").is_some_and(|v| v == "1"))
 }
 
 thread_local! {
@@ -211,7 +211,7 @@ pub(super) fn without_last_resort<T>(f: impl FnOnce() -> T) -> T {
     out
 }
 
-/// Opt-in 32-lane host compatibility switch (`VICTORY_LDS_WRITE_ONLY_OK=1`) that restores the
+/// Opt-in 32-lane host compatibility switch (`MIRANDA_LDS_WRITE_ONLY_OK=1`) that restores the
 /// legacy write-only shortcut for `!all` regions with no plain `ds_read*` (including non-plain-read
 /// LDS atomics and shared-base write-only regions). Always disabled on non-32-lane hosts.
 fn lds_write_only_ok() -> bool {
@@ -225,7 +225,7 @@ fn lds_write_only_ok() -> bool {
     if let Some(enabled) = TEST_LDS_WRITE_ONLY_OK.get() {
         return enabled;
     }
-    std::env::var_os("VICTORY_LDS_WRITE_ONLY_OK").is_some_and(|v| v == "1")
+    std::env::var_os("MIRANDA_LDS_WRITE_ONLY_OK").is_some_and(|v| v == "1")
 }
 
 /// Computes per-block `(meet_before, meet_before_exit)` barrier placements for LDS regions in a
@@ -427,7 +427,7 @@ pub(super) fn analyze(
         } else if writes[r] && !has_rmw[r] {
             // Pure write-only `!all` regions require positive proof (Refinement A with
             // group-uniform stored data, or Refinement B lane-private slots) by default;
-            // the legacy write-only shortcut stays strictly behind `VICTORY_LDS_WRITE_ONLY_OK=1`.
+            // the legacy write-only shortcut stays strictly behind `MIRANDA_LDS_WRITE_ONLY_OK=1`.
             let disjoint_ok = !region_has_cycle[r] && region_disjoint_ranges(&region_accesses[r]);
             let safe = disjoint_ok || region_lane_private(&region_accesses[r], cs.threads);
             if !safe {
@@ -2656,7 +2656,7 @@ mod tests {
         assert_eq!(lowered_wave(&if_v0_lt_s0(&u24), [64, 1, 1], 1), 32);
 
         // Overlapping stride-1 `ds_write_b32` at `s1 + tid` is refused by default and
-        // allowed only under opt-in `VICTORY_LDS_WRITE_ONLY_OK=1` on a 32-lane host.
+        // allowed only under opt-in `MIRANDA_LDS_WRITE_ONLY_OK=1` on a 32-lane host.
         let mut write_only = vec![v_add_nc_sv(2, 1, 0), v_mov_k(3, 5)]; // s1 + tid (stride 1, b32)
         write_only.extend(ds_write_b32(2, 3, 0));
         write_only.extend(store_uav(3));
@@ -3030,7 +3030,7 @@ mod tests {
     #[test]
     fn write_only_ok_flag_handles_atomics_without_plain_read_and_four_kernels() {
         // 1. Shared-address LDS atomic with NO plain ds_read* in the `!all` region:
-        //    default refuses (64); opt-in VICTORY_LDS_WRITE_ONLY_OK=1 on 32-lane host accepts (32);
+        //    default refuses (64); opt-in MIRANDA_LDS_WRITE_ONLY_OK=1 on 32-lane host accepts (32);
         //    non-32-lane host keeps refusing even with the opt-in flag set.
         let mut shared_add = vec![v_mov_k(2, 0), v_mov_k(3, 1)];
         shared_add.extend(ds_add_u32(2, 3, 0));
@@ -3067,7 +3067,7 @@ mod tests {
         }
 
         // 2. Shared-address LDS atomic WITH an explicit plain ds_read_b32 in the same `!all`
-        //    region MUST stay refused (64) even with VICTORY_LDS_WRITE_ONLY_OK=1.
+        //    region MUST stay refused (64) even with MIRANDA_LDS_WRITE_ONLY_OK=1.
         let mut atomic_plus_read = vec![v_mov_k(2, 0), v_mov_k(3, 1)];
         atomic_plus_read.extend(ds_add_u32(2, 3, 0));
         atomic_plus_read.extend(ds_read_b32(4, 2, 0));
@@ -3162,7 +3162,7 @@ mod tests {
             });
         }
 
-        // 4. Divergent s_barrier and unhandled ds_nop stay refused even under VICTORY_LDS_WRITE_ONLY_OK=1.
+        // 4. Divergent s_barrier and unhandled ds_nop stay refused even under MIRANDA_LDS_WRITE_ONLY_OK=1.
         let mut bar_write = vec![v_mov_k(2, 0), v_mov_k(3, 1)];
         bar_write.extend(ds_write_b32(2, 3, 0));
         bar_write.push(0xBF8A_0000); // s_barrier

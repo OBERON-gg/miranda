@@ -7,7 +7,7 @@
 //! on the card after the call has returned, so the title can read the slot
 //! before it holds this structure's size and copy over its neighbours.
 //!
-//! With `VICTORY_BVH_SIZE_ANSWER` (on unless `0`, and with the builder's
+//! With `MIRANDA_BVH_SIZE_ANSWER` (on unless `0`, and with the builder's
 //! stages enabled), the two builder methods involved are wrapped without
 //! changing what the builder runs. The prebuild-info wrapper remembers the
 //! maximum result size the builder told the title for each input shape. At
@@ -16,7 +16,7 @@
 //! into those slots are kept out of title memory ([`keep_answers`]); a slot
 //! asked for another kind of information belongs to the builder again.
 //!
-//! `VICTORY_BVH_SIZE_ANSWER=0` binds the builder's own methods and leaves
+//! `MIRANDA_BVH_SIZE_ANSWER=0` binds the builder's own methods and leaves
 //! its stores alone.
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
@@ -24,7 +24,7 @@ use std::ffi::c_void;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
-/// `VICTORY_BVH_SIZE_ANSWER`'s meaning: on unless `0`.
+/// `MIRANDA_BVH_SIZE_ANSWER`'s meaning: on unless `0`.
 pub fn parse_answers(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
 }
@@ -32,7 +32,7 @@ pub fn parse_answers(value: Option<&str>) -> bool {
 /// Whether compacted sizes are answered at the builder's call.
 pub fn answers() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| parse_answers(std::env::var("VICTORY_BVH_SIZE_ANSWER").ok().as_deref())
+    *ON.get_or_init(|| parse_answers(std::env::var("MIRANDA_BVH_SIZE_ANSWER").ok().as_deref())
         && crate::pipeline::builder_allowed())
 }
 

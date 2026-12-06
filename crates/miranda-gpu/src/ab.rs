@@ -1,5 +1,5 @@
 //! Diagnostics: switches that change while the title runs, so that one run
-//! measures both sides in the same scene. `VICTORY_AB=<seconds>,<switch>[,<switch>..]`:
+//! measures both sides in the same scene. `MIRANDA_AB=<seconds>,<switch>[,<switch>..]`:
 //! every so many seconds, at a present, the next phase begins; switch number
 //! n is on in the phases whose number has bit n, so that all combinations
 //! come one after another, again and again. Each phase's frame times are
@@ -23,7 +23,7 @@ fn parse(text: &str) -> Option<Asked> {
 
 fn asked() -> Option<&'static Asked> {
     static ASKED: OnceLock<Option<Asked>> = OnceLock::new();
-    ASKED.get_or_init(|| parse(&std::env::var("VICTORY_AB").ok()?)).as_ref()
+    ASKED.get_or_init(|| parse(&std::env::var("MIRANDA_AB").ok()?)).as_ref()
 }
 
 /// The switches that are on now, a bit each.
@@ -119,13 +119,13 @@ mod tests {
 
     #[test]
     fn switches_and_seconds_are_read_and_frames_summed_up() {
-        let a = parse("10, VICTORY_A,VICTORY_B").unwrap();
-        assert_eq!((a.seconds, a.switches), (10.0, vec!["VICTORY_A".to_string(), "VICTORY_B".to_string()]));
+        let a = parse("10, MIRANDA_A,MIRANDA_B").unwrap();
+        assert_eq!((a.seconds, a.switches), (10.0, vec!["MIRANDA_A".to_string(), "MIRANDA_B".to_string()]));
         assert!(parse("10").is_none());
-        assert!(parse("x,VICTORY_A").is_none());
-        assert!(parse("0,VICTORY_A").is_none());
+        assert!(parse("x,MIRANDA_A").is_none());
+        assert!(parse("0,MIRANDA_A").is_none());
         assert_eq!(summary(&mut [30.0, 10.0, 20.0]), (20.0, 20.0, 30.0));
         assert_eq!(summary(&mut []), (0.0, 0.0, 0.0));
-        assert_eq!(pick("VICTORY_NONE_SUCH"), None);
+        assert_eq!(pick("MIRANDA_NONE_SUCH"), None);
     }
 }

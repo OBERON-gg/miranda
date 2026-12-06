@@ -66,6 +66,48 @@ pub fn read_settings(path: &Path) -> String {
     String::new()
 }
 
+/// The `NAME=value` lines of a settings file, as `(name, value)` with every
+/// name new, and the old names that were used. Lines with the old name come
+/// first, so that a later lookup from the end finds the new name's line first
+/// when a file has both.
+pub fn parse_settings(text: &str) -> (Vec<(String, String)>, Vec<String>) {
+    let (mut old, mut new, mut names) = (Vec::new(), Vec::new(), Vec::new());
+    for (k, v) in text.lines().filter_map(|l| l.split_once('=')) {
+        let (k, v) = (k.trim(), v.trim().to_owned());
+        if !k.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_') {
+            continue;
+        }
+        if let Some(name) = to_new_name(k) {
+            names.push(k.to_owned());
+            old.push((name, v));
+        } else if k.starts_with(NEW_PREFIX) {
+            new.push((k.to_owned(), v));
+        }
+    }
+    old.extend(new);
+    names.dedup();
+    (old, names)
+}
+
+/// Of the environment's variables `vars`, those with the old prefix: what to
+/// set (`MIRANDA_X` = the value, where `is_set("MIRANDA_X")` is false: the new
+/// name wins) and the old names found.
+pub fn old_environment(
+    vars: impl IntoIterator<Item = (String, OsString)>,
+    is_set: impl Fn(&str) -> bool,
+) -> (Vec<(String, OsString)>, Vec<String>) {
+    let (mut set, mut names) = (Vec::new(), Vec::new());
+    for (k, v) in vars {
+        if let Some(new) = to_new_name(&k) {
+            if !is_set(&new) {
+                set.push((new, v));
+            }
+            names.push(k);
+        }
+    }
+    (set, names)
+}
+
 /// A settings file's text with the old names in it made new: `VICTORY_` keys
 /// become `MIRANDA_`, and a path into the old home `old_home` into the new
 /// one, `new_home` (compared without regard to case, and only where the
@@ -458,6 +500,24 @@ mod tests {
             migrate_home_with(false, local),
             Moved::Renamed { .. }
         ));
+    }
+
+    #[test]
+    fn old_lines_are_read_as_new_and_the_new_name_wins() {
+        let text = "# c\nMIRANDA_A=new\r\nVICTORY_A=old\r\nVICTORY_B=2\nnot a setting=1\nvictory_c=3\n";
+        let (lines, old) = parse_settings(text);
+        let last = |k: &str| lines.iter().rev().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+        assert_eq!((last("MIRANDA_A"), last("MIRANDA_B")), (Some("new"), Some("2")));
+        assert_eq!(lines.len(), 3);
+        assert_eq!(old, ["VICTORY_A", "VICTORY_B"]);
+    }
+
+    #[test]
+    fn an_old_environment_is_taken_where_the_new_name_is_not_set() {
+        let vars = [("VICTORY_A".to_owned(), OsString::from("1")), ("VICTORY_B".to_owned(), OsString::from("2")), ("PATH".to_owned(), OsString::from("x"))];
+        let (set, old) = old_environment(vars, |name| name == "MIRANDA_B");
+        assert_eq!(set, [("MIRANDA_A".to_owned(), OsString::from("1"))]);
+        assert_eq!(old, ["VICTORY_A", "VICTORY_B"]);
     }
 
     #[test]

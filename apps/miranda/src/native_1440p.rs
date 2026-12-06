@@ -1,7 +1,7 @@
 //! A 2560x1440 SDR display for the supported Series X retail image (the game,
 //! 1.0.2.1): the title presents at 3840x2160 on Series X, its scene drawn at
 //! 2560x1440 and scaled up by its own temporal pass. With 1440p asked for
-//! (`VICTORY_NATIVE_1440P=1`, or `VICTORY_RENDER_1080P=1` for a 1920x1080
+//! (`MIRANDA_NATIVE_1440P=1`, or `MIRANDA_RENDER_1080P=1` for a 1920x1080
 //! scene scaled to 1440p), the title's own settings get what Series S's
 //! preset gives them, with a 2560x1440 output, and the UI memory pool and the
 //! temporal scene scale are patched before the image is mapped. The SDR
@@ -174,7 +174,7 @@ const STOCK_SCALED_LOAD: &str = "e218882c95d2e16163a409d55b3451519414eb87c4d6220
 /// The scale the scaled branch loads (shared with other code: not written).
 const UPSCALER_SCALE: u32 = 0x0615_d95c;
 
-/// `VICTORY_RENDERER_TEMPORAL=1`: the title's own temporal pass (renderer 6)
+/// `MIRANDA_RENDERER_TEMPORAL=1`: the title's own temporal pass (renderer 6)
 /// every time, also where it takes its FidelityFX path without DLSS (Series
 /// S): the scene stays at the title's own size (720p for 1080p) and its
 /// temporal pass scales it up, in place of the shipping FSR4 network, which
@@ -248,12 +248,12 @@ fn field<const N: usize>(image: &mut PreparedImage, rva: u32) -> Result<&mut [u8
 mod tests {
     use super::*;
 
-    /// With the retail executable named by `VICTORY_DISPLAY_PROFILE_TEST_IMAGE`
+    /// With the retail executable named by `MIRANDA_DISPLAY_PROFILE_TEST_IMAGE`
     /// (not part of the repository): the four fields hold what a 1440p
     /// output needs, for both scene sizes; without it, nothing is checked.
     #[test]
     fn patches_the_retail_image_for_1440p() {
-        let Some(path) = std::env::var_os("VICTORY_DISPLAY_PROFILE_TEST_IMAGE") else {
+        let Some(path) = std::env::var_os("MIRANDA_DISPLAY_PROFILE_TEST_IMAGE") else {
             return;
         };
         let bytes = std::fs::read(path).unwrap();
@@ -282,7 +282,7 @@ mod tests {
     /// second patch refused (the bytes are no longer the stock ones).
     #[test]
     fn patches_the_renderer_to_its_temporal_pass() {
-        let Some(path) = std::env::var_os("VICTORY_DISPLAY_PROFILE_TEST_IMAGE") else {
+        let Some(path) = std::env::var_os("MIRANDA_DISPLAY_PROFILE_TEST_IMAGE") else {
             return;
         };
         let bytes = std::fs::read(path).unwrap();
@@ -298,7 +298,7 @@ mod tests {
     /// FidelityFX mode.
     #[test]
     fn patches_the_upscaler_path() {
-        let Some(path) = std::env::var_os("VICTORY_DISPLAY_PROFILE_TEST_IMAGE") else {
+        let Some(path) = std::env::var_os("MIRANDA_DISPLAY_PROFILE_TEST_IMAGE") else {
             return;
         };
         let bytes = std::fs::read(path).unwrap();

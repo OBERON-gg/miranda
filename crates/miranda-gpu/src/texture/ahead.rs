@@ -1,5 +1,5 @@
 //! First uploads of textures picked by index on a copy queue of their own
-//! (`VICTORY_UPLOAD_AHEAD`): read, detiled and copied by threads of ours as
+//! (`MIRANDA_UPLOAD_AHEAD`): read, detiled and copied by threads of ours as
 //! soon as the texture pass has made them, and the slots that wait for them
 //! shown when the copy has run. Recorded into the pass's list, as every other
 //! upload is, the copy ran with the frame that needs it, so a slot that shows
@@ -36,14 +36,14 @@ const MOST: u64 = 96 << 20;
 /// Bytes and textures of one submission at most.
 const BATCH: (u64, usize) = (16 << 20, 64);
 
-/// Whether it is on (`VICTORY_UPLOAD_AHEAD`; off).
+/// Whether it is on (`MIRANDA_UPLOAD_AHEAD`; off).
 pub(crate) fn on() -> bool {
     #[cfg(feature = "diagnostics")]
-    if let Some(on) = crate::ab::pick("VICTORY_UPLOAD_AHEAD") {
+    if let Some(on) = crate::ab::pick("MIRANDA_UPLOAD_AHEAD") {
         return on;
     }
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_UPLOAD_AHEAD").is_some_and(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_UPLOAD_AHEAD").is_some_and(|v| v != "0"))
 }
 
 /// An upload on its way.
@@ -327,7 +327,7 @@ fn finish(jobs: Vec<Arc<Job>>) {
         let most = STATS[3].fetch_max(us, Relaxed).max(us);
         if n == 1 || n.is_multiple_of(5000) {
             tracing::info!(
-                "textures uploaded ahead of the lists (VICTORY_UPLOAD_AHEAD=1), since the start: {n}, {} MB, {:.1} ms from the asking until they were there, the longest {:.0}; {} turned down, {} waited for by lists",
+                "textures uploaded ahead of the lists (MIRANDA_UPLOAD_AHEAD=1), since the start: {n}, {} MB, {:.1} ms from the asking until they were there, the longest {:.0}; {} turned down, {} waited for by lists",
                 bytes >> 20,
                 all as f64 / n as f64 / 1e3,
                 most as f64 / 1e3,

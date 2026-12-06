@@ -5,7 +5,7 @@
 //! the recorder, then with it, then one frame of it is replayed; every
 //! picture and buffer must be the same.
 //!
-//! `VICTORY_TEST_D3D_DEBUG=1` runs it under the debug layer.
+//! `MIRANDA_TEST_D3D_DEBUG=1` runs it under the debug layer.
 #![cfg(all(windows, feature = "diagnostics"))]
 
 use std::mem::ManuallyDrop;
@@ -1675,7 +1675,7 @@ fn check(player: &mut Player, options: &Options, expected: &Outcome, what: &str)
 
 #[test]
 fn a_frame_is_recorded_and_replayed() {
-    let debug = std::env::var_os("VICTORY_TEST_D3D_DEBUG").is_some();
+    let debug = std::env::var_os("MIRANDA_TEST_D3D_DEBUG").is_some();
     let mut device: Option<ID3D12Device> = None;
     // SAFETY: plain creation.
     unsafe {

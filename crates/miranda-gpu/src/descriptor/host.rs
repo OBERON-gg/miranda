@@ -14,30 +14,30 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use super::{VIEW_TAG, View, view_at};
 use crate::host::host;
 
-/// Bound dynamic raw views to their host buffer. Set VICTORY_RAW_VIEW_CLAMP=0
+/// Bound dynamic raw views to their host buffer. Set MIRANDA_RAW_VIEW_CLAMP=0
 /// to use the requested range without querying the host width. From
 /// fxceless/victory-fork pull request 1266 by lichenlang89 (dd5e8c9e), as
 /// carried in CuteBooty/victory-8gb.
 fn raw_view_clamp() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_RAW_VIEW_CLAMP").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_RAW_VIEW_CLAMP").is_none_or(|v| v != "0"))
 }
 
 /// Whether the work on many descriptors is done together
-/// (`VICTORY_TABLE_BATCH=0`: one at a time, as before; on by default): the
+/// (`MIRANDA_TABLE_BATCH=0`: one at a time, as before; on by default): the
 /// copies of kept views into a fresh table's slots, the letting go of what
 /// those and the constant slots of the card's steps held, and the giving back
 /// of a list's dynamic slots.
 pub(crate) fn table_batch() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_TABLE_BATCH").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_TABLE_BATCH").is_none_or(|v| v != "0"))
 }
 
 /// The line at the start that names the setting.
 pub(crate) fn log_table_batch() {
     tracing::info!(
         together = table_batch(),
-        "fresh tables' descriptors are copied, and their slots let go, together (VICTORY_TABLE_BATCH)"
+        "fresh tables' descriptors are copied, and their slots let go, together (MIRANDA_TABLE_BATCH)"
     );
 }
 
@@ -273,7 +273,7 @@ pub(crate) struct HostHeap {
 pub(crate) static SPANS_QUICK: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
 /// Whether a slot's write of no placed texture view leaves `placed` alone
-/// when the slot is not in it ([`HostHeap::spanned`]; `VICTORY_SPANS_QUICK=1`;
+/// when the slot is not in it ([`HostHeap::spanned`]; `MIRANDA_SPANS_QUICK=1`;
 /// off by default: its lock is taken for every write, as before).
 ///
 /// Ported from Belobug/VIctory-Belobug-AMD a284ca7 (on by default there).
@@ -285,11 +285,11 @@ pub(crate) static SPANS_QUICK: [std::sync::atomic::AtomicU64; 2] = [const { std:
 /// nothing.
 fn spans_quick() -> bool {
     #[cfg(feature = "diagnostics")]
-    if let Some(on) = crate::ab::pick("VICTORY_SPANS_QUICK") {
+    if let Some(on) = crate::ab::pick("MIRANDA_SPANS_QUICK") {
         return on;
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_SPANS_QUICK").is_some_and(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_SPANS_QUICK").is_some_and(|v| v != "0"))
 }
 
 /// The spans of every view heap made ([`HostHeap::placed`]), for the
@@ -360,20 +360,20 @@ struct Flip {
 }
 
 /// Whether a title slot shows a texture that is new to it only once the
-/// submission with its upload has finished (`VICTORY_SHOW_AFTER=1`; off).
+/// submission with its upload has finished (`MIRANDA_SHOW_AFTER=1`; off).
 /// Shown at once, the lists already on the card read it by index while it is
 /// made: all three losses whose report had the address book (n08, n11, n15)
 /// were page faults in a texture made and shown in the last tenth of a
 /// second.
 pub(crate) fn show_after() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_SHOW_AFTER").is_some_and(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_SHOW_AFTER").is_some_and(|v| v != "0"))
 }
 
 /// Whether a title slot that would show a texture made while submissions
 /// begun before it may still run shows it only once those have finished
-/// (`VICTORY_SHOW_NEW_LATER=1`; off: at once, as before). Also an A/B switch
-/// in diag builds (`VICTORY_AB`).
+/// (`MIRANDA_SHOW_NEW_LATER=1`; off: at once, as before). Also an A/B switch
+/// in diag builds (`MIRANDA_AB`).
 ///
 /// Ported from Belobug/VIctory-Belobug-AMD 4cd2d13 and 91018a5, where it is
 /// on by default: [`show_after`] leaves out slots made "at once" from a
@@ -387,11 +387,11 @@ pub(crate) fn show_after() -> bool {
 /// begun before the texture was made has finished.
 pub(crate) fn show_new_later() -> bool {
     #[cfg(feature = "diagnostics")]
-    if let Some(on) = crate::ab::pick("VICTORY_SHOW_NEW_LATER") {
+    if let Some(on) = crate::ab::pick("MIRANDA_SHOW_NEW_LATER") {
         return on;
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_SHOW_NEW_LATER").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_SHOW_NEW_LATER").is_some_and(|v| v == "1"))
 }
 
 /// Slots [`show_new_later`] holds back now: heap, slot, record. (A slot
@@ -708,10 +708,10 @@ pub(crate) enum Rule {
     /// Whenever their spans at full size overlap (the rule until run
     /// 188, where it made null the slots of textures packed as above:
     /// each view written took its neighbours out of the queue and off the
-    /// card, for good). `VICTORY_STALE_TEXTURES=overlap`.
+    /// card, for good). `MIRANDA_STALE_TEXTURES=overlap`.
     Overlap,
     /// Never; a view that would be stale under [`Rule::Overlap`] is left
-    /// out of the spans instead. `VICTORY_STALE_TEXTURES=0`, as before.
+    /// out of the spans instead. `MIRANDA_STALE_TEXTURES=0`, as before.
     Never,
 }
 
@@ -901,7 +901,7 @@ impl Spans {
 /// [`REMAPPED`] so that what such writes do is counted by itself.
 static PAGE_WRITTEN: Mutex<Vec<(u64, u64)>> = Mutex::new(Vec::new());
 /// Physical-page writes retained specifically for one-shot decoration/ped
-/// texture bakes when `VICTORY_PAGE_WRITES` bit 2 is off (the default): normal
+/// texture bakes when `MIRANDA_PAGE_WRITES` bit 2 is off (the default): normal
 /// frames stay free of queue flooding while every bake still sees freshly
 /// DirectStorage-streamed texture bytes immediately instead of waiting on
 /// `RECHECK_FRAMES`.
@@ -912,7 +912,7 @@ static BAKE_PAGE_WRITTEN: Mutex<Vec<(u64, u64)>> = Mutex::new(Vec::new());
 /// pass took them; of those, the slots whose texture had been uploaded
 /// before the write (out of the queue, or in it after an upload): they are
 /// the ones that kept the bytes from before, and the ones made due when
-/// `VICTORY_PAGE_WRITES` asks for it.
+/// `MIRANDA_PAGE_WRITES` asks for it.
 pub(crate) static PAGE_WRITES: [std::sync::atomic::AtomicU64; 4] =
     [const { std::sync::atomic::AtomicU64::new(0) }; 4];
 
@@ -970,12 +970,12 @@ pub(crate) static STALE: [std::sync::atomic::AtomicU64; 5] =
 
 /// When a view the title writes makes older views of other memory stale
 /// ([`Rule`]): where it starts in the block of their smallest levels, by
-/// default; `VICTORY_STALE_TEXTURES=0`: never, as before;
-/// `VICTORY_STALE_TEXTURES=overlap`: wherever their spans overlap, the rule
+/// default; `MIRANDA_STALE_TEXTURES=0`: never, as before;
+/// `MIRANDA_STALE_TEXTURES=overlap`: wherever their spans overlap, the rule
 /// until run 188.
 fn stale_rule() -> Rule {
     static RULE: std::sync::OnceLock<Rule> = std::sync::OnceLock::new();
-    *RULE.get_or_init(|| match std::env::var("VICTORY_STALE_TEXTURES").as_deref() {
+    *RULE.get_or_init(|| match std::env::var("MIRANDA_STALE_TEXTURES").as_deref() {
         Ok("0") => Rule::Never,
         Ok("overlap") => Rule::Overlap,
         _ => Rule::Start,
@@ -1079,16 +1079,16 @@ pub(crate) static TABLED_WRITES: [std::sync::atomic::AtomicU64; 3] =
     [const { std::sync::atomic::AtomicU64::new(0) }; 3];
 
 /// Whether slots draws read through tables leave the queue of textures
-/// picked by index; `VICTORY_TABLED_TEXTURES=1` keeps them in it as
+/// picked by index; `MIRANDA_TABLED_TEXTURES=1` keeps them in it as
 /// before.
 fn tabled_out() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_TABLED_TEXTURES").is_none_or(|v| v != "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_TABLED_TEXTURES").is_none_or(|v| v != "1"))
 }
 
 /// Whether a table read of a slot the queue holds leaves it out also when
 /// the slot was read through a table before in the same frame
-/// (`VICTORY_TABLED_REREAD=1`; off: once a frame, as before).
+/// (`MIRANDA_TABLED_REREAD=1`; off: once a frame, as before).
 ///
 /// A slot leaves the queue at its first table read of a frame only. The
 /// title rewrites tables' slots while it records (a table per draw), so a
@@ -1097,7 +1097,7 @@ fn tabled_out() -> bool {
 /// out: the pass takes it 8 frames later and finds it uploaded by those
 /// draws, or nothing to do (17,000-58,000 slots in 5 s of a cutscene,
 /// coolfox-20261126-223059; analysis 6.6). On, such a read takes it out
-/// (asked by the queue's marks: needs `VICTORY_QUEUE_MARKS` on), and the
+/// (asked by the queue's marks: needs `MIRANDA_QUEUE_MARKS` on), and the
 /// draw's gate for records it told of already (`Listed::tabled`) lets a
 /// slot the queue holds through. Off by default: what a shader that picks
 /// such a slot by index sees then comes from the draw's making of it, not
@@ -1105,7 +1105,7 @@ fn tabled_out() -> bool {
 /// analysis 6.12).
 pub(crate) fn tabled_reread() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_TABLED_REREAD").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_TABLED_REREAD").is_some_and(|v| v == "1"))
 }
 
 type FastMap<K, V> = std::collections::HashMap<K, V, std::hash::BuildHasherDefault<crate::host::AddressHash>>;
@@ -1158,7 +1158,7 @@ const _: () = assert!(std::mem::size_of::<Entry>() == 32);
 /// how many of the lock's takings changed nothing, and how long everyone
 /// waited for it (33-44 s of other threads in a run of 150 s before, against
 /// 3.8-5.2 s of the pass: coolfox-20261126-232343, -233017).
-/// `VICTORY_QUEUE_MARKS=0`: the lock is taken every time, as before.
+/// `MIRANDA_QUEUE_MARKS=0`: the lock is taken every time, as before.
 #[derive(Default)]
 pub(crate) struct QueueMarks {
     slots: Box<[std::sync::atomic::AtomicU64]>,
@@ -1211,10 +1211,10 @@ impl QueueMarks {
 }
 
 /// Whether the queue's marks ([`QueueMarks`]) spare its lock
-/// (`VICTORY_QUEUE_MARKS=0`: not).
+/// (`MIRANDA_QUEUE_MARKS=0`: not).
 fn queue_marks() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_QUEUE_MARKS").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_QUEUE_MARKS").is_none_or(|v| v != "0"))
 }
 
 /// The queue's lock was not taken at place `site` (`super::queue_site`), as
@@ -1241,7 +1241,7 @@ fn not_taken(site: usize) {
 /// Whether a slot's record of a texture object the host renders to or writes
 /// (a target, depth or unordered access texture: not `resource::title_fills`)
 /// is queued for the pass over textures picked by index, as any texture
-/// (`VICTORY_QUEUE_HOST_TEXTURES=0`: it is not; the slot leaves the queue as
+/// (`MIRANDA_QUEUE_HOST_TEXTURES=0`: it is not; the slot leaves the queue as
 /// a buffer view's would).
 ///
 /// The pass takes such a slot and finds nothing to bring up to date: it
@@ -1253,11 +1253,11 @@ fn not_taken(site: usize) {
 /// cutscene found nothing to do, coolfox-20261126-233017 18:02:23; the line
 /// of 18ff932 says how many of those were such views). Off by default: the
 /// slots due are fewer, so a pass reaches others sooner, the catch-up budget
-/// (`VICTORY_TEXTURE_CATCHUP`, by the count due) starts less often, and a
+/// (`MIRANDA_TEXTURE_CATCHUP`, by the count due) starts less often, and a
 /// bake's pass is asked less often (the queue's write count).
 pub(crate) fn queue_host_textures() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_QUEUE_HOST_TEXTURES").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_QUEUE_HOST_TEXTURES").is_none_or(|v| v != "0"))
 }
 
 /// Records of textures the host writes left out of the queue
@@ -1890,7 +1890,7 @@ pub(crate) static SERVED: [std::sync::atomic::AtomicU64; 6] = [const { std::sync
 /// first upload from title memory has not run on the card: it shows what it
 /// showed (or the neutral texture) until the submission carrying that upload
 /// has finished, as [`show_new_later`] holds new textures
-/// (`VICTORY_SHOW_UPLOADED=0`: made at once, as before).
+/// (`MIRANDA_SHOW_UPLOADED=0`: made at once, as before).
 ///
 /// Counted at each submission (2026-11-28, run TP2): 40-60 textures at any
 /// moment were shown before their first upload was in or before the
@@ -1899,7 +1899,7 @@ pub(crate) static SERVED: [std::sync::atomic::AtomicU64; 6] = [const { std::sync
 /// green-tinted, posterised opening title for 2-3 s, in about half the runs).
 fn show_uploaded() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_SHOW_UPLOADED").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_SHOW_UPLOADED").is_none_or(|v| v != "0"))
 }
 
 /// The host copy of the texture `view` shows, if the title fills it and its
@@ -1993,7 +1993,7 @@ pub(crate) fn check_shown_early(submission: u64) {
                         ahead = copy.ahead.load(Relaxed),
                         pooled = crate::pool::is_pooled(&copy.texture),
                         slots = slots.len(),
-                        "a texture held for its first upload was shown anyway (VICTORY_SHOW_UPLOADED)"
+                        "a texture held for its first upload was shown anyway (MIRANDA_SHOW_UPLOADED)"
                     );
                 }
                 submission
@@ -2024,7 +2024,7 @@ pub(crate) fn log_shown_early() {
             shown_anyway = given_up,
             textures_waiting = waiting,
             since_the_start = since,
-            "slots held until their texture's first upload had run (VICTORY_SHOW_UPLOADED)"
+            "slots held until their texture's first upload had run (MIRANDA_SHOW_UPLOADED)"
         );
     }
 }
@@ -2231,10 +2231,10 @@ fn twinned(view: &View) -> bool {
 }
 
 /// Whether views off their copy's elements get a copy of their own bytes. On by
-/// default; `VICTORY_VIEW_BYTES=0` leaves them null, as before.
+/// default; `MIRANDA_VIEW_BYTES=0` leaves them null, as before.
 fn view_bytes() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_VIEW_BYTES").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_VIEW_BYTES").is_none_or(|v| v != "0"))
 }
 
 /// The copy the buffer view of `[start, start + len)` is made on: `shadow`, the one
@@ -2393,12 +2393,12 @@ const RAW_TWINS: u32 = 1 << 21;
 
 /// Whether view heaps keep a raw twin of every buffer view of the title's
 /// slots, which shaders read that pick buffers by an index they compute
-/// (`miranda_shader::emit::raw_views` says why; `VICTORY_RAW_VIEWS=0`: they
+/// (`miranda_shader::emit::raw_views` says why; `MIRANDA_RAW_VIEWS=0`: they
 /// read the title's slots themselves, as before). Needs a host that takes
 /// heaps of 2^22 views.
 fn raw_twins() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_RAW_VIEWS").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_RAW_VIEWS").is_none_or(|v| v != "0"))
 }
 
 /// Picks, once, the null slot at the end of every host view heap and tells
@@ -2474,7 +2474,7 @@ const PORTABLE_DYNAMIC_CAP: u32 = DYNAMIC << 1;
 fn dynamic_slots_override() -> Option<u32> {
     static OVERRIDE: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
     *OVERRIDE.get_or_init(|| {
-        std::env::var("VICTORY_DYNAMIC_SLOTS")
+        std::env::var("MIRANDA_DYNAMIC_SLOTS")
             .ok()
             .and_then(|v| v.trim().parse().ok())
     })
@@ -2482,7 +2482,7 @@ fn dynamic_slots_override() -> Option<u32> {
 
 /// Pure dynamic-slot sizing for a heap of `count` title slots whose null
 /// sentinel is `null` (`0`: unprobed) and optional explicit
-/// `VICTORY_DYNAMIC_SLOTS` override (`requested`).
+/// `MIRANDA_DYNAMIC_SLOTS` override (`requested`).
 ///
 /// Returns `(extra, clamped_override)` where `clamped_override` is true if an
 /// explicit override exceeded the safe cap within [`PORTABLE_VIEWS`].
@@ -2494,7 +2494,7 @@ fn dynamic_slots_for(count: u32, null: u32, requested: Option<u32>) -> (u32, boo
     if null < PORTABLE_VIEWS {
         // On NVIDIA (`probe_view_limit` -> `PORTABLE_VIEWS = 1_000_000`),
         // `null == PORTABLE_VIEWS - 1 == 999_999 < PORTABLE_VIEWS`. Honoring
-        // explicit `VICTORY_DYNAMIC_SLOTS` within `PORTABLE_DYNAMIC_CAP`
+        // explicit `MIRANDA_DYNAMIC_SLOTS` within `PORTABLE_DYNAMIC_CAP`
         // avoids hard-capping dynamic slots at 262,144.
         let ceiling = PORTABLE_DYNAMIC_CAP.min(null.saturating_sub(1));
         let floor = DYNAMIC.min(ceiling);
@@ -2518,7 +2518,7 @@ fn dynamic_slots_for(count: u32, null: u32, requested: Option<u32>) -> (u32, boo
 /// [`DYNAMIC`] for a heap of `count` title slots whose null slot is `null`
 /// (0: none): up to four times as many on uncapped hosts, and up to
 /// [`PORTABLE_DYNAMIC_CAP`] on [`PORTABLE_VIEWS`]-capped hosts when requested
-/// via `VICTORY_DYNAMIC_SLOTS` or when `count` leaves headroom.
+/// via `MIRANDA_DYNAMIC_SLOTS` or when `count` leaves headroom.
 fn dynamic_slots(count: u32, null: u32, requested: Option<u32>) -> u32 {
     let (extra, clamped) = dynamic_slots_for(count, null, requested);
     if clamped {
@@ -2528,7 +2528,7 @@ fn dynamic_slots(count: u32, null: u32, requested: Option<u32>) -> u32 {
                 requested = requested.unwrap_or(0),
                 capped = extra,
                 null,
-                "VICTORY_DYNAMIC_SLOTS capped within PORTABLE_VIEWS to preserve title descriptor slots"
+                "MIRANDA_DYNAMIC_SLOTS capped within PORTABLE_VIEWS to preserve title descriptor slots"
             );
         });
     }
@@ -3138,7 +3138,7 @@ impl HostHeap {
     /// since the last call ([`page_written`]) and finds the slots whose
     /// placed texture holds bytes of them ([`Spans::slots_holding`]). A
     /// slot whose texture was uploaded before the write shows the bytes
-    /// from before: with `VICTORY_PAGE_WRITES` (`crate::watch::page_writes`,
+    /// from before: with `MIRANDA_PAGE_WRITES` (`crate::watch::page_writes`,
     /// bit 2) it is due again [`PAGE_WRITE_AFTER`] frames on, as memory
     /// mapped under it would make it ([`HostHeap::texture_slots_remapped`]);
     /// its host copy exists, so the upload needs no room on the card. A
@@ -3374,12 +3374,12 @@ impl HostHeap {
     /// black for the pictures in between (session play-1125-0127: faces,
     /// books, posters and sleeves for 0.3 to 2 s). Only when it is still
     /// away `AWAY_MS` after it was first found away
-    /// (`VICTORY_TEXTURE_AWAY_MS`; 0: at once, as before).
+    /// (`MIRANDA_TEXTURE_AWAY_MS`; 0: at once, as before).
     pub(crate) fn texture_slot_gone(&self, index: u32) -> bool {
         const AWAY_MS: u64 = 3000;
         static WAIT: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
         let wait = *WAIT.get_or_init(|| {
-            std::env::var("VICTORY_TEXTURE_AWAY_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(AWAY_MS)
+            std::env::var("MIRANDA_TEXTURE_AWAY_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(AWAY_MS)
         });
         let _made = self.made.lock(index);
         let Some(key) = self.made.get(index).filter(|&key| key != 0) else {
@@ -3721,7 +3721,7 @@ impl HostHeap {
                     let most = LATE[2].fetch_max(frames, Relaxed).max(frames);
                     if n == 1 || n.is_multiple_of(5000) {
                         tracing::info!(
-                            "slots shown after their texture's upload (VICTORY_SHOW_AFTER=1), since the start: {n}, {:.2} frames after they were asked for, the longest {most}; the neutral texture meanwhile in {}; {} not shown any more by then",
+                            "slots shown after their texture's upload (MIRANDA_SHOW_AFTER=1), since the start: {n}, {:.2} frames after they were asked for, the longest {most}; the neutral texture meanwhile in {}; {} not shown any more by then",
                             all as f64 / n as f64,
                             LATE[3].load(Relaxed),
                             LATE[4].load(Relaxed)
@@ -3736,7 +3736,7 @@ impl HostHeap {
         flipped + late_flipped
     }
 
-    /// For `crate::resource::slot_evict` (`VICTORY_SLOT_EVICT=1`; memory
+    /// For `crate::resource::slot_evict` (`MIRANDA_SLOT_EVICT=1`; memory
     /// stack by skornuta, skornuta/victory-memory-stack 57fb136, GPL-3.0):
     /// every slot (title or dynamic) showing one of the host textures `raws`
     /// (raw pointers), as (index, raw, whether letting it go is safe, whether
@@ -3796,7 +3796,7 @@ impl HostHeap {
     /// table under the slot's lock (`mirror_inner` -> `begun_before` ->
     /// `texture_at` -> `hand_out_resource`). Waiting here, the two waited for
     /// each other for ever: an RTX 5070 Ti froze in a drive three minutes in,
-    /// twice (2026-11-28, `VICTORY_SAMPLED_EVICT=1`; the stacks of the second
+    /// twice (2026-11-28, `MIRANDA_SAMPLED_EVICT=1`; the stacks of the second
     /// had `victory-submit` here and `victory-views-1` in `hand_out_resource`).
     /// A slot being made is in use, so it is not one to let go.
     pub(crate) fn texture_slot_evicted(&self, index: u32) -> Option<bool> {
@@ -4597,7 +4597,7 @@ impl HostHeap {
     /// computes from wrong data reads it through there. The list's scratch
     /// chunks go back to the pool and are freed past its limit: session n02
     /// lost the device to a page fault in the memory of three freed ones.
-    /// `VICTORY_SLOT_HOLDS=0`: only the list holds it, as before.
+    /// `MIRANDA_SLOT_HOLDS=0`: only the list holds it, as before.
     pub(crate) fn constant_at(&self, index: u32, buffer: &ID3D12Resource, gpu: u64, size: u32) {
         self.constant_at_into(index, buffer, gpu, size, &mut TableBatch::with(false));
     }
@@ -4636,7 +4636,7 @@ impl HostHeap {
         (index, gpu, size): (u32, u64, u32),
     ) -> Option<ID3D12Resource> {
         static HOLDS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        let holds = *HOLDS.get_or_init(|| std::env::var_os("VICTORY_SLOT_HOLDS").is_none_or(|v| v != "0"));
+        let holds = *HOLDS.get_or_init(|| std::env::var_os("MIRANDA_SLOT_HOLDS").is_none_or(|v| v != "0"));
         let host = host()?;
         let desc = D3D12_CONSTANT_BUFFER_VIEW_DESC {
             BufferLocation: gpu,
@@ -4743,7 +4743,7 @@ impl HostHeap {
     }
 
     /// Whether new records of draws' tables are left to the draws
-    /// (`VICTORY_HEAP_SYNC=all`: every new record is mirrored at once, as
+    /// (`MIRANDA_HEAP_SYNC=all`: every new record is mirrored at once, as
     /// it first was).
     ///
     /// The title builds each draw's tables in its heap by copying records
@@ -4753,7 +4753,7 @@ impl HostHeap {
     /// of every frame, and the draws make what they read of them anyway.
     pub(crate) fn copied_waits(&self) -> bool {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *ON.get_or_init(|| std::env::var_os("VICTORY_HEAP_SYNC").is_none_or(|v| v != "all"))
+        *ON.get_or_init(|| std::env::var_os("MIRANDA_HEAP_SYNC").is_none_or(|v| v != "all"))
     }
 
     /// Whether a draw read title slot `index` through a table within the
@@ -5079,7 +5079,7 @@ impl HostHeap {
 /// (`indirect::tests::descriptors_written_under_readers`). Title threads and
 /// our passes rewrite slots while submissions run whose shaders pick them;
 /// three device losses of 2026-11-25 (play-1125-0203, n02, n03) were reads of
-/// memory no view names. `VICTORY_VIEW_COPY=0`: made in place, as before.
+/// memory no view names. `MIRANDA_VIEW_COPY=0`: made in place, as before.
 fn staged(sampler: bool, which: u32) -> Option<D3D12_CPU_DESCRIPTOR_HANDLE> {
     /// Threads at a time that have slots; more make views in place.
     const THREADS: u32 = 4096;
@@ -5117,7 +5117,7 @@ fn staged(sampler: bool, which: u32) -> Option<D3D12_CPU_DESCRIPTOR_HANDLE> {
     }
     let stage = STAGE
         .get_or_init(|| {
-            if std::env::var_os("VICTORY_VIEW_COPY").is_some_and(|v| v == "0") {
+            if std::env::var_os("MIRANDA_VIEW_COPY").is_some_and(|v| v == "0") {
                 return None;
             }
             let host = host()?;
@@ -5271,11 +5271,11 @@ pub(crate) fn buffer_extent(view: &View) -> Option<(u64, u64)> {
 }
 
 /// Whether a buffer view is brought up to date in the host copy its slot
-/// shows ([`buffer_copy`]). On by default; `VICTORY_VIEW_EXTENT=0` looks the
+/// shows ([`buffer_copy`]). On by default; `MIRANDA_VIEW_EXTENT=0` looks the
 /// copy up by the view's range alone, as before.
 fn view_extent() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_VIEW_EXTENT").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_VIEW_EXTENT").is_none_or(|v| v != "0"))
 }
 
 /// The host copy buffer view `view` reads, and the title range (address,
@@ -6127,10 +6127,10 @@ pub(crate) static KEPT_VIEWS: std::sync::atomic::AtomicU64 = std::sync::atomic::
 
 /// Whether a slot written with another view of the placed texture it
 /// shows keeps showing the old one until the new is made;
-/// `VICTORY_KEEP_VIEWS=0` makes it null at once, as before.
+/// `MIRANDA_KEEP_VIEWS=0` makes it null at once, as before.
 fn keep_views() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_KEEP_VIEWS").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_KEEP_VIEWS").is_none_or(|v| v != "0"))
 }
 
 /// What the texture view a slot is written with has to do with the one it
@@ -6197,21 +6197,21 @@ fn kin(old: &View, new: &View) -> Kin {
 
 /// Whether a slot that is written with a view of another texture goes on
 /// showing the one it shows until the new one is made and its upload has run
-/// (`VICTORY_KEEP_SHOWN`): 0: never, it reads as zeros, then as the neutral
+/// (`MIRANDA_KEEP_SHOWN`): 0: never, it reads as zeros, then as the neutral
 /// texture; 1: one of the same kind in another place or size; 2: any of the
 /// same dimension; `checked`: as 1, except that a texture of the same
 /// description placed elsewhere ([`Kin::Moved`]) is kept only when both
 /// memories begin and end with the same 4 KiB.
 fn keep_shown() -> u8 {
     #[cfg(feature = "diagnostics")]
-    if let Some(on) = crate::ab::pick("VICTORY_KEEP_SHOWN") {
+    if let Some(on) = crate::ab::pick("MIRANDA_KEEP_SHOWN") {
         return if on { 2 } else { 0 };
     }
     static KEEP: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
-    *KEEP.get_or_init(|| std::env::var("VICTORY_KEEP_SHOWN").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(1))
+    *KEEP.get_or_init(|| std::env::var("MIRANDA_KEEP_SHOWN").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(1))
 }
 
-/// `VICTORY_KEEP_SHOWN=checked`: as 1, except that a slot written with a
+/// `MIRANDA_KEEP_SHOWN=checked`: as 1, except that a slot written with a
 /// texture of the same description placed elsewhere ([`Kin::Moved`]) goes on
 /// showing the old one only where both memories begin and end with the same
 /// bytes, i.e. the title moved the texture. Otherwise it shows the neutral
@@ -6223,10 +6223,10 @@ fn keep_shown() -> u8 {
 /// the surface until the upload lands.
 fn keep_checked() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("VICTORY_KEEP_SHOWN").is_ok_and(|v| v.trim() == "checked"))
+    *ON.get_or_init(|| std::env::var("MIRANDA_KEEP_SHOWN").is_ok_and(|v| v.trim() == "checked"))
 }
 
-/// Since the start, under `VICTORY_KEEP_SHOWN=checked`: `[0]` moved slots
+/// Since the start, under `MIRANDA_KEEP_SHOWN=checked`: `[0]` moved slots
 /// whose memories began and ended alike (kept), `[1]` moved slots whose
 /// memories differed or were unreadable (shown neutral).
 static CHECKED: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
@@ -6292,7 +6292,7 @@ fn rewritten(kin: Kin, kept: bool) {
     let n: u64 = REWRITTEN[..4].iter().map(|n| n.load(Relaxed)).sum();
     if n.is_multiple_of(5000) {
         tracing::info!(
-            "slots that showed a texture and were written with another, since the start: {} of the same kind elsewhere, {} of another size, {} others, {} of another dimension; {} of them kept what they showed meanwhile (VICTORY_KEEP_SHOWN); moved ones checked: {} with the same bytes kept, {} with other bytes shown neutral (VICTORY_KEEP_SHOWN=checked)",
+            "slots that showed a texture and were written with another, since the start: {} of the same kind elsewhere, {} of another size, {} others, {} of another dimension; {} of them kept what they showed meanwhile (MIRANDA_KEEP_SHOWN); moved ones checked: {} with the same bytes kept, {} with other bytes shown neutral (MIRANDA_KEEP_SHOWN=checked)",
             REWRITTEN[0].load(Relaxed),
             REWRITTEN[1].load(Relaxed),
             REWRITTEN[2].load(Relaxed),
@@ -6355,10 +6355,10 @@ pub(crate) fn pop_causes() -> [u64; 4] {
 }
 
 /// Whether a slot already made from its record is told so without the lock
-/// (`VICTORY_QUICK_MIRROR=0`: with it, as before).
+/// (`MIRANDA_QUICK_MIRROR=0`: with it, as before).
 fn quick_mirror() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_QUICK_MIRROR").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_QUICK_MIRROR").is_none_or(|v| v != "0"))
 }
 
 /// The records last seen of a heap, held ([`HostHeap::copied_begin`]).
@@ -7639,7 +7639,7 @@ mod tests {
         assert_eq!(slots(62), [1]);
     }
 
-    /// `VICTORY_STALE_TEXTURES=0`: nothing is ever stale, and a view that
+    /// `MIRANDA_STALE_TEXTURES=0`: nothing is ever stale, and a view that
     /// overlaps others is left out of the spans, as before.
     #[test]
     fn never_stale_leaves_overlapping_views_out() {
@@ -7650,7 +7650,7 @@ mod tests {
         assert_eq!(spans.slots_in(0, u64::MAX), [1]);
     }
 
-    /// The rule until run 188 (`VICTORY_STALE_TEXTURES=overlap`): a view
+    /// The rule until run 188 (`MIRANDA_STALE_TEXTURES=overlap`): a view
     /// written over memory that older views describe otherwise makes
     /// those stale; views of the same span are one texture's.
     #[test]
@@ -7818,7 +7818,7 @@ mod tests {
 
     /// A slot written after its first table read of a frame waits for its
     /// grace frames; a later read in that frame takes it out only with
-    /// `VICTORY_TABLED_REREAD=1` (`tabled_in_as`'s `reread`).
+    /// `MIRANDA_TABLED_REREAD=1` (`tabled_in_as`'s `reread`).
     #[test]
     fn a_slot_written_after_its_read_leaves_at_the_next_read_when_asked() {
         let Some(heap) = HostHeap::new(false, 8) else {
@@ -8438,10 +8438,10 @@ mod tests {
     }
 
     /// Subprocess regression test running real `HostHeap::new(false, 1_000_000)`
-    /// with `VICTORY_DYNAMIC_SLOTS=393216` in the environment.
+    /// with `MIRANDA_DYNAMIC_SLOTS=393216` in the environment.
     #[test]
     fn host_heap_new_honors_env_dynamic_slots_on_host_device() {
-        const CHILD: &str = "VICTORY_TEST_DYNAMIC_SLOTS_CHILD";
+        const CHILD: &str = "MIRANDA_TEST_DYNAMIC_SLOTS_CHILD";
         if std::env::var_os(CHILD).is_some() {
             if let Some(heap) = HostHeap::new(false, 1_000_000) {
                 println!("\nheap-dynamic={} heap-count={}", heap.dynamic, heap.count);
@@ -8457,7 +8457,7 @@ mod tests {
                 "--test-threads=1",
             ])
             .env(CHILD, "1")
-            .env("VICTORY_DYNAMIC_SLOTS", "393216")
+            .env("MIRANDA_DYNAMIC_SLOTS", "393216")
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");
@@ -8471,7 +8471,7 @@ mod tests {
             .unwrap_or_else(|| panic!("child output missing heap stats: {stdout}"));
         assert!(
             stats.starts_with("393216 "),
-            "HostHeap::new ignored VICTORY_DYNAMIC_SLOTS=393216: heap-dynamic={stats}"
+            "HostHeap::new ignored MIRANDA_DYNAMIC_SLOTS=393216: heap-dynamic={stats}"
         );
     }
 
@@ -8496,7 +8496,7 @@ void main(uint3 tid : SV_DispatchThreadID) {
     dst.Store(i * 4, 0x11111111u * (i + 1));
 }
 "#;
-        let debug = cfg!(feature = "diagnostics") && crate::switch::on("VICTORY_D3D12_DEBUG");
+        let debug = cfg!(feature = "diagnostics") && crate::switch::on("MIRANDA_D3D12_DEBUG");
         if debug {
             let _ = host();
         }
@@ -8853,7 +8853,7 @@ void main(uint3 tid : SV_DispatchThreadID) {
                 } else {
                     assert!(
                         !debug,
-                        "{label}: expected D3D12 info queue under VICTORY_D3D12_DEBUG=1"
+                        "{label}: expected D3D12 info queue under MIRANDA_D3D12_DEBUG=1"
                     );
                 }
             }
@@ -8941,7 +8941,7 @@ impl Copies {
 }
 
 /// What is done together for the slots of one fresh table, or of one run of
-/// constant slots (`VICTORY_TABLE_BATCH`): their copies, which wait in this
+/// constant slots (`MIRANDA_TABLE_BATCH`): their copies, which wait in this
 /// thread's [`ListViews`], and then the letting go of what the slots held.
 /// Dropping it does both, also while a panic goes by (`crate::list::thin`
 /// catches one and goes on). Kept no longer than the heap of its slots. Off:
@@ -9108,10 +9108,10 @@ pub(crate) fn note_listed(recording: u64, words: [u32; 3], listed: Listed) {
     });
 }
 
-/// Whether a list makes a view its tables hold once (`VICTORY_LIST_VIEWS=0`:
+/// Whether a list makes a view its tables hold once (`MIRANDA_LIST_VIEWS=0`:
 /// for every table).
 pub(crate) fn list_views() -> bool {
-    crate::toggled!("VICTORY_LIST_VIEWS")
+    crate::toggled!("MIRANDA_LIST_VIEWS")
 }
 
 #[cfg(test)]
@@ -9253,7 +9253,7 @@ mod bake_flip_tests {
         assert!(take_pending_list_flip(id2).is_none(), "dropping uncalled closure cleans up entry");
     }
 
-    /// `VICTORY_KEEP_SHOWN=checked`: a texture of the same description elsewhere stands for the
+    /// `MIRANDA_KEEP_SHOWN=checked`: a texture of the same description elsewhere stands for the
     /// new one only where both memories begin and end alike (a move), not where a streamer
     /// gave the slot another texture of that size and format, nor where a memory is unreadable.
     #[test]
@@ -9948,7 +9948,7 @@ void main(uint i : SV_GroupIndex) {
     /// as.
     #[test]
     fn the_table_batch_is_on_unless_its_variable_is_0() {
-        let wanted = std::env::var_os("VICTORY_TABLE_BATCH").is_none_or(|v| v != "0");
+        let wanted = std::env::var_os("MIRANDA_TABLE_BATCH").is_none_or(|v| v != "0");
         assert_eq!((table_batch(), table_batch()), (wanted, wanted));
         assert_eq!(TableBatch::new().on, wanted);
         assert!(TableBatch::with(true).on && !TableBatch::with(false).on);

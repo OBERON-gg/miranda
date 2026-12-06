@@ -76,7 +76,7 @@ impl<T: Send + 'static> Burier<T> {
                     times,
                     waiting = self.waiting.load(SeqCst),
                     most_waiting = self.most_seen.load(SeqCst),
-                    "retired objects dropped by the caller: the thread that drops them is behind (VICTORY_BURY_ASIDE)"
+                    "retired objects dropped by the caller: the thread that drops them is behind (MIRANDA_BURY_ASIDE)"
                 );
             }
             drop(gone);
@@ -129,18 +129,18 @@ impl<T: Send + 'static> Burier<T> {
 }
 
 /// Whether retired objects are dropped by a thread of their own
-/// (`VICTORY_BURY_ASIDE=0`: by the thread that finishes a submission, as
+/// (`MIRANDA_BURY_ASIDE=0`: by the thread that finishes a submission, as
 /// before; on by default).
 pub(crate) fn aside() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_BURY_ASIDE").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_BURY_ASIDE").is_none_or(|v| v != "0"))
 }
 
 /// The line at the start that names the setting.
 pub(crate) fn log_setting() {
     tracing::info!(
         aside = aside(),
-        "retired objects are dropped by a thread of their own (VICTORY_BURY_ASIDE)"
+        "retired objects are dropped by a thread of their own (MIRANDA_BURY_ASIDE)"
     );
 }
 
@@ -165,7 +165,7 @@ pub(crate) fn finish() {
         tracing::info!(
             waiting,
             done,
-            "the thread that drops retired objects is ended (VICTORY_BURY_ASIDE)"
+            "the thread that drops retired objects is ended (MIRANDA_BURY_ASIDE)"
         );
     }
 }

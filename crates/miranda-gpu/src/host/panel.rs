@@ -1,4 +1,4 @@
-//! The run's numbers on the picture, in every build (`VICTORY_PANEL=1`; off
+//! The run's numbers on the picture, in every build (`MIRANDA_PANEL=1`; off
 //! by default; F3 or the settings menu shows and hides it while our window
 //! has the focus; the time spent recording is counted in diagnostics builds
 //! only): white
@@ -39,7 +39,7 @@ const UPLOADS: usize = 4;
 
 fn asked() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| crate::switch::on("VICTORY_PANEL"))
+    *ON.get_or_init(|| crate::switch::on("MIRANDA_PANEL"))
 }
 
 /// Whether it is shown now.
@@ -232,10 +232,10 @@ fn text(c: &[f64; COUNTERS], ms: f64, worst: f64, output: (u32, u32), host: &Hos
         Some((_, scene, out, _)) => format!("SCENE {}  OUTPUT {}", size(scene), size(out)),
         None => format!("OUTPUT {}", size([output.0, output.1])),
     };
-    let rays = if std::env::var_os("VICTORY_BVH_BUILDER").is_some_and(|v| v == "1") { "RAY TRACING ON" } else { "RAY TRACING OFF" };
+    let rays = if std::env::var_os("MIRANDA_BVH_BUILDER").is_some_and(|v| v == "1") { "RAY TRACING ON" } else { "RAY TRACING OFF" };
     vec![
         format!("FPS {fps:.1}  FRAME {ms:.1} MS  LONGEST {worst:.0}"),
-        format!("{console}  BUILD {}", env!("VICTORY_BUILD")).to_uppercase(),
+        format!("{console}  BUILD {}", env!("MIRANDA_BUILD")).to_uppercase(),
         picture,
         upscaler(dlss.map(|(mode, _, _, preset)| (mode, preset))),
         generated(fps, crate::streamline::shown_per_frame()),
@@ -513,11 +513,11 @@ impl Notice {
     }
 }
 
-/// Whether the performance explainer is shown (`VICTORY_ADVISOR=1`; the settings menu's
+/// Whether the performance explainer is shown (`MIRANDA_ADVISOR=1`; the settings menu's
 /// "WHAT LIMITS FPS" changes it).
 pub(super) fn advisor_shown() -> &'static AtomicBool {
     static SHOWN: OnceLock<AtomicBool> = OnceLock::new();
-    SHOWN.get_or_init(|| AtomicBool::new(crate::switch::on("VICTORY_ADVISOR")))
+    SHOWN.get_or_init(|| AtomicBool::new(crate::switch::on("MIRANDA_ADVISOR")))
 }
 
 /// The explainer's box: what holds the frame rate back now, and what helps.
@@ -597,7 +597,7 @@ fn advice(s: &Sample) -> Vec<String> {
     out
 }
 
-/// The explainer at the top in the middle (`VICTORY_ADVISOR=1`, or F1): what limits the frame
+/// The explainer at the top in the middle (`MIRANDA_ADVISOR=1`, or F1): what limits the frame
 /// rate now (shaders being made, video memory, the card, the processor or the cap) and what
 /// helps, made again twice a second from the stats panel's counters.
 pub(super) struct Advisor {
@@ -650,7 +650,7 @@ impl Advisor {
         let dlss = dlss.and_then(|m| {
             ["quality", "balanced", "performance", "ultraperformance", "dlaa"].into_iter().find(|k| m.eq_ignore_ascii_case(k))
         });
-        let cap = std::env::var("VICTORY_MENU_FPS").ok().and_then(|v| v.parse::<f64>().ok()).filter(|&c| c < 1000.0);
+        let cap = std::env::var("MIRANDA_MENU_FPS").ok().and_then(|v| v.parse::<f64>().ok()).filter(|&c| c < 1000.0);
         let sample = Sample {
             fps: 1e3 / ms.max(0.001),
             ms,
@@ -661,7 +661,7 @@ impl Advisor {
             vram: gb(used),
             budget: gb(budget),
             cap: cap.unwrap_or(0.0),
-            rays: std::env::var_os("VICTORY_BVH_BUILDER").is_some_and(|v| v == "1"),
+            rays: std::env::var_os("MIRANDA_BVH_BUILDER").is_some_and(|v| v == "1"),
             dlss,
             framegen: crate::streamline::shown_per_frame(),
         };

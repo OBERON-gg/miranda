@@ -1,7 +1,7 @@
-//! Diagnostics: a timeline of a few frames. `VICTORY_TIMELINE=<file>` writes
-//! one, from the first present after `VICTORY_TIMELINE_AT` seconds (60) on
-//! and for `VICTORY_TIMELINE_FRAMES` frames (3);
-//! `VICTORY_TIMELINE=<from s>[+<from s>..],<frames>,<file>` one for each of
+//! Diagnostics: a timeline of a few frames. `MIRANDA_TIMELINE=<file>` writes
+//! one, from the first present after `MIRANDA_TIMELINE_AT` seconds (60) on
+//! and for `MIRANDA_TIMELINE_FRAMES` frames (3);
+//! `MIRANDA_TIMELINE=<from s>[+<from s>..],<frames>,<file>` one for each of
 //! the times (each in a file of its own, the second in its name): a Chrome trace (JSON, for
 //! `chrome://tracing` or Perfetto) and beside it a text summary (`.txt`)
 //! with the chain of work and waits each frame's present came out of.

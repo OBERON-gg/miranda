@@ -1,10 +1,10 @@
-//! The `VICTORY_*` on/off switches (`VICTORY_D3D12_DEBUG=1` and its siblings).
+//! The `MIRANDA_*` on/off switches (`MIRANDA_D3D12_DEBUG=1` and its siblings).
 
 use std::ffi::OsStr;
 
 /// Whether a switch's value turns it on: it is set, and is not `0`.
 ///
-/// A switch used to be on whenever its variable existed, so `VICTORY_D3D12_WARP=0` (typed to switch it off, or left
+/// A switch used to be on whenever its variable existed, so `MIRANDA_D3D12_WARP=0` (typed to switch it off, or left
 /// over from comparing two runs) still selected the software adapter. Any other value keeps the old meaning.
 fn value_is_on(value: Option<&OsStr>) -> bool {
     value.is_some_and(|v| v != "0")
@@ -16,7 +16,7 @@ pub(crate) fn on(name: &str) -> bool {
 }
 
 /// A switch that is on unless its variable is `0`, read once; with
-/// `VICTORY_AB` naming it (diagnostics builds, `crate::ab`), on and off while
+/// `MIRANDA_AB` naming it (diagnostics builds, `crate::ab`), on and off while
 /// the title runs.
 #[cfg(windows)]
 #[macro_export]
@@ -43,7 +43,7 @@ macro_rules! toggled {
 }
 
 /// A switch that is off unless its variable is `1`, read once; with
-/// `VICTORY_AB` naming it (diagnostics builds), on and off while the title
+/// `MIRANDA_AB` naming it (diagnostics builds), on and off while the title
 /// runs.
 #[cfg(windows)]
 #[macro_export]

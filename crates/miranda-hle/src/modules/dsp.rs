@@ -12,7 +12,7 @@
 //! Mono convolutions of 1024-frame blocks, the only kind the title has been
 //! seen to use, are computed here ([`convolve`]): reverb, and the speakers in
 //! the world (TVs, phone calls), whose sound goes through the DSP alone.
-//! `VICTORY_DSP_CONVOLVE=0` turns that off.
+//! `MIRANDA_DSP_CONVOLVE=0` turns that off.
 // shortcut: stereo and 512-frame convolutions and the other block transforms
 // are not computed; their outputs are zeros.
 #![allow(non_snake_case)]
@@ -27,13 +27,13 @@ use crate::{HleModule, hle_export};
 
 mod convolve;
 
-/// Whether mono convolutions are computed (`VICTORY_DSP_CONVOLVE=0`: not).
+/// Whether mono convolutions are computed (`MIRANDA_DSP_CONVOLVE=0`: not).
 fn convolve_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("VICTORY_DSP_CONVOLVE").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_DSP_CONVOLVE").is_none_or(|v| v != "0"))
 }
 
-/// What the computed convolutions are scaled by: `VICTORY_DSP_GAIN`, else 2.
+/// What the computed convolutions are scaled by: `MIRANDA_DSP_GAIN`, else 2.
 /// The hardware's own scaling is not known. With the textbook 1/2048 of the
 /// inverse FFT, TVs and phone calls sounded quiet next to the rest of the
 /// mix; twice that sounded right by ear.
@@ -42,7 +42,7 @@ const GAIN: f32 = 2.0;
 fn gain() -> f32 {
     static GAIN_SET: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     *GAIN_SET.get_or_init(|| {
-        std::env::var("VICTORY_DSP_GAIN").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(GAIN)
+        std::env::var("MIRANDA_DSP_GAIN").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(GAIN)
     })
 }
 

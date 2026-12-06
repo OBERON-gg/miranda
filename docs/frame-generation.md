@@ -17,7 +17,7 @@ not part of this program.
   script launcher.
 - Each file is checked against the copy Miranda is tested with, and only
   loaded with AMD's valid signature.
-- A `fidelityfx` folder next to `miranda.exe`, or `VICTORY_FIDELITYFX_DIR`,
+- A `fidelityfx` folder next to `miranda.exe`, or `MIRANDA_FIDELITYFX_DIR`,
   works too. The script launcher otherwise looks in `amd-sdk\FidelityFX\bin`
   in the repository.
 
@@ -44,7 +44,7 @@ and we have not tested it on an RTX 20 or 30 ourselves.
   and Backspace opens its menu.
 - The start's notice says "UNLOCKED BY A MOD" and the log says it was loaded.
 - If the game crashes or frame generation fails, turn it off in F1 (or add
-  `VICTORY_MFG_UNLOCKER=` to `%LOCALAPPDATA%\victory\victory-settings.txt`).
+  `MIRANDA_MFG_UNLOCKER=` to `%LOCALAPPDATA%\victory\victory-settings.txt`).
 - A `winmm.dll` copy of the mod beside `miranda.exe` still works too.
 
 FSR 3 frame generation (2x) is the fully supported way on those cards.

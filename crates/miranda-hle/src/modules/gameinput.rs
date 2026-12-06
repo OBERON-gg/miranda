@@ -265,14 +265,14 @@ fn merged(a: PadState, b: PadState) -> PadState {
 }
 
 /// Whether the title sees one pad that is always there, fed by the keyboard
-/// and by every host pad (on by default; `VICTORY_ONE_PAD=0` shows each host
+/// and by every host pad (on by default; `MIRANDA_ONE_PAD=0` shows each host
 /// pad as a device of its own, and the stand-in only while there is none).
 /// The title keeps to the pad it started with: with the stand-in taken away
 /// when a pad was switched on, it showed its controller-disconnected screen
 /// until the pad was off again. It also keeps a pad the host lists twice (its
 /// own slot and a remapper's) from being two players.
 fn one_pad() -> bool {
-    std::env::var_os("VICTORY_ONE_PAD").is_none_or(|v| v != "0")
+    std::env::var_os("MIRANDA_ONE_PAD").is_none_or(|v| v != "0")
 }
 
 #[repr(C)]
@@ -1286,7 +1286,7 @@ mod host {
         use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
         static API: std::sync::OnceLock<Option<(GetState, SetState)>> = std::sync::OnceLock::new();
         *API.get_or_init(|| {
-            if !std::env::var_os("VICTORY_GAMEPAD_SHIM").is_some_and(|v| v == "1") {
+            if !std::env::var_os("MIRANDA_GAMEPAD_SHIM").is_some_and(|v| v == "1") {
                 return None;
             }
             // Load only the installed GameInput DLL. Keep it loaded for the
@@ -1368,10 +1368,10 @@ mod host {
             let through_shim = gameinput_shim()
                 .is_some_and(|(get, _)| unsafe { get(slot as u32, &mut state) } == 0);
             self.shim_slots[slot] = through_shim;
-            // `VICTORY_GAMEPAD_LOG=1`: say which path answered each slot, once per slot, so a pad
+            // `MIRANDA_GAMEPAD_LOG=1`: say which path answered each slot, once per slot, so a pad
             // that does not work can be told apart from a pad that is not there. GameInput's own
             // XInput says 1167 for every slot when the system one does not see the pad at all.
-            if std::env::var_os("VICTORY_GAMEPAD_LOG").is_some_and(|v| v == "1") {
+            if std::env::var_os("MIRANDA_GAMEPAD_LOG").is_some_and(|v| v == "1") {
                 use std::sync::atomic::{AtomicU8, Ordering};
                 static SAID: AtomicU8 = AtomicU8::new(0);
                 if SAID.load(Ordering::Relaxed) & (1 << slot) == 0 {
@@ -1384,14 +1384,14 @@ mod host {
                             buttons = format_args!("{:#x}", state.Gamepad.wButtons),
                             left_x = state.Gamepad.sThumbLX,
                             right_x = state.Gamepad.sThumbRX,
-                            "VICTORY_GAMEPAD_LOG: a pad answered this slot"
+                            "MIRANDA_GAMEPAD_LOG: a pad answered this slot"
                         );
                     } else {
                         tracing::info!(
                             slot,
                             system = system,
                             gameinput = "no pad in this slot either",
-                            "VICTORY_GAMEPAD_LOG: no pad answered this slot"
+                            "MIRANDA_GAMEPAD_LOG: no pad answered this slot"
                         );
                     }
                 }
@@ -1420,7 +1420,7 @@ mod host {
         }
         fn pad(&mut self, slot: usize) -> Option<PadState> {
             // XInput first; HID PlayStation pads (PS4 and PS5) take the slots XInput leaves free
-            // (`VICTORY_DUALSENSE`: 0 off, 1 both).
+            // (`MIRANDA_DUALSENSE`: 0 off, 1 both).
             if slot == 0 {
                 let xinput = std::array::from_fn(|slot| self.xinput(slot));
                 self.pads = super::playstation::slots(
@@ -1432,7 +1432,7 @@ mod host {
             }
             #[allow(unused_mut)]
             let mut pad = self.pads[slot]?;
-            // The scripted keys (`VICTORY_KEYS`) also press the first
+            // The scripted keys (`MIRANDA_KEYS`) also press the first
             // pad's buttons, by the stand-in pad's table: with a real pad
             // connected the stand-in is not there, and a title that listens
             // to the pad (the title's start screen) saw nothing.
@@ -1518,7 +1518,7 @@ mod host {
         })
     }
 
-    /// A key `VICTORY_KEYS_UNTIL_WORLD` presses over and over: `vk`, held for [`PRESS`] every
+    /// A key `MIRANDA_KEYS_UNTIL_WORLD` presses over and over: `vk`, held for [`PRESS`] every
     /// `every`, the first press `first` after input starts.
     #[derive(Debug, PartialEq)]
     struct Repeat {
@@ -1527,10 +1527,10 @@ mod host {
         first: Duration,
     }
 
-    /// How long a press of `VICTORY_KEYS_UNTIL_WORLD` is held.
+    /// How long a press of `MIRANDA_KEYS_UNTIL_WORLD` is held.
     const PRESS: Duration = Duration::from_millis(200);
 
-    /// `VICTORY_KEYS_UNTIL_WORLD=<key>:<every ms>[:<first ms>][,...]`: each key is held 0.2 s
+    /// `MIRANDA_KEYS_UNTIL_WORLD=<key>:<every ms>[:<first ms>][,...]`: each key is held 0.2 s
     /// every `every` ms (500 or more), from `first` ms after input starts (`every` unless
     /// given), until the world is drawn (see [`until_world`]). Keys as [`key_code`] names them,
     /// in any case: `enter:3000` presses Enter (the stand-in pad's A) every 3 s, through the
@@ -1552,7 +1552,7 @@ mod host {
             let first = parts.next().map_or(every, |p| ms(Some(p)));
             match (key_code(&name), every, first, parts.next()) {
                 (Some(vk), Some(every), Some(first), None) => repeats.push(Repeat { vk, every, first }),
-                _ => tracing::warn!(entry, "VICTORY_KEYS_UNTIL_WORLD: not <key>:<every ms, 500 or more>[:<first ms>]; left out"),
+                _ => tracing::warn!(entry, "MIRANDA_KEYS_UNTIL_WORLD: not <key>:<every ms, 500 or more>[:<first ms>]; left out"),
             }
         }
         repeats
@@ -1567,7 +1567,7 @@ mod host {
             .collect()
     }
 
-    /// The keys `VICTORY_KEYS_UNTIL_WORLD` holds now, `since` input started: none once the
+    /// The keys `MIRANDA_KEYS_UNTIL_WORLD` holds now, `since` input started: none once the
     /// world is drawn (`miranda_gpu::WORLD_DRAWN`, crates/miranda-gpu/src/bench.rs), so that a
     /// player standing in the world is left alone ("A kept pressed in the world skips scenes
     /// and talks to people"). The key held at that moment is let go with it.
@@ -1578,24 +1578,24 @@ mod host {
         repeats_down(repeats, since)
     }
 
-    /// Debugging aid: `VICTORY_KEYS=<seconds>:<key>,...` holds each key for
+    /// Debugging aid: `MIRANDA_KEYS=<seconds>:<key>,...` holds each key for
     /// 0.2 s that long after input starts (`<from>-<to>:<key>`: all that
     /// time), with or without focus. Keys as [`key_code`] names them (the
     /// stand-in pad's table maps them to buttons). Also the keys of
-    /// [`live`] (`VICTORY_KEYS_FILE`) and of [`parse_repeats`]
-    /// (`VICTORY_KEYS_UNTIL_WORLD`). MOUSE AND KEYBOARD counts them as held
+    /// [`live`] (`MIRANDA_KEYS_FILE`) and of [`parse_repeats`]
+    /// (`MIRANDA_KEYS_UNTIL_WORLD`). MOUSE AND KEYBOARD counts them as held
     /// too (`mnk::sample`), as if the player held them.
     pub(super) fn scripted() -> Vec<u8> {
         static UNTIL_WORLD: LazyLock<Vec<Repeat>> = LazyLock::new(|| {
-            let list = std::env::var("VICTORY_KEYS_UNTIL_WORLD").unwrap_or_default();
+            let list = std::env::var("MIRANDA_KEYS_UNTIL_WORLD").unwrap_or_default();
             let repeats = parse_repeats(&list);
             if !repeats.is_empty() {
-                tracing::info!(?repeats, "keys are pressed until the world is drawn, then no more (VICTORY_KEYS_UNTIL_WORLD)");
+                tracing::info!(?repeats, "keys are pressed until the world is drawn, then no more (MIRANDA_KEYS_UNTIL_WORLD)");
             }
             repeats
         });
         static SCRIPT: LazyLock<(Instant, Vec<(Duration, Duration, u8)>)> = LazyLock::new(|| {
-            let list = std::env::var("VICTORY_KEYS").unwrap_or_default();
+            let list = std::env::var("MIRANDA_KEYS").unwrap_or_default();
             let keys = list.split(',').filter_map(|entry| {
                 let (at, key) = entry.split_once(':')?;
                 let vk = key_code(key)?;
@@ -1630,7 +1630,7 @@ mod host {
         vk: u8,
     }
 
-    /// One line of `VICTORY_KEYS_FILE`: `<key> [<hold s> [<after s>]]`, held
+    /// One line of `MIRANDA_KEYS_FILE`: `<key> [<hold s> [<after s>]]`, held
     /// 0.2 s by default, starting `after` seconds after it is read (0 by
     /// default). `None` for a line that says nothing of the kind.
     fn live_line(line: &str, read: Instant) -> Option<LiveKey> {
@@ -1643,7 +1643,7 @@ mod host {
     }
 
     /// Debugging aid for a driver outside the process:
-    /// `VICTORY_KEYS_FILE=<file>`, a text file the driver appends lines to
+    /// `MIRANDA_KEYS_FILE=<file>`, a text file the driver appends lines to
     /// while the title runs, each `<key> [<hold seconds> [<after seconds>]]`
     /// (keys as [`key_code`] names them), e.g. `Enter`, `W 3` (walk ahead for
     /// three seconds) or `Enter 0.2 5`. A thread of ours reads what was
@@ -1655,8 +1655,8 @@ mod host {
         static KEYS: Mutex<Vec<LiveKey>> = Mutex::new(Vec::new());
         static STARTED: std::sync::Once = std::sync::Once::new();
         STARTED.call_once(|| {
-            let Some(path) = std::env::var_os("VICTORY_KEYS_FILE") else { return };
-            tracing::info!(file = %std::path::Path::new(&path).display(), "keys are read from a file as it grows (VICTORY_KEYS_FILE)");
+            let Some(path) = std::env::var_os("MIRANDA_KEYS_FILE") else { return };
+            tracing::info!(file = %std::path::Path::new(&path).display(), "keys are read from a file as it grows (MIRANDA_KEYS_FILE)");
             let _ = std::thread::Builder::new().name("victory-keys-file".into()).spawn(move || {
                 // Skip what is there already.
                 let mut at = std::fs::metadata(&path).map_or(0, |m| m.len());
@@ -1685,7 +1685,7 @@ mod host {
                     for line in lines.lines().filter(|l| !l.trim().is_empty()) {
                         match live_line(line, read) {
                             Some(key) => keys.push(key),
-                            None => tracing::warn!(line, "VICTORY_KEYS_FILE: not a key line"),
+                            None => tracing::warn!(line, "MIRANDA_KEYS_FILE: not a key line"),
                         }
                     }
                 }

@@ -1,5 +1,5 @@
 //! What the indirect executions of a list ran, for the report of a removed
-//! device: with `VICTORY_D3D12_DRED=light` the lists carry no markers, and
+//! device: with `MIRANDA_D3D12_DRED=light` the lists carry no markers, and
 //! the two device losses of 2026-11-25 (sessions play-1125-0203 and n02)
 //! said only that a list of 814 (954) commands stopped at an indirect
 //! execution. The pipeline of each was found hours later by finding the
@@ -9,7 +9,7 @@
 //! name is kept once) and the first root constants (user data) it had. The
 //! report finds an indirect execution by how many the breadcrumbs' history
 //! has before it. Nothing is kept without device-removed data.
-//! `VICTORY_D3D12_DRED=faults` and no data at all: nothing is noted.
+//! `MIRANDA_D3D12_DRED=faults` and no data at all: nothing is noted.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

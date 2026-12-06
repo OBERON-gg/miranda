@@ -13,7 +13,7 @@
 //! before the list closes. A run of mesh dispatches with nothing recorded
 //! between them keeps its one bind.
 //!
-//! `VICTORY_MESH_REST`: `off` (never), `bind` (bind the rest pipeline),
+//! `MIRANDA_MESH_REST`: `off` (never), `bind` (bind the rest pipeline),
 //! `draw` (bind it and draw one point it clips away, for a driver that only
 //! takes in a pipeline at a draw). Default: `bind` on an Intel card, `off` on
 //! others. The frame-rate line is followed by one with the mesh and rest
@@ -35,12 +35,12 @@ pub(crate) fn note_mesh_bind() {
 /// The binds of [`COUNTS`] per frame, for the frame-rate line: what the
 /// rest pipeline costs in binds, read beside the frame's preparation time
 /// and its draws dropped without a host pipeline. With
-/// `VICTORY_MESH_REST=off` the mesh binds are those the title asks for.
+/// `MIRANDA_MESH_REST=off` the mesh binds are those the title asks for.
 pub(crate) fn line(frames: f64) {
     let [mesh, rests, draws] = [0, 1, 2].map(|i| COUNTS[i].swap(0, Ordering::Relaxed) as f64 / frames);
     if mesh + rests > 0.0 {
         tracing::info!(
-            "mesh pipelines per frame (VICTORY_MESH_REST={:?}): {mesh:.1} bound, {rests:.1} rest pipelines bound in their place before other work ({draws:.1} with a draw)",
+            "mesh pipelines per frame (MIRANDA_MESH_REST={:?}): {mesh:.1} bound, {rests:.1} rest pipelines bound in their place before other work ({draws:.1} with a draw)",
             mode()
         );
     }
@@ -60,11 +60,11 @@ pub(crate) enum Mode {
     Draw,
 }
 
-/// [`Mode`], from `VICTORY_MESH_REST` or the card.
+/// [`Mode`], from `MIRANDA_MESH_REST` or the card.
 pub(crate) fn mode() -> Mode {
     static MODE: OnceLock<Mode> = OnceLock::new();
     *MODE.get_or_init(|| {
-        let mode = match std::env::var("VICTORY_MESH_REST").as_deref() {
+        let mode = match std::env::var("MIRANDA_MESH_REST").as_deref() {
             Ok("off" | "0") => Mode::Off,
             Ok("bind" | "1" | "on") => Mode::Bind,
             Ok("draw" | "2") => Mode::Draw,
@@ -72,7 +72,7 @@ pub(crate) fn mode() -> Mode {
             _ => Mode::Off,
         };
         if mode != Mode::Off {
-            tracing::info!(?mode, "mesh pipelines are unbound before other work (VICTORY_MESH_REST)");
+            tracing::info!(?mode, "mesh pipelines are unbound before other work (MIRANDA_MESH_REST)");
         }
         mode
     })

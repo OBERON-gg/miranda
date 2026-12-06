@@ -1,5 +1,5 @@
 //! How the card's time splits between the kinds of lists of a submission, by
-//! its own timestamps (`VICTORY_GPU_SPLIT=1`; off by default): the list that
+//! its own timestamps (`MIRANDA_GPU_SPLIT=1`; off by default): the list that
 //! does steps of ours on the card ahead of the title's ([`super::card_steps`]),
 //! the preludes that upload textures ahead of each title list, the title's
 //! lists themselves (with what we record inside them: copies at their place,
@@ -43,7 +43,7 @@ const KINDS: usize = 4;
 
 pub(super) fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| crate::switch::on("VICTORY_GPU_SPLIT"))
+    *ON.get_or_init(|| crate::switch::on("MIRANDA_GPU_SPLIT"))
 }
 
 struct Ring {
@@ -94,7 +94,7 @@ impl Stamper {
         let ring = made
             .get_or_insert_with(|| {
                 host.make_split_ring()
-                    .inspect_err(|e| tracing::warn!(error = %e, "VICTORY_GPU_SPLIT: no stamps"))
+                    .inspect_err(|e| tracing::warn!(error = %e, "MIRANDA_GPU_SPLIT: no stamps"))
                     .ok()
             })
             .as_mut()?;
@@ -166,7 +166,7 @@ pub(super) fn line(frames: f64) {
     let (read, skipped) = (std::mem::take(&mut ring.read), std::mem::take(&mut ring.skipped));
     let ms = |t: u64| t as f64 / ring.ticks_per_ms / frames;
     tracing::info!(
-        "the card's time per frame by kind of list (VICTORY_GPU_SPLIT): steps of ours ahead {:.2} ms, preludes {:.2} ms, \
+        "the card's time per frame by kind of list (MIRANDA_GPU_SPLIT): steps of ours ahead {:.2} ms, preludes {:.2} ms, \
          title lists (with what we record in them) {:.2} ms, compares behind {:.2} ms; all {:.2} ms in {:.1} submissions read, \
          {:.1} without stamps",
         ms(ticks[0]),
@@ -208,7 +208,7 @@ impl Host {
                 list.Close()?;
                 lists.push(list.cast()?);
             }
-            tracing::info!(slots = SLOTS, "VICTORY_GPU_SPLIT: timestamp lists made");
+            tracing::info!(slots = SLOTS, "MIRANDA_GPU_SPLIT: timestamp lists made");
             Ok(Ring {
                 _allocator: allocator,
                 _heap: heap,

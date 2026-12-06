@@ -33,7 +33,7 @@ Ask questions and report problems on [Discord](https://discord.gg/PAx54BuRSd).
 
 **Status as of 2026-12-06, 22:30 UTC.** The title's 6.2 GB stream pool now
 gives memory back. It is kept as 1 MB pieces, and a piece the title has not used
-for 2 seconds goes back to Windows (`VICTORY_POOL_RECYCLE`, on by default; F1
+for 2 seconds goes back to Windows (`MIRANDA_POOL_RECYCLE`, on by default; F1
 GIVE BACK FREE STREAM MEMORY turns it off). In 3 v 3 runs on an i9-13900K, an
 RTX 5090 and 32 GB, the pool held about 4.4 GB instead of 6.2 GB, and about
 2.1 to 2.3 GB more commit was left at the tightest point. There were no crashes.
@@ -48,7 +48,7 @@ on its own thread; the last frame stays shown while a first start makes its
 pipelines; and the helper thread count is worked out once. In two runs each
 against main on an i9-13900K and an RTX 5090: median frame 40.1 → 37.7 ms,
 frames over 50 ms 14.3% → 7.7%, p99 61.4 → 53.4 ms. Each change can be turned
-off with its `VICTORY_` switch (see docs or the log at start). The first run
+off with its `MIRANDA_` switch (see docs or the log at start). The first run
 after updating translates shaders again and stutters.
 
 Tested on an Intel Core i9-13900K, an RTX 5090 32 GB (driver 621.24), 32 GB of
@@ -80,7 +80,7 @@ What to expect:
   on. So the first start plays about 20 seconds, says so at the top of the
   picture, and starts the game again.
 - Settings, saves, caches, logs and the downloaded files are kept under
-  `%LOCALAPPDATA%\victory` (set `VICTORY_HOME` to move them).
+  `%LOCALAPPDATA%\victory` (set `MIRANDA_HOME` to move them).
 - A build from source is still named `miranda.exe`; see
   [troubleshooting](docs/troubleshooting.md#victoryexe-or-mirandaexe).
 
@@ -130,7 +130,7 @@ that file to get the defaults again, or rebind in F1 > KEY BINDINGS.
 - Button prompts show the bound keys as key caps in place of the gamepad
   pictures. They are drawn at the start, so a key bound while playing shows
   after a restart; animated hold prompts keep their gamepad pictures.
-  `VICTORY_PROMPTS=gamepad` keeps the gamepad pictures.
+  `MIRANDA_PROMPTS=gamepad` keeps the gamepad pictures.
 - The mouse is let go while the game is paused or before a player exists, so
   the window's X and other windows can be reached, and taken back when play
   goes on.
@@ -156,7 +156,7 @@ that file to get the defaults again, or rebind in F1 > KEY BINDINGS.
 
 ## Known problems
 
-- **No ray tracing.** The title's own is off (`VICTORY_BVH_BUILDER=1`, or the
+- **No ray tracing.** The title's own is off (`MIRANDA_BVH_BUILDER=1`, or the
   menu's RAY TRACING, turns it on: slow and with a broken picture on this
   base). An estimate stands in for indirect light and reflections.
 - **Frame generation needs room in the card's memory.** The layer fills the
@@ -180,7 +180,7 @@ Open faults, causes not known:
   card had wrong contents.
 - Square tiles on objects seen through window glass, and white blocks on
   clothing, were seen in earlier runs. The current launcher defaults
-  (`VICTORY_ALIAS_TARGETS=0`, `VICTORY_PARTIAL_WRITTEN=1`) did not show them
+  (`MIRANDA_ALIAS_TARGETS=0`, `MIRANDA_PARTIAL_WRITTEN=1`) did not show them
   in one run each.
 - Colored dots on skin were seen once. They went away without a change.
 
@@ -205,7 +205,7 @@ builds the layer, which takes a few minutes.
 [NVIDIA-RTX/Streamline](https://github.com/NVIDIA-RTX/Streamline) into
 `nvidia-sdk\` (git-ignored). They are NVIDIA's, under NVIDIA's licences, which
 are saved beside them; this repository does not carry them and may not.
-`VICTORY_STREAMLINE_DIR` names another folder if you have the Streamline SDK
+`MIRANDA_STREAMLINE_DIR` names another folder if you have the Streamline SDK
 already. `miranda.toml` (copied from `miranda.example.toml`) is optional for
 playing; the shader, translate, census and replay tools take the game folder
 from it when no path is given.
@@ -223,14 +223,14 @@ from it when no path is given.
 | `-FrameGenReady` | frame generation ready but off, so F1 can switch it while playing; costs some frame rate |
 | `-FgType auto` / `dlss` / `fsr` | which frame generation; FSR 3's DLLs come from `Get-AMD-FSR.cmd` |
 | `-Build diag` | the diagnostics build (slower; captures, timelines, recording time in the F3 panel) |
-| `-More @{VICTORY_X='1'}` | add or override any switch |
+| `-More @{MIRANDA_X='1'}` | add or override any switch |
 
 - What the F1 menu saved (`victory-settings.txt`) goes over these at every
   start; delete that file to go back to them.
 - On CPUs with 16 or more logical processors the launcher sets larger worker
-  pools than `miranda.exe` does (`VICTORY_THIN_THREADS=12`,
-  `VICTORY_UNDER_THREADS=8`, `VICTORY_LAND_THREADS=6`, and 8 from 24), and
-  keeps fills in order on the card (`VICTORY_PLACED_ORDER=1`).
+  pools than `miranda.exe` does (`MIRANDA_THIN_THREADS=12`,
+  `MIRANDA_UNDER_THREADS=8`, `MIRANDA_LAND_THREADS=6`, and 8 from 24), and
+  keeps fills in order on the card (`MIRANDA_PLACED_ORDER=1`).
 - Full screen: start the game, then run `.\scripts\fullscreen.ps1` in another
   window.
 - Logs go to `%LOCALAPPDATA%\victory\logs`, saves to

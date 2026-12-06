@@ -1,6 +1,6 @@
 //! The recorder: what the host layer makes and records with D3D12, seen at
 //! the D3D12 boundary (`super::hook`), and one frame of it written down
-//! (`super::snap`). On with `VICTORY_RECORD=<folder>` only; without it
+//! (`super::snap`). On with `MIRANDA_RECORD=<folder>` only; without it
 //! nothing is hooked.
 //!
 //! From the device's creation on it keeps what objects were made from and
@@ -55,16 +55,16 @@ pub enum At {
 }
 
 impl Settings {
-    /// From `VICTORY_RECORD`, `VICTORY_RECORD_AT` (seconds, or `f<frame>`),
-    /// `VICTORY_RECORD_FRAMES` and `VICTORY_RECORD_ALWAYS=1`.
+    /// From `MIRANDA_RECORD`, `MIRANDA_RECORD_AT` (seconds, or `f<frame>`),
+    /// `MIRANDA_RECORD_FRAMES` and `MIRANDA_RECORD_ALWAYS=1`.
     pub fn from_env() -> Option<Settings> {
-        let folder = PathBuf::from(std::env::var_os("VICTORY_RECORD").filter(|v| !v.is_empty())?);
-        let at = parse_at(&std::env::var("VICTORY_RECORD_AT").unwrap_or_default());
-        let frames = std::env::var("VICTORY_RECORD_FRAMES")
+        let folder = PathBuf::from(std::env::var_os("MIRANDA_RECORD").filter(|v| !v.is_empty())?);
+        let at = parse_at(&std::env::var("MIRANDA_RECORD_AT").unwrap_or_default());
+        let frames = std::env::var("MIRANDA_RECORD_FRAMES")
             .ok()
             .and_then(|v| v.trim().parse().ok())
             .unwrap_or(1);
-        let always = std::env::var_os("VICTORY_RECORD_ALWAYS").is_some_and(|v| v == "1");
+        let always = std::env::var_os("MIRANDA_RECORD_ALWAYS").is_some_and(|v| v == "1");
         Some(Settings {
             folder,
             at,

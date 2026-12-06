@@ -176,7 +176,7 @@ fn lanes_sample_the_texture_their_if_else_arm_chose() {
     }
 }
 
-/// With `VICTORY_SAMPLED_MARKS=1` a sample through a slot picked from the
+/// With `MIRANDA_SAMPLED_MARKS=1` a sample through a slot picked from the
 /// heap marks the slot in our root UAV, and the shader still validates
 /// (`build`); without it there is no such view.
 #[test]
