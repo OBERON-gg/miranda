@@ -3291,7 +3291,23 @@ pub fn title_memory_remapping() -> Remapping {
             tracing::info!(met, "accesses of title threads that waited for a change of mapping");
         }
     }
-    let changing = MAPPING.write().unwrap_or_else(|e| e.into_inner());
+    let changing = match MAPPING.try_write() {
+        Ok(guard) => guard,
+        Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => {
+            // Waited for (reads in place under way, or another change): counted, by who waits.
+            use crate::blame::{Cat, Who, note, who};
+            let cat = match who() {
+                Who::Recycler => Cat::MapWriteRecycler,
+                Who::Behind => Cat::MapWriteBehind,
+                Who::Other => Cat::MapWriteOther,
+            };
+            let began = std::time::Instant::now();
+            let guard = MAPPING.write().unwrap_or_else(|e| e.into_inner());
+            note(cat, began.elapsed().as_nanos() as u64);
+            guard
+        }
+    };
     CHANGES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     CHANGING.set((true, false));
     Remapping(changing)
@@ -3305,7 +3321,23 @@ pub struct Reading(#[allow(dead_code)] std::sync::RwLockReadGuard<'static, ()>);
 /// Not to be taken twice by one thread, nor held across anything that
 /// maps title memory.
 pub fn title_memory_reading() -> Reading {
-    Reading(MAPPING.read().unwrap_or_else(|e| e.into_inner()))
+    use crate::blame::{Cat, Who, note, who};
+    match MAPPING.try_read() {
+        Ok(guard) => Reading(guard),
+        Err(std::sync::TryLockError::Poisoned(e)) => Reading(e.into_inner()),
+        // Waited for: counted, and whether a pass of the recycler was under way.
+        Err(std::sync::TryLockError::WouldBlock) => {
+            let cat = if who() == Who::Behind {
+                Cat::MapReadBehind
+            } else {
+                Cat::MapReadOther
+            };
+            let began = std::time::Instant::now();
+            let guard = MAPPING.read().unwrap_or_else(|e| e.into_inner());
+            note(cat, began.elapsed().as_nanos() as u64);
+            Reading(guard)
+        }
+    }
 }
 
 /// [`title_memory_reading`] if it can be had at once: `None` while the
@@ -3315,7 +3347,16 @@ pub fn title_memory_reading_now() -> Option<Reading> {
     match MAPPING.try_read() {
         Ok(guard) => Some(Reading(guard)),
         Err(std::sync::TryLockError::Poisoned(e)) => Some(Reading(e.into_inner())),
-        Err(std::sync::TryLockError::WouldBlock) => None,
+        Err(std::sync::TryLockError::WouldBlock) => {
+            use crate::blame::{Cat, Who, note, who};
+            let cat = if who() == Who::Behind {
+                Cat::MapRefusedBehind
+            } else {
+                Cat::MapRefusedOther
+            };
+            note(cat, 0);
+            None
+        }
     }
 }
 

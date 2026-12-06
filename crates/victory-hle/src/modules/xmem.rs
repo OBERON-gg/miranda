@@ -611,8 +611,23 @@ impl Section {
             if run == 0 {
                 continue; // another worker committed it meanwhile
             }
+            let began = std::time::Instant::now();
             if !commit(base + page * PAGE, run * PAGE) {
                 return None;
+            }
+            {
+                use victory_gpu::blame::{Cat, note};
+                // (After a recycle, by whom; before, one count for the first commits.)
+                let recycled = self.recycled.load(Ordering::Relaxed);
+                note(
+                    match who {
+                        _ if !recycled => Cat::CommitFirst,
+                        lazy_commit::By::Write => Cat::CommitWrite,
+                        lazy_commit::By::Page => Cat::CommitPage,
+                        _ => Cat::CommitOther,
+                    },
+                    began.elapsed().as_nanos() as u64,
+                );
             }
             let mut new = 0;
             for p in page..page + run {
@@ -642,10 +657,15 @@ impl Section {
         }
         let mut base = self.window.load(Ordering::Acquire);
         if base == 0 {
+            let began = std::time::Instant::now();
             // SAFETY: the whole of a section we own.
             let made =
                 unsafe { MapViewOfFile(self.handle(), FILE_MAP_WRITE, 0, 0, self.pages * PAGE) }
                     .Value as usize;
+            victory_gpu::blame::note(
+                victory_gpu::blame::Cat::WindowMade,
+                began.elapsed().as_nanos() as u64,
+            );
             // A page of it that is touched before it is committed commits
             // (the pages asked for below are committed first).
             if let Some(slot) = self.lazy
@@ -797,6 +817,8 @@ fn register_section(section: &Arc<Section>) {
         victory_gpu::use_memory_line(pool_line);
         victory_gpu::use_memory_line(pool_views_line);
         victory_gpu::use_memory_line(free_check::line);
+        victory_gpu::use_memory_line(mapping_line);
+        victory_gpu::use_memory_line(recycle::blame_line);
     });
     let mut all = SECTIONS.lock().unwrap_or_else(|e| e.into_inner());
     all.retain(|s| s.strong_count() > 0);
@@ -1303,7 +1325,24 @@ pub(crate) fn stream_notice() -> bool {
 static PHYSICAL: LazyLock<Mutex<Physical>> = LazyLock::new(Default::default);
 
 fn physical() -> Held {
-    let guard = PHYSICAL.lock().unwrap_or_else(|e| e.into_inner());
+    use victory_gpu::blame::{Cat, Who, note, who};
+    let guard = match PHYSICAL.try_lock() {
+        Ok(guard) => guard,
+        Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+        // Waited for: counted by who waits (the recycler's own wait, another
+        // thread's while a pass was under way, any other), and the thread.
+        Err(std::sync::TryLockError::WouldBlock) => {
+            let cat = match who() {
+                Who::Recycler => Cat::PhysicalRecycler,
+                Who::Behind => Cat::PhysicalBehind,
+                Who::Other => Cat::PhysicalOther,
+            };
+            let began = std::time::Instant::now();
+            let guard = PHYSICAL.lock().unwrap_or_else(|e| e.into_inner());
+            note(cat, began.elapsed().as_nanos() as u64);
+            guard
+        }
+    };
     HOLDING.set(true);
     Held(guard)
 }
@@ -1917,15 +1956,35 @@ enum Call {
     Commit = 13,
 }
 
-/// Runs `f`, a system call, and counts it while the streaming log is on.
+/// Whether the costs of mapping calls are counted: while the streaming log is
+/// on, and with `VICTORY_MEMORY_POOLS=1` (whose memory line gives them as
+/// means since the start, with or without recycling, to compare).
+fn costs_on() -> bool {
+    static ON: LazyLock<bool> =
+        LazyLock::new(|| super::dstorage::stream_log::on() || victory_gpu::memory_pools_on());
+    *ON
+}
+
+/// [`MAPPING`]'s counts since the start (the streaming log empties
+/// [`MAPPING`] at each of its lines).
+static TOTAL: [std::sync::atomic::AtomicU64; 17] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 17];
+
+/// `n` more of figure `i` of [`MAPPING`] (and of [`TOTAL`]).
+fn tally(i: usize, n: u64) {
+    MAPPING[i].fetch_add(n, Ordering::Relaxed);
+    TOTAL[i].fetch_add(n, Ordering::Relaxed);
+}
+
+/// Runs `f`, a system call, and counts it while the costs are counted.
 fn counted<T>(call: Call, f: impl FnOnce() -> T) -> T {
-    if !super::dstorage::stream_log::on() {
+    if !costs_on() {
         return f();
     }
     let started = std::time::Instant::now();
     let done = f();
-    MAPPING[call as usize].fetch_add(1, Ordering::Relaxed);
-    MAPPING[call as usize + 1].fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    tally(call as usize, 1);
+    tally(call as usize + 1, started.elapsed().as_nanos() as u64);
     done
 }
 
@@ -1939,7 +1998,11 @@ struct Costed {
 
 impl Costed {
     fn begin(pages: Option<usize>) -> Option<Costed> {
-        super::dstorage::stream_log::on().then(|| Costed { started: std::time::Instant::now(), pages, waited: 0 })
+        costs_on().then(|| Costed {
+            started: std::time::Instant::now(),
+            pages,
+            waited: 0,
+        })
     }
 }
 
@@ -1947,16 +2010,63 @@ impl Drop for Costed {
     fn drop(&mut self) {
         let ns = self.started.elapsed().as_nanos() as u64;
         let Some(pages) = self.pages else {
-            MAPPING[5].fetch_add(1, Ordering::Relaxed);
-            MAPPING[6].fetch_add(ns, Ordering::Relaxed);
+            tally(5, 1);
+            tally(6, ns);
             return;
         };
         for (i, n) in [1, pages as u64, ns].into_iter().enumerate() {
-            MAPPING[i].fetch_add(n, Ordering::Relaxed);
+            tally(i, n);
         }
         MAPPING[3].fetch_max(ns, Ordering::Relaxed);
-        MAPPING[4].fetch_add(self.waited, Ordering::Relaxed);
+        TOTAL[3].fetch_max(ns, Ordering::Relaxed);
+        tally(4, self.waited);
     }
+}
+
+/// The memory line of the title's mapping calls since the start
+/// (`VICTORY_MEMORY_POOLS=1`; the same with or without recycling, so that
+/// two runs compare): calls of `XMemMapPhysicalPages` and the page-mapping
+/// copies, the mean of each, and by system call how many and the mean, with
+/// how many a second.
+fn mapping_line() -> Option<String> {
+    let t: [u64; 17] = std::array::from_fn(|i| TOTAL[i].load(Ordering::Relaxed));
+    if t[0] + t[5] == 0 {
+        return None;
+    }
+    let seconds = recycle::now_ms().max(1) as f64 / 1000.0;
+    let mean = |ns: u64, n: u64| {
+        if n == 0 {
+            0.0
+        } else {
+            ns as f64 / n as f64 / 1000.0
+        }
+    };
+    let call = |name: &str, n: u64, ns: u64| {
+        format!(
+            "{name} {n} ({:.1} us each, {:.1} a second)",
+            mean(ns, n),
+            n as f64 / seconds
+        )
+    };
+    Some(format!(
+        "memory pools, the title's mapping calls since the start ({seconds:.0} s; VICTORY_MEMORY_POOLS=1): \
+         XMemMapPhysicalPages {} calls of {} pages, {:.1} us a call and {:.2} us a page, the longest {:.2} ms, \
+         {:.1} us a call waiting for the views' lock and the mapping lock; page-mapping copies {} calls, {:.1} us a call; \
+         the host's system calls in them: {}, {}, {}, {}; {:.2} views mapped a call",
+        t[0],
+        t[1],
+        mean(t[2], t[0]),
+        mean(t[2], t[1]),
+        t[3] as f64 / 1e6,
+        mean(t[4], t[0]),
+        t[5],
+        mean(t[6], t[5]),
+        call("unmap", t[7], t[8]),
+        call("split", t[9], t[10]),
+        call("map", t[11], t[12]),
+        call("commit", t[13], t[14]),
+        if t[0] + t[5] == 0 { 0.0 } else { t[11] as f64 / (t[0] + t[5]) as f64 },
+    ))
 }
 
 /// Whether a mapping change asks the host only for what it needs: no split
@@ -2298,9 +2408,9 @@ fn alias_as(to: u64, from: u64, len: u64, runs_in_one: bool, lazy: bool) -> bool
         }
     }
     let runs = runs_of(&slices);
-    if super::dstorage::stream_log::on() {
-        MAPPING[15].fetch_add(slices.len() as u64, Ordering::Relaxed);
-        MAPPING[16].fetch_add((slices.len() - runs.len()) as u64, Ordering::Relaxed);
+    if costs_on() {
+        tally(15, slices.len() as u64);
+        tally(16, (slices.len() - runs.len()) as u64);
     }
     if runs_in_one && lazy.is_none() {
         // One view per run of consecutive section pages, where its
@@ -3754,20 +3864,32 @@ extern "system" fn title_virtual_free(address: *mut c_void, size: usize, kind: u
 /// the placeholder the host has.
 extern "system" fn title_virtual_query(address: *const c_void, out: *mut MEMORY_BASIC_INFORMATION, size: usize) -> usize {
     use windows_sys::Win32::System::Memory::VirtualQuery;
+    let began = std::time::Instant::now();
     materialize_for(address as usize, 1, Touch::TitleCall);
     // And a page of a pool is committed when the title asks about it (`VICTORY_POOL_LAZY_COMMIT`).
     lazy_commit::commit_range(address as usize, 1);
     // SAFETY: the title's own arguments.
-    unsafe { VirtualQuery(address, out, size) }
+    let answer = unsafe { VirtualQuery(address, out, size) };
+    victory_gpu::blame::note(
+        victory_gpu::blame::Cat::HookQuery,
+        began.elapsed().as_nanos() as u64,
+    );
+    answer
 }
 
 /// The title's own `VirtualProtect`, as [`title_virtual_query`].
 extern "system" fn title_virtual_protect(address: *const c_void, size: usize, protect: u32, old: *mut u32) -> BOOL {
     use windows_sys::Win32::System::Memory::VirtualProtect;
+    let began = std::time::Instant::now();
     materialize_for(address as usize, size, Touch::TitleCall);
     lazy_commit::commit_protected(address as usize, size);
     // SAFETY: the title's own arguments.
-    unsafe { VirtualProtect(address, size, protect, old) }
+    let answer = unsafe { VirtualProtect(address, size, protect, old) };
+    victory_gpu::blame::note(
+        victory_gpu::blame::Cat::HookProtect,
+        began.elapsed().as_nanos() as u64,
+    );
+    answer
 }
 
 pub(crate) fn module() -> HleModule {
@@ -5355,6 +5477,9 @@ mod tests {
         );
         assert_eq!(host_state(page(2 * CHUNK + 7).cast()), MEM_COMMIT);
         assert!(recycle::get(recycle::Stat::AgainFaultPiece) >= 1);
+        // The commit through the long view was timed, with the swaps' parts.
+        assert!(victory_gpu::blame::figures(victory_gpu::blame::Cat::CommitFaultPiece)[0] >= 1);
+        assert!(victory_gpu::blame::figures(victory_gpu::blame::Cat::SwapClose)[0] >= 2);
         // Chunks that stayed hold their bytes, those recycled read zeros; the long view is one range still.
         // SAFETY: committed above, or by this touch.
         unsafe {
@@ -5377,6 +5502,7 @@ mod tests {
         assert!(write_physical(&pages[2 * CHUNK + 40..], 3, &[42]));
         // SAFETY: committed by the write.
         assert_eq!(unsafe { page(2 * CHUNK + 40).add(3).read_volatile() }, 42);
+        assert!(victory_gpu::blame::figures(victory_gpu::blame::Cat::CommitWrite)[0] >= 1);
         // The window is dropped and chunk 3 was idle: now it goes too.
         assert_eq!(recycle::over(&sections[3..4], 0), 1);
         // SAFETY: reserved again; the touch commits.
@@ -5535,6 +5661,77 @@ mod tests {
         assert!(line.contains("recycled"), "{line}");
         map_pages(whole, 4 * CHUNK, std::ptr::null(), soft_pool);
         assert_eq!(XMemFreePhysicalPages(4 * CHUNK, pages.as_ptr()), 1);
+    }
+
+    /// A thread that waits for the views' lock while a pass of the recycler
+    /// is under way is counted as waiting behind it, with its time and
+    /// thread; one that waits otherwise, as another; the lines of costs say so.
+    #[test]
+    fn a_wait_for_the_views_lock_is_counted_and_blamed_on_a_pass() {
+        use victory_gpu::blame::{Cat, figures, top};
+        let (behind, other) = (figures(Cat::PhysicalBehind), figures(Cat::PhysicalOther));
+        let held = physical();
+        let pass = victory_gpu::blame::Recycling::begin();
+        let waiter = std::thread::spawn(|| {
+            let _views = physical();
+        });
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        drop(held);
+        waiter.join().unwrap();
+        drop(pass);
+        let after = figures(Cat::PhysicalBehind);
+        assert!(
+            after[0] > behind[0] && after[1] >= behind[1] + 30_000_000,
+            "{behind:?} {after:?}"
+        );
+        assert!(
+            top(&[Cat::PhysicalBehind], 1)
+                .first()
+                .is_some_and(|t| t.2 >= 30_000_000)
+        );
+        // Without a pass under way it is another's.
+        let held = physical();
+        let waiter = std::thread::spawn(|| {
+            let _views = physical();
+        });
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        drop(held);
+        waiter.join().unwrap();
+        assert!(figures(Cat::PhysicalOther)[0] > other[0]);
+    }
+
+    /// The memory lines of costs name what they count, with and without recycling.
+    #[test]
+    fn the_lines_of_costs_name_what_they_count() {
+        assert!(
+            mapping_line().is_none()
+                || mapping_line().is_some_and(|l| l.contains("XMemMapPhysicalPages"))
+        );
+        tally(0, 2);
+        tally(1, 40);
+        tally(2, 4_000_000);
+        tally(11, 6);
+        tally(12, 600_000);
+        let line = mapping_line().expect("calls were made");
+        assert!(
+            line.contains("XMemMapPhysicalPages")
+                && line.contains("us a call")
+                && line.contains("map ")
+                && line.contains("views mapped a call"),
+            "{line}"
+        );
+        let line = recycle::blame_line().expect("a line");
+        for wanted in [
+            "waits for the views' lock",
+            "waits for the mapping lock",
+            "reads of title memory in place that waited",
+            "and again after a recycle",
+            "DirectStorage written through a buffer",
+            "what a swap spends with the locks held",
+            "page faults",
+        ] {
+            assert!(line.contains(wanted), "{wanted}: {line}");
+        }
     }
 
     /// `VICTORY_SOFT_VIEWS=copies`: the title's views are the host's, the

@@ -57,6 +57,7 @@ use windows_sys::Win32::System::Memory::{
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
 use super::{PAGE, SECTIONS, SHOWN, Section, create_section, lazy_commit, physical, soft_view_at};
+use victory_gpu::blame::{self, Cat};
 
 /// Whether the pool is recycled (`VICTORY_POOL_RECYCLE=1`).
 pub(super) fn on() -> bool {
@@ -265,6 +266,9 @@ pub(super) fn over(candidates: &[Arc<Section>], after: u64) -> usize {
         return 0;
     }
     let began = Instant::now();
+    // Known to `victory_gpu::blame` from here to the end: a thread that waits
+    // meanwhile is counted as waiting behind the recycler.
+    let _recycling = blame::Recycling::begin();
     // As the title's mapping calls take them: what reads title memory in
     // place waits, and the views.
     let changing = victory_gpu::title_memory_remapping();
@@ -297,6 +301,11 @@ pub(super) fn over(candidates: &[Arc<Section>], after: u64) -> usize {
         victory_gpu::title_memory_written(base, len, true);
     }
     swapped
+}
+
+/// `what` took `time`: counted for the line of costs ([`blame_line`]).
+fn note(what: Cat, time: Duration) {
+    blame::note(what, time.as_nanos() as u64);
 }
 
 /// Why a chunk was left alone.
@@ -342,7 +351,9 @@ fn swap(
     if section.users.load(Ordering::SeqCst) != 0 {
         return Err(Skip::Busy);
     }
+    let began = Instant::now();
     let new = create_section(section.pages * PAGE);
+    note(Cat::SwapCreate, began.elapsed());
     if new.is_null() {
         return Err(Skip::Refused);
     }
@@ -357,9 +368,11 @@ fn swap(
     // The GPU side is told the pieces go before anything is done to them, and
     // before the chunk is marked as going: its calls take locks that a thread
     // holding a pin may hold, and that thread must be able to finish.
+    let began = Instant::now();
     for &(base, len, _) in &pieces {
         victory_gpu::title_memory_unmapping(base, len);
     }
+    let told_first = began.elapsed();
     // From here no pin is taken: a window of DirectStorage's, or a write
     // under way, would be written into what goes. Whoever came first is seen
     // here, whoever comes after waits (in `Section::pin`) for the end of the
@@ -379,7 +392,10 @@ fn swap(
         .filter(|(_, soft)| !**soft)
         .map(|(piece, _)| *piece)
         .collect();
-    if !remap(&real, old, new) {
+    let began = Instant::now();
+    let remapped = remap(&real, old, new);
+    note(Cat::SwapRemap, began.elapsed());
+    if !remapped {
         section.retiring.store(false, Ordering::SeqCst);
         // SAFETY: the handle made above; its views were unmapped.
         unsafe { CloseHandle(new) };
@@ -388,6 +404,7 @@ fn swap(
     }
     // Our own whole-chunk view of the old section goes (made again from the
     // new when something asks).
+    let began = Instant::now();
     let window = section.window.swap(0, Ordering::AcqRel);
     if window != 0 && window != super::NO_WINDOW {
         if section.lazy.is_some() {
@@ -400,6 +417,7 @@ fn swap(
             })
         };
     }
+    note(Cat::SwapWindow, began.elapsed());
     section.handle.store(new as usize, Ordering::Release);
     // The books forget the commit, with the handle new: a page committed by
     // a handler that began before is undone by the epoch
@@ -414,14 +432,18 @@ fn swap(
     // The GPU side lets go of the old section (its own whole view of it, the
     // heaps it made of it) before the handle is closed, and knows the new.
     // Its calls are made with no pin refused any more.
+    let began = Instant::now();
     victory_gpu::title_memory_section_gone(old as usize);
     victory_gpu::title_memory_section(new as usize, (section.pages * PAGE) as u64, false);
     for &(base, len, index) in &pieces {
         victory_gpu::title_memory_remapped(base, len);
         victory_gpu::title_memory_view(base, len, new as usize, (index * PAGE) as u64);
     }
+    note(Cat::SwapGpu, told_first + began.elapsed());
+    let began = Instant::now();
     // SAFETY: our handle; every view of the old section is unmapped.
     unsafe { CloseHandle(old) };
+    note(Cat::SwapClose, began.elapsed());
     count(Stat::Swapped, 1);
     count(Stat::Pages, gone);
     Ok(pieces.iter().map(|&(base, len, _)| (base, len)).collect())
@@ -508,6 +530,125 @@ fn remap(pieces: &[(usize, usize, usize)], old: HANDLE, new: HANDLE) -> bool {
         }
     }
     false
+}
+
+/// The process's time in the kernel and out of it, in seconds, and its page
+/// faults, since it began: what a recycle costs is paid in the kernel (pages
+/// zeroed again, views unmapped), where no counter of ours reaches.
+fn process_figures() -> (f64, f64, u64) {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+    };
+    use windows_sys::Win32::System::Threading::GetProcessTimes;
+    let blank = FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    };
+    let (mut created, mut ended, mut kernel, mut user) = (blank, blank, blank, blank);
+    let seconds = |t: FILETIME| {
+        ((u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime)) as f64 / 1e7
+    };
+    // SAFETY: our own process, and sized structures to fill.
+    let (times, counters) = unsafe {
+        let me = GetCurrentProcess();
+        let times = GetProcessTimes(me, &mut created, &mut ended, &mut kernel, &mut user);
+        let mut counters: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+        counters.cb = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+        K32GetProcessMemoryInfo(me, &mut counters, counters.cb);
+        (times, counters)
+    };
+    if times == 0 {
+        return (0.0, 0.0, u64::from(counters.PageFaultCount));
+    }
+    (
+        seconds(kernel),
+        seconds(user),
+        u64::from(counters.PageFaultCount),
+    )
+}
+
+/// The memory line of what the recycling and the runtime's locks cost the
+/// threads (`VICTORY_MEMORY_POOLS=1`), since the start, with or without
+/// recycling (a run that does not recycle shows what it waits for in any
+/// case, to compare): see `victory_gpu::blame`.
+pub(super) fn blame_line() -> Option<String> {
+    use blame::{text, threads_text};
+    let ms = |cat: Cat| blame::figures(cat)[1] as f64 / 1e6;
+    let mb = |cat: Cat| blame::figures(cat)[3] >> 20;
+    let (kernel, user, faults) = process_figures();
+    let [calls, sampled, sampled_ns, whole] = victory_gpu::beside_figures();
+    let commits = [
+        Cat::CommitFirst,
+        Cat::CommitFaultPiece,
+        Cat::CommitFaultAlias,
+        Cat::CommitRange,
+        Cat::CommitProtect,
+        Cat::CommitWrite,
+        Cat::CommitPage,
+        Cat::CommitOther,
+    ];
+    let behind = [Cat::PhysicalBehind, Cat::MapWriteBehind, Cat::MapReadBehind];
+    let other = [Cat::PhysicalOther, Cat::MapWriteOther, Cat::MapReadOther];
+    Some(format!(
+        "memory pools, what recycling and the runtime's locks cost the threads, since the start (VICTORY_MEMORY_POOLS=1; the same lines with and without VICTORY_POOL_RECYCLE=1): \
+         waits for the views' lock: the recycler's own {}, other threads while a pass was under way {}, otherwise {}; \
+         waits for the mapping lock of a change: the recycler's own {}, behind a pass {}, otherwise {}; \
+         reads of title memory in place that waited for the mapping lock: behind a pass {}, otherwise {}; \
+         reads in place refused at once (made the other way): behind a pass {}, otherwise {}; \
+         threads that waited most behind a pass: {}; and otherwise: {}; \
+         pages committed for the first time, time in the system call: {}; and again after a recycle: {} by faults through the title's long view, {} through an alias view, {} ahead of kernel writes and reads of the GPU side, \
+         {} by the title's VirtualProtect, {} by DirectStorage's writes, {} by its windows, {} by other views of ours; the threads that paid most: {}; \
+         views of ours made again: {} windows of chunks, {} whole views beside the title's (the search for one: {} calls, {} timed, {:.2} us each, {} such views now); \
+         writes beside the title's view refused because the range lay in more than one section: {} ({} MB); \
+         DirectStorage written through a buffer: {} ({} MB, the buffer and the copy {:.1} ms); \
+         the title's VirtualQuery {} and VirtualProtect {} through our hooks; \
+         what a swap spends with the locks held: new section {:.1} ms, views of the title mapped again {:.1} ms, our window {:.1} ms, the GPU side told {:.1} ms, old handle closed {:.1} ms (the commit goes back there); \
+         the process: {kernel:.1} s in the kernel, {user:.1} s out of it, {faults} page faults",
+        text(Cat::PhysicalRecycler),
+        text(Cat::PhysicalBehind),
+        text(Cat::PhysicalOther),
+        text(Cat::MapWriteRecycler),
+        text(Cat::MapWriteBehind),
+        text(Cat::MapWriteOther),
+        text(Cat::MapReadBehind),
+        text(Cat::MapReadOther),
+        blame::figures(Cat::MapRefusedBehind)[0],
+        blame::figures(Cat::MapRefusedOther)[0],
+        threads_text(&behind, 3),
+        threads_text(&other, 3),
+        text(Cat::CommitFirst),
+        text(Cat::CommitFaultPiece),
+        text(Cat::CommitFaultAlias),
+        text(Cat::CommitRange),
+        text(Cat::CommitProtect),
+        text(Cat::CommitWrite),
+        text(Cat::CommitPage),
+        text(Cat::CommitOther),
+        threads_text(&commits, 3),
+        text(Cat::WindowMade),
+        text(Cat::BesideMade),
+        calls,
+        sampled,
+        if sampled == 0 {
+            0.0
+        } else {
+            sampled_ns as f64 / sampled as f64 / 1000.0
+        },
+        whole,
+        blame::figures(Cat::BesideScattered)[0],
+        mb(Cat::BesideScattered),
+        blame::figures(Cat::DsBuffer)[0],
+        mb(Cat::DsBuffer),
+        ms(Cat::DsBuffer),
+        text(Cat::HookQuery),
+        text(Cat::HookProtect),
+        ms(Cat::SwapCreate),
+        ms(Cat::SwapRemap),
+        ms(Cat::SwapWindow),
+        ms(Cat::SwapGpu),
+        ms(Cat::SwapClose),
+    ))
 }
 
 /// The memory line about recycling (`VICTORY_MEMORY_POOLS=1`).
