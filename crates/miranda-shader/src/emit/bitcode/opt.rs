@@ -6184,7 +6184,7 @@ mod tests {
                     return None;
                 }
                 let file = std::env::temp_dir().join(format!(
-                    "victory-rar-{}-{:?}.dxil",
+                    "miranda-rar-{}-{:?}.dxil",
                     std::process::id(),
                     std::thread::current().id()
                 ));

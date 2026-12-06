@@ -57,7 +57,7 @@ pub(crate) fn start(base: usize) {
     }
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
-        let _ = std::thread::Builder::new().name("victory-image-watch".into()).spawn(move || {
+        let _ = std::thread::Builder::new().name("miranda-image-watch".into()).spawn(move || {
             let mut last = Vec::new();
             loop {
                 std::thread::sleep(Duration::from_secs(1));

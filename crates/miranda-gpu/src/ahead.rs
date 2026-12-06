@@ -57,7 +57,7 @@ fn first() -> usize {
 /// [`SIZE`], as until run v1q of 2026-11-27, it was 46 s into the run and 2 s before that
 /// frame: 1,806 of its 3,674 buffers were still made when asked for).
 ///
-/// Not at the first buffer of ours of any kind: the tools make such buffers too, and `victory
+/// Not at the first buffer of ours of any kind: the tools make such buffers too, and `miranda
 /// warm` starts a process for every 40 pipelines. With 4,096 buffers made in each of them it
 /// compiled 18 pipelines a second in place of 350 (2026-11-27, 88,604 pipelines).
 pub(crate) fn start() {
@@ -66,7 +66,7 @@ pub(crate) fn start() {
     }
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
-        if std::thread::Builder::new().name("victory-ahead".into()).spawn(fill).is_err() {
+        if std::thread::Builder::new().name("miranda-ahead".into()).spawn(fill).is_err() {
             tracing::warn!("no thread for the buffers made ahead: each is made when it is asked for");
         }
     });

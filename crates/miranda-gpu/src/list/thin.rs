@@ -459,7 +459,7 @@ fn start() {
     let threads = std::env::var("MIRANDA_THIN_THREADS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(8usize).clamp(1, 32);
     for i in 0..threads {
         let worker = move || {
-            crate::cores::keep_many_on_fast_cores("victory-list");
+            crate::cores::keep_many_on_fast_cores("miranda-list");
             crate::queue::no_drain_here();
             loop {
                 let recording = {
@@ -476,7 +476,7 @@ fn start() {
                 }
             }
         };
-        if let Err(e) = std::thread::Builder::new().name(format!("victory-list-{i}")).spawn(worker) {
+        if let Err(e) = std::thread::Builder::new().name(format!("miranda-list-{i}")).spawn(worker) {
             tracing::warn!(error = %e, "a thread less to translate lists");
         }
     }

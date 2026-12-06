@@ -61,7 +61,7 @@ jobs:
             core.notice(`Closing #${issue_number} by ${p.issue.user.login}: ${p.issue.title}`);
             await github.rest.issues.createComment({
               owner, repo, issue_number,
-              body: `Hi ${who}, ${why}\n\nThis issue is closed and locked. If you already have your own copy and VIctory has ` +
+              body: `Hi ${who}, ${why}\n\nThis issue is closed and locked. If you already have your own copy and Miranda has ` +
                 'a problem with it, please open a new issue with your logs.',
             });
             await github.rest.issues.update({ owner, repo, issue_number, state: 'closed', state_reason: 'not_planned' });

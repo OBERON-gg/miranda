@@ -1995,8 +1995,8 @@ fn workers() -> &'static Workers {
     });
     STARTED.call_once(|| {
         for i in 0..wide_threads() {
-            let _ = std::thread::Builder::new().name(format!("victory-wide-{i}")).spawn(move || {
-                crate::cores::keep_helper_on_fast_cores("victory-wide");
+            let _ = std::thread::Builder::new().name(format!("miranda-wide-{i}")).spawn(move || {
+                crate::cores::keep_helper_on_fast_cores("miranda-wide");
                 let mut priority = crate::cores::Priority::new();
                 let workers = WORKERS.get().expect("made above");
                 enum Pick {
@@ -2127,7 +2127,7 @@ pub(crate) fn wide_run(jobs: Vec<Box<dyn FnOnce() + Send>>) {
 }
 
 /// Zero-allocation scoped parallel chunked iteration over `0..len` in steps
-/// of `grain`, running on the persistent `victory-wide` helpers and this thread.
+/// of `grain`, running on the persistent `miranda-wide` helpers and this thread.
 /// Shares `workers.queue` directly (1 lock on entry, 0 locks on exit for
 /// non-last helpers, 0 heap allocations). Falls back inline if nested.
 pub(crate) fn wide_each_scoped(len: usize, grain: usize, f: &(dyn Fn(usize, usize) + Sync)) {

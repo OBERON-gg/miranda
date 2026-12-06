@@ -650,7 +650,7 @@ fn pass() -> Option<&'static Pass> {
     static ASKED: std::sync::Once = std::sync::Once::new();
     ASKED.call_once(|| {
         let made = std::thread::Builder::new()
-            .name("victory-ambient".into())
+            .name("miranda-ambient".into())
             .spawn(|| {
                 let began = std::time::Instant::now();
                 PASS.get_or_init(build);

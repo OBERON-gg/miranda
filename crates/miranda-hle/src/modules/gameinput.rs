@@ -345,6 +345,7 @@ pub(crate) fn a_device_id() -> [u8; 32] {
 impl Device {
     fn new(index: usize) -> Device {
         let mut id = [0; 32];
+        // Kept as the project's first name until a new one is tested in the game: the title reads this id.
         id[..7].copy_from_slice(b"victory");
         id[31] = index as u8 + 1;
         let info = DeviceInfo {
@@ -1657,7 +1658,7 @@ mod host {
         STARTED.call_once(|| {
             let Some(path) = std::env::var_os("MIRANDA_KEYS_FILE") else { return };
             tracing::info!(file = %std::path::Path::new(&path).display(), "keys are read from a file as it grows (MIRANDA_KEYS_FILE)");
-            let _ = std::thread::Builder::new().name("victory-keys-file".into()).spawn(move || {
+            let _ = std::thread::Builder::new().name("miranda-keys-file".into()).spawn(move || {
                 // Skip what is there already.
                 let mut at = std::fs::metadata(&path).map_or(0, |m| m.len());
                 let mut rest = String::new();

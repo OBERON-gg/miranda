@@ -240,7 +240,7 @@ impl Pool {
         for i in 1..threads {
             // (A helper that is not there is only missed.)
             let _ = std::thread::Builder::new().name(format!("{name}-{i}")).spawn(move || {
-                if name == "victory-land" {
+                if name == "miranda-land" {
                     crate::cores::keep_helper_on_fast_cores(name);
                 } else {
                     crate::cores::keep_many_on_fast_cores(name);
@@ -350,7 +350,7 @@ impl Pool {
 /// [`Pool::each`] on the threads kept for landing.
 pub(crate) fn each(count: usize, f: &(dyn Fn(usize) + Sync)) {
     static POOL: OnceLock<&'static Pool> = OnceLock::new();
-    POOL.get_or_init(|| Pool::new("victory-land", threads())).each(count, f);
+    POOL.get_or_init(|| Pool::new("miranda-land", threads())).each(count, f);
 }
 
 /// [`Pool::each`] on threads kept for the title's bytes under flights' writes
@@ -359,7 +359,7 @@ pub(crate) fn each_under(count: usize, f: &(dyn Fn(usize) + Sync)) {
     static POOL: OnceLock<&'static Pool> = OnceLock::new();
     POOL.get_or_init(|| {
         let threads = std::env::var("MIRANDA_UNDER_THREADS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(6usize);
-        Pool::new("victory-under", threads.clamp(1, 16))
+        Pool::new("miranda-under", threads.clamp(1, 16))
     })
     .each(count, f);
 }
@@ -374,7 +374,7 @@ pub(crate) fn each_view(records: bool, count: usize, f: &(dyn Fn(usize) + Sync))
     POOLS[usize::from(records)]
         .get_or_init(|| {
             let threads = std::env::var("MIRANDA_VIEW_THREADS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(if records { 6usize } else { 4 });
-            Pool::new(if records { "victory-records" } else { "victory-views" }, threads.clamp(1, 16))
+            Pool::new(if records { "miranda-records" } else { "miranda-views" }, threads.clamp(1, 16))
         })
         .each(count, f);
 }

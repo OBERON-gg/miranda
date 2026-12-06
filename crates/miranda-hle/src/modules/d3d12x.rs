@@ -30,7 +30,7 @@ extern "system" fn create_device(
 #[cfg(windows)]
 fn host_gpu_failed(what: &str) -> ! {
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
-    miranda_loader::log_crash(&format!("VIctory: host GPU failure: {what}"));
+    miranda_loader::log_crash(&format!("Miranda: host GPU failure: {what}"));
     miranda_gpu::finish_burying();
     const DXGI_ERROR_DEVICE_REMOVED: u32 = 0x887A_0005;
     // SAFETY: ends our own process.
@@ -52,7 +52,7 @@ pub fn precompile(container: &[u8]) -> Result<bool, String> {
     }
 }
 
-/// The fork's offline warm-up (`victory translate --warm`), by
+/// The fork's offline warm-up (`miranda translate --warm`), by
 /// [`precompile`]: whether it was translated now.
 pub fn warm_shader(container: &[u8]) -> Result<bool, String> {
     #[cfg(windows)]

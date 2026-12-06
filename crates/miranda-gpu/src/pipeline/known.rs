@@ -1,6 +1,6 @@
 //! Every pipeline the title has ever created, kept on disk
 //! (`MIRANDA_PIPELINE_BOOK=1`), and their host pipelines made ahead of a run
-//! (`victory warm`), so that the driver's own cache on disk has them before
+//! (`miranda warm`), so that the driver's own cache on disk has them before
 //! a draw asks for one.
 //!
 //! The title creates 84,000 pipelines while it loads and draws with some
@@ -77,7 +77,7 @@ fn book() -> Option<&'static Mutex<Book>> {
             }
         }
         tracing::info!(pipelines = keys.len(), shaders = shaders.len(), "title pipelines known from earlier runs");
-        let spawned = std::thread::Builder::new().name("victory-known".into()).spawn(|| {
+        let spawned = std::thread::Builder::new().name("miranda-known".into()).spawn(|| {
             loop {
                 std::thread::sleep(std::time::Duration::from_secs(2));
                 flush();
@@ -219,7 +219,7 @@ pub fn use_translations(dir: PathBuf) {
 
 /// The translations and the host pipeline library of a run are in the cache
 /// folder `shaders`'s neighbours: what [`make`] makes from now on is stored in
-/// that library (`victory preload`), which the runs load at their start.
+/// that library (`miranda preload`), which the runs load at their start.
 pub fn use_library(shaders: PathBuf) {
     super::library::use_pipeline_cache(shaders.with_file_name("pipelines"));
     crate::shader_cache::use_shader_cache(shaders);
@@ -472,7 +472,7 @@ mod tests {
 
     #[test]
     fn a_torn_end_is_not_read() {
-        let dir = std::env::temp_dir().join(format!("victory-known-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("miranda-known-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut bytes = Vec::new();
         for n in 0..3u8 {

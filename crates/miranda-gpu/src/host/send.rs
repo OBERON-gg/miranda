@@ -98,7 +98,7 @@ fn pass(host: &Host) -> Option<&'static Pass> {
                     ..Default::default()
                 })
                 .ok()?;
-            name(&pso, || "victory: changed words sent to the card".into());
+            name(&pso, || "miranda: changed words sent to the card".into());
             Some(Pass { root, pso })
         }
     })

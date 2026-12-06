@@ -1,4 +1,4 @@
-//! `victory warm`: host pipelines made ahead of a run (`known_pipelines`), in
+//! `miranda warm`: host pipelines made ahead of a run (`known_pipelines`), in
 //! processes of their own: a compiler that crashes or hangs costs one pipeline.
 
 use std::collections::HashSet;
@@ -150,7 +150,7 @@ pub fn run(jobs: Option<usize>, limit: Option<usize>, again: bool, used: bool, t
     Ok(())
 }
 
-/// `victory preload`'s last step: the pipelines a run makes while it loads
+/// `miranda preload`'s last step: the pipelines a run makes while it loads
 /// (the early list) and those that take a second or more, made again in this
 /// process and stored in the host pipeline library the runs load at their
 /// start. `run` made them in processes of their own first, so the driver has

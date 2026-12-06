@@ -36,7 +36,7 @@ and we have not tested it on an RTX 20 or 30 ourselves.
 - It is an option, off by default: **F1, MFG UNLOCKER, ON**, then restart.
 - On, the next start downloads it by itself from the mod's own GitHub release
   (v1.7.2, about 5 MB, checked against the SHA-256 its author published) into
-  `%LOCALAPPDATA%\victory\mfg-unlocker`, and every start loads it. Nothing is
+  `%LOCALAPPDATA%\miranda\mfg-unlocker`, and every start loads it. Nothing is
   renamed or copied.
 - On an RTX 20 or 30 the first start also asks once (No unless you type y).
   `miranda.exe get-mfg` downloads it by hand.
@@ -44,7 +44,7 @@ and we have not tested it on an RTX 20 or 30 ourselves.
   and Backspace opens its menu.
 - The start's notice says "UNLOCKED BY A MOD" and the log says it was loaded.
 - If the game crashes or frame generation fails, turn it off in F1 (or add
-  `MIRANDA_MFG_UNLOCKER=` to `%LOCALAPPDATA%\victory\victory-settings.txt`).
+  `MIRANDA_MFG_UNLOCKER=` to `%LOCALAPPDATA%\miranda\miranda-settings.txt`).
 - A `winmm.dll` copy of the mod beside `miranda.exe` still works too.
 
 FSR 3 frame generation (2x) is the fully supported way on those cards.

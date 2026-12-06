@@ -6,7 +6,7 @@
 //! logs info and above whatever the filter asks for.
 //!
 //! `MIRANDA_LOG_FILE=<path>`: every line is added to that file too, without
-//! colours (`victory play` names one for each start).
+//! colours (`miranda play` names one for each start).
 
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::filter::LevelFilter;

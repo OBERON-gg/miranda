@@ -6,22 +6,22 @@
 #   scripts\bench-ab.ps1 -Game <game_scarlett_master.exe> -ExeA <miranda.exe> -ExeB <miranda.exe>
 #                        [-SettingsA <file>] [-SettingsB <file>] [-Runs 3] [-Warmup 1]
 #
-# -Game          the title's executable (as `victory play` takes it)
+# -Game          the title's executable (as `miranda play` takes it)
 # -ExeA, -ExeB   the two miranda.exe builds; the same file twice compares two settings files. BOTH must
 #                be builds that contain bench.rs (the switches below), the baseline too
 # -SettingsA/B   lines NAME=value (blank lines and # comments are left out), given to the launch as
 #                --set NAME=value: each side's own switches. Without -SettingsB the B side takes A's
 #                (so that two builds are compared under the same settings). What F1 saved in your
-#                victory-settings.txt still applies under both sides, the same
+#                miranda-settings.txt still applies under both sides, the same
 # -Runs          counted launches per side (3)
 # -Warmup        launches per side first that are not counted (1): a build's first run is slower
 #                (the driver's cache of the program), and the order A B B A would put that on one side
 # -Window        "<from>,<seconds>" after the world is drawn that the summary counts (30,120)
 # -ExitAfter     seconds after the world is drawn that the launch ends (the window's end + 5)
 # -KeysEvery     milliseconds between Enter presses until the world is drawn (3000)
-# -PlayArgs      other arguments for `victory play`, e.g. '--dlss','performance','--fps','30'
+# -PlayArgs      other arguments for `miranda play`, e.g. '--dlss','performance','--fps','30'
 # -TimeoutMinutes  a launch that has not ended by itself by then is stopped and counts as failed (20)
-# -OutDir        where the logs and results.csv are kept (%LOCALAPPDATA%\victory\bench\<time>); `victory play`
+# -OutDir        where the logs and results.csv are kept (%LOCALAPPDATA%\miranda\bench\<time>); `miranda play`
 #                itself keeps only its last 10 logs
 # -DryRun        print the schedule and the command of every launch; start nothing
 # -SelfTest      check this script's own reading of lines and its medians; start nothing
@@ -171,7 +171,8 @@ $given = @{}
 foreach ($side in 'A', 'B') { $given[$side] = @(Read-Settings $settingsFiles[$side]) }
 if ($DryRun -and -not $Game) { $Game = '<game_scarlett_master.exe>' }
 
-$base = if ($env:MIRANDA_HOME) { $env:MIRANDA_HOME } else { Join-Path $env:LOCALAPPDATA 'victory' }
+# (The old folder, %LOCALAPPDATA%\victory, is used until miranda.exe has started once and moved it.)
+$base = if ($env:MIRANDA_HOME) { $env:MIRANDA_HOME } elseif ($env:VICTORY_HOME) { $env:VICTORY_HOME } elseif (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'miranda')) -and (Test-Path (Join-Path $env:LOCALAPPDATA 'victory'))) { Join-Path $env:LOCALAPPDATA 'victory' } else { Join-Path $env:LOCALAPPDATA 'miranda' }
 $logs = Join-Path $base 'logs'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 if (-not $OutDir) { $OutDir = Join-Path $base "bench\$stamp" }
@@ -214,7 +215,7 @@ foreach ($item in $schedule) {
     if (-not $ended) { & taskkill.exe /T /F /PID $process.Id | Out-Null }
     # The process is gone; its log is the newest one made since it began (a launch that fails at once
     # makes none, and then has no summary rather than the last launch's).
-    $log = Get-ChildItem -LiteralPath $logs -Filter 'victory-*.log' -ErrorAction SilentlyContinue |
+    $log = Get-ChildItem -LiteralPath $logs -Filter '*play-*.log' -ErrorAction SilentlyContinue |
         Where-Object { $_.CreationTime -ge $began.AddSeconds(-1) } | Sort-Object CreationTime | Select-Object -Last 1
     $summary = $null; $world = ''
     if ($log) {

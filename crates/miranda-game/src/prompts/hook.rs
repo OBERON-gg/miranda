@@ -229,6 +229,8 @@ impl<'a> InMemory<'a> {
 /// was asked for by. With the store's own tag in the text instead, the
 /// title's screen stayed black (Series 1.0.2.1, measured).
 fn address_text(movie: &[u8], name: &str) -> Option<CString> {
+    // The tag after `0:` keeps the project's first name, "victory": it is kept for the title until
+    // a new one is tested in the game (the title's own tag once left its screen black).
     CString::new(format!(
         "memory:${:016X},{},0:victory:{name}",
         movie.as_ptr().addr(),

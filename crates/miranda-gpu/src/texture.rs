@@ -126,7 +126,7 @@ pub(crate) fn stale_check_soon() {
     if BUSY.swap(true, Relaxed) {
         return;
     }
-    let spawned = std::thread::Builder::new().name("victory stale check".into()).spawn(|| {
+    let spawned = std::thread::Builder::new().name("miranda stale check".into()).spawn(|| {
         stale_check();
         BUSY.store(false, Relaxed);
     });

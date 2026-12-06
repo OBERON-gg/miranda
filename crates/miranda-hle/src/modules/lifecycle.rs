@@ -2,7 +2,7 @@
 //! quitting it or launching a new game first constrains it (its
 //! constrained-change routines run), then suspends it (its suspend routines
 //! run, and it has a second to save) and then ends the process. Closing the
-//! title's window does the same here; a new launch then starts `victory`
+//! title's window does the same here; a new launch then starts `miranda`
 //! again, which waits for this process to be gone.
 #![allow(non_snake_case)]
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
@@ -97,9 +97,9 @@ pub extern "system" fn UnregisterAppConstrainedChangeNotification(registration: 
 /// The window procedure a title window had before ours. `miranda_gpu`'s
 /// `title_window` looks for this property by its name too, to know the
 /// title's window from the others of the process.
-const TITLE_PROC: PCWSTR = w!("victory.wndproc");
+const TITLE_PROC: PCWSTR = w!("miranda.wndproc");
 /// An owned black backdrop window placed behind an aspect-fitted fullscreen window.
-const BACKDROP_PROP: PCWSTR = w!("victory.backdrop");
+const BACKDROP_PROP: PCWSTR = w!("miranda.backdrop");
 
 /// Fullscreen, the English keyboard and the mouse capture are asked for
 /// (`=1`, or the F1 menu): left unset, the window and input stay as before.
@@ -158,7 +158,7 @@ fn spawn_backdrop(hwnd: HWND, screen_w: i32, screen_h: i32) {
     use windows_sys::Win32::Graphics::Gdi::{BLACK_BRUSH, GetStockObject};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     static CLASS: std::sync::Once = std::sync::Once::new();
-    const CLASS_NAME: PCWSTR = w!("VictoryBackdrop");
+    const CLASS_NAME: PCWSTR = w!("MirandaBackdrop");
     // SAFETY: registers a minimal black-background class once and creates a disabled,
     // non-activating tool window placed directly behind `hwnd` in Z-order.
     unsafe {
@@ -643,11 +643,11 @@ fn constrain_then_suspend(constrain: &[Registration], suspend: &[Registration]) 
     }
 }
 
-/// Set in the environment of a relaunched `victory`: an inherited handle
+/// Set in the environment of a relaunched `miranda`: an inherited handle
 /// of the process it replaces.
 const RELAUNCHED_FROM: &str = "MIRANDA_RELAUNCHED_FROM";
 
-/// Starts `victory` again with `args` (after the title has suspended); the
+/// Starts `miranda` again with `args` (after the title has suspended); the
 /// new process waits until this one has ended.
 pub(crate) fn relaunch(args: Vec<std::ffi::OsString>) {
     use windows_sys::Win32::Foundation::{DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE};
@@ -678,7 +678,7 @@ pub(crate) fn relaunch(args: Vec<std::ffi::OsString>) {
     }
 }
 
-/// In a relaunched `victory`: waits (30 s at most) for the process it
+/// In a relaunched `miranda`: waits (30 s at most) for the process it
 /// replaces to be gone, so the two never share the title's files.
 pub fn wait_for_previous() {
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};

@@ -139,7 +139,7 @@ fn halves() -> Option<&'static (Vec<u32>, Vec<u32>)> {
 
 /// Whether [`place_process`] put the process on one half.
 static PLACED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// Reserved CPU set id for `victory-submit` when [`submit_core_mode`] carves a dedicated core.
+/// Reserved CPU set id for `miranda-submit` when [`submit_core_mode`] carves a dedicated core.
 static SUBMIT_SET: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 /// Default CPU sets actually given to the process (for tests).
 static PROCESS_SETS: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
@@ -194,8 +194,8 @@ pub(crate) fn place_process() {
             submit_set = carved.unwrap_or(0),
             "the process runs on the logical processors under the larger cache, pipeline makers, DirectStorage and the runtime's background compiles on the others (MIRANDA_CACHE_CORES=0: not)"
         );
-        let watch = std::thread::Builder::new().name("victory-cores".to_owned()).spawn(|| {
-            keep_off_the_frames_cores("victory-cores");
+        let watch = std::thread::Builder::new().name("miranda-cores".to_owned()).spawn(|| {
+            keep_off_the_frames_cores("miranda-cores");
             loop {
                 keep_runtime_compiles_off_the_frames_cores();
                 std::thread::sleep(std::time::Duration::from_secs(2));
@@ -289,7 +289,7 @@ fn stage() -> u32 {
     *STAGE.get_or_init(|| std::env::var("MIRANDA_FAST_CORES").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(2))
 }
 
-/// Places the single submitting thread (`victory-submit`): on a dual-CCD V-Cache processor
+/// Places the single submitting thread (`miranda-submit`): on a dual-CCD V-Cache processor
 /// with [`SubmitCore::VcacheCore`] / [`SubmitCore::OtherCore`], gives it its own dedicated
 /// physical core (no SMT sibling contention) and `THREAD_PRIORITY_HIGHEST` (unless
 /// `MIRANDA_SUBMIT_PRIORITY` overrides it).
@@ -445,7 +445,7 @@ fn placing_switch(name: &str, at: &'static std::sync::OnceLock<bool>) -> bool {
     *at.get_or_init(|| std::env::var_os(name).is_none_or(|v| v != "0"))
 }
 
-/// Whether the threads that translate lists (`victory-list`) run on the slow
+/// Whether the threads that translate lists (`miranda-list`) run on the slow
 /// cores the title leaves (on; `MIRANDA_PLACE_APART=0`: wherever the system
 /// likes, as before).
 ///
@@ -460,7 +460,7 @@ fn apart() -> bool {
     placing_switch("MIRANDA_PLACE_APART", &AT)
 }
 
-/// Whether the submitting thread (`victory-submit`) runs on the fast cores
+/// Whether the submitting thread (`miranda-submit`) runs on the fast cores
 /// the title leaves (on; `MIRANDA_PLACE_LANE=0`: on all fast ones): the
 /// last fast core on a processor of eight fast and sixteen slow cores.
 ///
@@ -485,8 +485,8 @@ fn chosen(what: &str, from: u32) -> Option<(Vec<u32>, &'static str)> {
     // (The whole process placed on a part of the processor: as before.)
     let placed = PLACED.load(Acquire);
     let kept = match what {
-        "victory-list" if apart() && !placed => Some((false, "the slow cores the title leaves (MIRANDA_PLACE_APART)")),
-        "victory-submit" if lane_apart() && !placed && SUBMIT_SET.load(Acquire) == 0 => {
+        "miranda-list" if apart() && !placed => Some((false, "the slow cores the title leaves (MIRANDA_PLACE_APART)")),
+        "miranda-submit" if lane_apart() && !placed && SUBMIT_SET.load(Acquire) == 0 => {
             Some((true, "the fast cores the title leaves (MIRANDA_PLACE_LANE)"))
         }
         _ => None,
@@ -534,7 +534,7 @@ fn place_again() {
     let ours = OURS.lock().unwrap_or_else(|e| e.into_inner());
     let mut moved = 0usize;
     for (handle, from, what) in ours.iter() {
-        if what == "victory-submit" && SUBMIT_SET.load(Acquire) != 0 {
+        if what == "miranda-submit" && SUBMIT_SET.load(Acquire) != 0 {
             continue;
         }
         match chosen(what, *from) {

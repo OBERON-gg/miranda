@@ -21,9 +21,9 @@ closes within seconds.
 ## C: drive full
 
 Set `MIRANDA_HOME` to another folder, once, in a command prompt:
-`setx MIRANDA_HOME D:\victory`. Then start `miranda.exe` from a new window.
+`setx MIRANDA_HOME D:\miranda`. Then start `miranda.exe` from a new window.
 Settings, saves, caches, logs and the downloads all go there instead of
-`%LOCALAPPDATA%\victory`. To keep what you have, move that folder's contents
+`%LOCALAPPDATA%\miranda`. To keep what you have, move that folder's contents
 there first.
 
 ## The menu works but loading a scene closes the game
@@ -31,10 +31,27 @@ there first.
 See the [Windows memory troubleshooting guide](windows-memory.md). It shows
 how to check memory on systems with 32 GB of RAM or GPUs with 8 GB of VRAM.
 
-## `miranda.exe` or `miranda.exe`?
+## The program was called `victory.exe`
 
-The download is named `miranda.exe`. A build from source is still named
-`miranda.exe` (in `target\release` or `target\dist`), and some messages in the
-program and other docs still say `miranda.exe`. With the download, use
-`miranda.exe` there, also in commands. Its folder is still
-`%LOCALAPPDATA%\victory`.
+Before the rename (December 2026) the program, its folder and its switches were named "victory".
+`miranda.exe` is the same program (a build from source is
+`target\release\miranda.exe`, or in `target\dist`).
+
+- **Your folder moves by itself.** The first start of `miranda.exe` renames
+  `%LOCALAPPDATA%\victory` (settings, saves, caches, logs, downloads) to
+  `%LOCALAPPDATA%\miranda`. If Windows refuses the rename (a file in it is open), the
+  settings, `bindings.ini`, `data` and `save-sets` are copied instead, with
+  their sizes checked, and the rest stays in the old folder. Nothing is
+  deleted: a `MOVED-TO-miranda.txt` is left in the old folder, which you can
+  delete yourself once you have checked. With `MIRANDA_HOME` (or the old
+  `VICTORY_HOME`) set, nothing is moved.
+- **Old switch names still work, for now.** A `VICTORY_...` switch in the F1
+  menu's file, in `--set` or in the environment is read as `MIRANDA_...` (the
+  new name wins if both are given). The start prints one line naming the old
+  names it found; use the new ones, the old ones go in a later release.
+- **Old file names are still read** while the new ones are missing:
+  `victory-settings.txt` (now `miranda-settings.txt`) and `victory.toml` (now
+  `miranda.toml`).
+- **Shaders may be translated once more**, and the first start of the
+  renamed program may take longer: the switch names are part of the shader
+  cache's keys, and the program's path changed.

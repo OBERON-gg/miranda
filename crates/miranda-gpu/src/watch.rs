@@ -767,7 +767,7 @@ fn note_hot(written: &[(usize, u16)]) {
     drop(hot);
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
-        let _ = std::thread::Builder::new().name("victory-ask-early".into()).spawn(move || ask_early(every));
+        let _ = std::thread::Builder::new().name("miranda-ask-early".into()).spawn(move || ask_early(every));
     });
 }
 
@@ -918,9 +918,9 @@ pub(crate) fn ask_first(ranges: Vec<(usize, usize)>) -> AskedFirst {
     let thread = THREAD.get_or_init(|| {
         let (send, jobs) = std::sync::mpsc::channel::<Job>();
         std::thread::Builder::new()
-            .name("victory-ask".into())
+            .name("miranda-ask".into())
             .spawn(move || {
-                crate::cores::keep_on_fast_cores("victory-ask");
+                crate::cores::keep_on_fast_cores("miranda-ask");
                 // (The submitting thread waits for it.)
                 let mut priority = crate::cores::Priority::new();
                 jobs.into_iter().for_each(|job| {

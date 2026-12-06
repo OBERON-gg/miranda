@@ -3213,7 +3213,7 @@ fn commit_limit_message(
     info: Option<&PERFORMANCE_INFORMATION>,
 ) -> String {
     let mut message = format!(
-        "VIctory: Windows commit limit reached while committing {len} bytes of {what}: {error}.\n"
+        "Miranda: Windows commit limit reached while committing {len} bytes of {what}: {error}.\n"
     );
     if let Some(info) = info {
         use std::fmt::Write;
@@ -3410,7 +3410,7 @@ fn soft_views() -> u8 {
         };
         if which != 0 {
             use_soft_views();
-            let said = std::thread::Builder::new().name("victory-soft-views".into()).spawn(|| {
+            let said = std::thread::Builder::new().name("miranda-soft-views".into()).spawn(|| {
                 let mut before = ([0; SOFT_FIELDS], [0; 2]);
                 loop {
                     std::thread::sleep(std::time::Duration::from_secs(10));

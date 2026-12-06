@@ -13,6 +13,7 @@
 
 # Local configuration (contains paths to YOUR files)
 /miranda.toml
+/victory.toml
 
 # Places people tend to drop data into. Keep data outside the repo instead.
 /game/
@@ -82,5 +83,8 @@ Thumbs.db
 # AMD's own files (Get-AMD-FSR.cmd fetches them from AMD; never part of this repository)
 /amd-sdk/
 # What the F1 menu saved
+/miranda-settings.txt
+/miranda-settings.*.txt
+# (the names before the rename)
 /victory-settings.txt
 /victory-settings.*.txt

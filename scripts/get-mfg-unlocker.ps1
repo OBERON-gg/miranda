@@ -1,5 +1,5 @@
 # Fetches MFG Unlocker (github.com/dashdogy/MFG-Unlocker, someone else's MIT-licensed mod, about 5 MB) into
-# %LOCALAPPDATA%\victory\mfg-unlocker, or the folder -To names. It lets DLSS Frame Generation run on GeForce
+# %LOCALAPPDATA%\miranda\mfg-unlocker, or the folder -To names. It lets DLSS Frame Generation run on GeForce
 # RTX 20 and 30 cards, which NVIDIA does not support. miranda.exe loads it only with the F1 menu's MFG UNLOCKER
 # on (MIRANDA_MFG_UNLOCKER=1); nothing is renamed or put beside the game. It is not part of this repository and
 # was not tested by this fork. Its release v1.7.2 is pinned: the zip and the DLL in it are checked against the
@@ -10,7 +10,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-$dir = if ($To) { $To } else { Join-Path $env:LOCALAPPDATA 'victory\mfg-unlocker' }
+# (The old folder, %LOCALAPPDATA%\victory, is used until miranda.exe has started once and moved it.)
+$dir = if ($To) { $To } else { Join-Path $(if ($env:MIRANDA_HOME) { $env:MIRANDA_HOME } elseif ($env:VICTORY_HOME) { $env:VICTORY_HOME } elseif (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'miranda')) -and (Test-Path (Join-Path $env:LOCALAPPDATA 'victory'))) { Join-Path $env:LOCALAPPDATA 'victory' } else { Join-Path $env:LOCALAPPDATA 'miranda' }) 'mfg-unlocker' }
 $version = '1.7.2'
 # From the release's SHA256SUMS.txt (also GitHub's own digest of the zip).
 $package = 'E002D624E3E7BA5CEDAB7211043C096FE8F555C30FF43500235A0686C7893F22'

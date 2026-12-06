@@ -304,7 +304,7 @@ impl<T: Send> Aside<T> {
     {
         self.ask_by(key, make, |work| {
             std::thread::Builder::new()
-                .name("victory-composer".into())
+                .name("miranda-composer".into())
                 .spawn(work)
                 .is_ok()
         })

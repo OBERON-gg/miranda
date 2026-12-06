@@ -3797,7 +3797,7 @@ impl HostHeap {
     /// `texture_at` -> `hand_out_resource`). Waiting here, the two waited for
     /// each other for ever: an RTX 5070 Ti froze in a drive three minutes in,
     /// twice (2026-11-28, `MIRANDA_SAMPLED_EVICT=1`; the stacks of the second
-    /// had `victory-submit` here and `victory-views-1` in `hand_out_resource`).
+    /// had `miranda-submit` here and `miranda-views-1` in `hand_out_resource`).
     /// A slot being made is in use, so it is not one to let go.
     pub(crate) fn texture_slot_evicted(&self, index: u32) -> Option<bool> {
         let _made = self.made.try_lock(index)?;

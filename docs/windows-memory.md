@@ -9,7 +9,7 @@ limit. See [Microsoft's page file guidance](https://learn.microsoft.com/en-us/tr
 ## Check the failure
 
 In Event Viewer, check **Windows Logs > System** for **Resource-Exhaustion-Detector,
-event 2004** near the exit. In the VIctory log, look for `memory allocation of`
+event 2004** near the exit. In the Miranda log, look for `memory allocation of`
 or `left to commit`. An application error with `0xc0000409` needs context:
 the allocation failure and the system event can identify a Rust out-of-memory
 abort. For GPU pressure, check **Dedicated GPU memory** and **Shared GPU memory**

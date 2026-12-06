@@ -36,14 +36,14 @@ Use your own dump. Change the three paths to yours:
 
 ```sh
 env GAMEID=umu-default \
-    WINEPREFIX="$HOME/Games/victory-prefix" \
+    WINEPREFIX="$HOME/Games/miranda-prefix" \
     PROTONPATH="$HOME/.local/share/Steam/steamapps/common/Proton - Experimental" \
     umu-run /path/to/miranda.exe \
     play /path/to/dump/game_scarlett_master.exe --dlss off --no-framegen-ready
 ```
 
 Logs are in the prefix, under
-`drive_c/users/steamuser/AppData/Local/victory/logs`.
+`drive_c/users/steamuser/AppData/Local/miranda/logs`.
 
 ## Shader compiler crash with proton-cachyos
 

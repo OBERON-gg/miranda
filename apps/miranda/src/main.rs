@@ -1,4 +1,4 @@
-//! `victory`: the command-line front end.
+//! `miranda`: the command-line front end.
 //!
 //! Every command reads the user's own files and writes only to stdout or to
 //! the user's cache directory (outside the repository).
@@ -24,7 +24,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 /// Agility SDK 1.614, from `D3D12\D3D12Core.dll` beside miranda.exe where it
 /// is there (exported by build.rs). Windows uses it only where its own is
 /// older: Windows 10's stops at shader model 6.5, and the translated shaders
-/// are 6.6 (`victory play` fetches it there; 2026-11-27, an RTX 3060 on
+/// are 6.6 (`miranda play` fetches it there; 2026-11-27, an RTX 3060 on
 /// Windows 10 22H2 had every pipeline refused). Without the folder, nothing changes.
 ///
 /// A `D3D12Core.dll` there of another version (other forks' guides put 1.618
@@ -157,7 +157,7 @@ pub(crate) fn on_wine() -> bool {
 
 /// Asks Windows for the Agility SDK version of the `D3D12\D3D12Core.dll`
 /// beside this program, or for its own runtime where there is none. First
-/// thing in `main`, and again after `victory play` fetched the file: Windows
+/// thing in `main`, and again after `miranda play` fetched the file: Windows
 /// reads `D3D12SDKVersion` when Direct3D 12 is first used.
 #[cfg(windows)]
 pub(crate) fn match_d3d12_core() {

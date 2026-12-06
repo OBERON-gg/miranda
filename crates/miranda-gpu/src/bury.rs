@@ -41,7 +41,7 @@ impl<T: Send + 'static> Burier<T> {
         let waiting = Arc::new(AtomicU64::new(0));
         let left = waiting.clone();
         let thread = std::thread::Builder::new()
-            .name("victory-bury".into())
+            .name("miranda-bury".into())
             .spawn(move || {
                 for gone in receiver {
                     let _dropping = crate::timeline::span("retired objects dropped");

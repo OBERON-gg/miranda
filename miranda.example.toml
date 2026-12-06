@@ -5,14 +5,14 @@
 
 [paths]
 # Your own dump of the title.     env: MIRANDA_GAME_DIR
-game_dir = 'D:\victory-data\game'
+game_dir = 'D:\miranda-data\game'
 
-# Derived data. Default: %LOCALAPPDATA%\victory\cache.   env: MIRANDA_CACHE_DIR
-# cache_dir = 'D:\victory-data\cache'
+# Derived data. Default: %LOCALAPPDATA%\miranda\cache.   env: MIRANDA_CACHE_DIR
+# cache_dir = 'D:\miranda-data\cache'
 
 # What titles save (persistent local storage), kept apart from the cache.
-# Default: %LOCALAPPDATA%\victory\data.   env: MIRANDA_DATA_DIR
-# data_dir = 'D:\victory-data\data'
+# Default: %LOCALAPPDATA%\miranda\data.   env: MIRANDA_DATA_DIR
+# data_dir = 'D:\miranda-data\data'
 
 # Other Xbox Series titles used to test platform-level code.
 # env: MIRANDA_TEST_TITLES (separated by ';')

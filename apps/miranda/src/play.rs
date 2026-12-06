@@ -1,32 +1,32 @@
-//! `victory play`, and `victory` started with no command at all (a double
+//! `miranda play`, and `miranda` started with no command at all (a double
 //! click): the title with the settings this fork plays with, so that the
 //! program alone, put beside the title's `game_scarlett_master.exe`, is all
 //! there is to start. What `scripts\play-nvidia.ps1` does, built in.
 //!
 //! Nothing is written beside the program or into the title's folder: the
-//! settings the F1 menu saves (`victory-settings.txt`), the logs and NVIDIA's
-//! files are kept under `%LOCALAPPDATA%\victory`, where the caches and the
+//! settings the F1 menu saves (`miranda-settings.txt`), the logs and NVIDIA's
+//! files are kept under `%LOCALAPPDATA%\miranda`, where the caches and the
 //! saves already are.
 //!
 //! NVIDIA's DLSS and frame generation files are NVIDIA's and are not part of
 //! this program. Where they are missing, the first start asks once whether to
-//! fetch them from NVIDIA's own GitHub (`victory get-dlss` does it later);
+//! fetch them from NVIDIA's own GitHub (`miranda get-dlss` does it later);
 //! without them the title runs with its own upscaling.
 //!
 //! AMD's FSR 3 frame generation files are AMD's, likewise: on a card without
 //! DLSS Frame Generation (or with FSR 3 chosen in F1) the first start asks
-//! once whether to fetch them from AMD's own GitHub (`victory get-fsr`).
+//! once whether to fetch them from AMD's own GitHub (`miranda get-fsr`).
 //!
 //! The one thing that goes beside the program: on a PC whose Direct3D 12 runs
 //! no shader model 6.6 (Windows 10's own stops at 6.5), Microsoft's newer
 //! runtime, `D3D12\D3D12Core.dll` from Microsoft's NuGet package, after asking
-//! (`victory get-d3d12`). Windows loads it only from there (main.rs).
+//! (`miranda get-d3d12`). Windows loads it only from there (main.rs).
 //!
 //! MFG Unlocker, someone else's mod that unlocks DLSS Frame Generation on RTX
 //! 20 and 30 cards, is an option (F1, MFG UNLOCKER; off by default, asked once
 //! on such a card): on, it is fetched from its author's GitHub release into
-//! `%LOCALAPPDATA%\victory\mfg-unlocker` and loaded by this program at the
-//! start (`victory get-mfg` fetches it by hand). It writes its own logs and
+//! `%LOCALAPPDATA%\miranda\mfg-unlocker` and loaded by this program at the
+//! start (`miranda get-mfg` fetches it by hand). It writes its own logs and
 //! settings beside the program.
 
 use std::collections::BTreeMap;
@@ -130,7 +130,7 @@ const SETTINGS: &[(&str, &str)] = &[
     // 默认跳过人脸重定位和热浪过程；启用人脸修复的启动器会只保留热浪跳过。
     // Left out: the face-relocation compute and the heat-haze pass
     ("MIRANDA_LEAVE_OUT", "02384a60fda6f2d0,731a39171b568298"),
-    // Pipelines the title makes are written down, for `victory warm`
+    // Pipelines the title makes are written down, for `miranda warm`
     ("MIRANDA_PIPELINE_BOOK", "1"),
     // Memory stack (skornuta): texture slots left unused are given back, old command allocators
     // are taken anew, small buffers share card memory (off since .8; on again 2026-11-28)
@@ -226,7 +226,7 @@ pub(crate) struct Play {
     /// Add or override a switch, as often as needed: `--set MIRANDA_X=1`.
     #[arg(long = "set", value_name = "NAME=VALUE")]
     more: Vec<String>,
-    /// Make every shader before the title starts (`victory preload`, as the
+    /// Make every shader before the title starts (`miranda preload`, as the
     /// F1 menu's "PRELOAD SHADERS" does): a while, maybe long.
     #[arg(long)]
     pub(crate) preload: bool,
@@ -244,7 +244,7 @@ pub(crate) fn explain_preload() {
     println!();
 }
 
-/// Runs `victory preload` over the title's folder with this start's settings
+/// Runs `miranda preload` over the title's folder with this start's settings
 /// (the translations depend on them), then lets the start go on, whatever came of it.
 pub(crate) fn preload(exe: &Path) {
     let folder = exe.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -279,7 +279,7 @@ fn without_verbatim_prefix(path: &Path) -> PathBuf {
 }
 
 /// `%LOCALAPPDATA%\miranda`, or the folder `MIRANDA_HOME` names. The first call moves the
-/// old `%LOCALAPPDATA%\victory` here (once per start, before anything opens a file in it).
+/// old `%LOCALAPPDATA%\miranda` here (once per start, before anything opens a file in it).
 fn home() -> Result<PathBuf> {
     static MOVED: std::sync::Once = std::sync::Once::new();
     MOVED.call_once(|| {
@@ -290,7 +290,7 @@ fn home() -> Result<PathBuf> {
     miranda_core::config::home()
 }
 
-/// Where `victory get-dlss` puts NVIDIA's files.
+/// Where `miranda get-dlss` puts NVIDIA's files.
 fn nvidia_home() -> Result<PathBuf> {
     Ok(home()?.join("nvidia-sdk"))
 }
@@ -309,7 +309,7 @@ fn streamline_dir(here: &Path) -> Option<PathBuf> {
     named.into_iter().chain(ours).chain(beside).find(|d| has_streamline(d))
 }
 
-/// Where `victory get-fsr` puts AMD's files.
+/// Where `miranda get-fsr` puts AMD's files.
 fn amd_home() -> Result<PathBuf> {
     Ok(home()?.join("amd-fidelityfx"))
 }
@@ -511,10 +511,11 @@ fn log_file(logs: &Path) -> Result<PathBuf> {
         .flatten()
         .flatten()
         .map(|e| e.path())
-        // ("play-": the name before 2026-11-27; it sorts first, so goes first.)
-        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(LOG_PREFIX) || n.to_string_lossy().starts_with("play-")))
+        // ("victory-nvidia-play-" and "play-": the names before the rename and before 2026-11-27.)
+        .filter(|p| p.file_name().is_some_and(|n| log_stamp(&n.to_string_lossy()).is_some()))
         .collect();
-    old.sort();
+    // Oldest first, whatever the name began with: by the date, time and process id after it.
+    old.sort_by_key(|p| log_stamp(&p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).map(str::to_owned));
     for gone in old.iter().rev().skip(9) {
         let _ = std::fs::remove_file(gone);
     }
@@ -523,8 +524,15 @@ fn log_file(logs: &Path) -> Result<PathBuf> {
 }
 
 /// The start of the built-in launcher's log names (scripts\play-nvidia.ps1's
-/// are `victory-nvidia-<date>-<time>.log`, kept apart from these).
-const LOG_PREFIX: &str = "victory-nvidia-play-";
+/// are `miranda-<date>-<time>.log`, kept apart from these).
+const LOG_PREFIX: &str = "miranda-play-";
+/// The starts of the names the launcher's logs had before: pruned with the new ones.
+const OLD_LOG_PREFIXES: [&str; 2] = ["victory-nvidia-play-", "play-"];
+
+/// What follows the prefix in a launcher log's name (`<date>-<time>-<id>.log`); `None` for any other file.
+fn log_stamp(name: &str) -> Option<&str> {
+    std::iter::once(LOG_PREFIX).chain(OLD_LOG_PREFIXES).find_map(|prefix| name.strip_prefix(prefix))
+}
 
 /// Runs the fetcher: NVIDIA's files from NVIDIA's GitHub into `to`.
 fn fetch(to: &Path) -> Result<()> {
@@ -546,7 +554,7 @@ fn fetch(to: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `victory get-dlss`.
+/// `miranda get-dlss`.
 pub(crate) fn get_dlss() -> Result<()> {
     let to = nvidia_home()?;
     let _ = std::fs::remove_file(to.join("declined"));
@@ -571,7 +579,7 @@ fn offer_dlss(picked: bool) {
     }
     let declined = to.join("declined");
     if declined.exists() || !std::io::stdin().is_terminal() {
-        println!("No NVIDIA files: running without DLSS and frame generation (`victory get-dlss` fetches them).");
+        println!("No NVIDIA files: running without DLSS and frame generation (`miranda get-dlss` fetches them).");
         return;
     }
     println!("NVIDIA's DLSS and frame generation files are not on this PC yet. They are NVIDIA's own,");
@@ -582,8 +590,8 @@ fn offer_dlss(picked: bool) {
     let _ = std::io::stdin().read_line(&mut answer);
     if answer.trim().to_ascii_lowercase().starts_with('n') {
         let _ = std::fs::create_dir_all(&to);
-        let _ = std::fs::write(&declined, "asked once; `victory get-dlss` fetches them\r\n");
-        println!("Not downloaded. `victory get-dlss` does it later; the title runs with its own upscaling.");
+        let _ = std::fs::write(&declined, "asked once; `miranda get-dlss` fetches them\r\n");
+        println!("Not downloaded. `miranda get-dlss` does it later; the title runs with its own upscaling.");
     } else if let Err(e) = fetch(&to) {
         println!("{e:#}");
     }
@@ -609,7 +617,7 @@ fn fetch_fsr(to: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `victory get-fsr`.
+/// `miranda get-fsr`.
 pub(crate) fn get_fsr() -> Result<()> {
     let to = amd_home()?;
     let _ = std::fs::remove_file(to.join("declined"));
@@ -621,7 +629,7 @@ fn offer_fsr(card: &str) {
     let Ok(to) = amd_home() else { return };
     let declined = to.join("declined");
     if declined.exists() || !std::io::stdin().is_terminal() {
-        println!("No AMD FSR 3 files: frame generation stays off on this card (`victory get-fsr` fetches them).");
+        println!("No AMD FSR 3 files: frame generation stays off on this card (`miranda get-fsr` fetches them).");
         return;
     }
     if card.is_empty() {
@@ -638,8 +646,8 @@ fn offer_fsr(card: &str) {
     let _ = std::io::stdin().read_line(&mut answer);
     if answer.trim().to_ascii_lowercase().starts_with('n') {
         let _ = std::fs::create_dir_all(&to);
-        let _ = std::fs::write(&declined, "asked once; `victory get-fsr` fetches them\r\n");
-        println!("Not downloaded. `victory get-fsr` does it later; the title runs without frame generation.");
+        let _ = std::fs::write(&declined, "asked once; `miranda get-fsr` fetches them\r\n");
+        println!("Not downloaded. `miranda get-fsr` does it later; the title runs without frame generation.");
     } else if let Err(e) = fetch_fsr(&to) {
         println!("{e:#}");
     }
@@ -652,7 +660,7 @@ const FETCH_MFG: &str = include_str!("../../../scripts/get-mfg-unlocker.ps1");
 /// Windows in place of one of its own, so nothing is renamed or put beside the game.
 const MFG_DLL: &str = "MFGUnlocker.dll";
 
-/// Where `victory get-mfg` puts MFG Unlocker.
+/// Where `miranda get-mfg` puts MFG Unlocker.
 fn mfg_home() -> Result<PathBuf> {
     Ok(home()?.join("mfg-unlocker"))
 }
@@ -686,12 +694,12 @@ fn fetch_mfg(to: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `victory get-mfg`: fetches it (F1's MFG UNLOCKER turns it on).
+/// `miranda get-mfg`: fetches it (F1's MFG UNLOCKER turns it on).
 pub(crate) fn get_mfg() -> Result<()> {
     let to = mfg_home()?;
     let _ = std::fs::remove_file(to.join("declined"));
     fetch_mfg(&to)?;
-    println!("Turn it on in the game: F1, MFG UNLOCKER, ON (or `victory play --set MIRANDA_MFG_UNLOCKER=1`).");
+    println!("Turn it on in the game: F1, MFG UNLOCKER, ON (or `miranda play --set MIRANDA_MFG_UNLOCKER=1`).");
     Ok(())
 }
 
@@ -767,7 +775,7 @@ fn d3d12_dir() -> Result<PathBuf> {
 }
 
 /// The highest shader model the default GPU runs, asked by a process of our
-/// own (`victory shader-model`: a process keeps the first Direct3D 12 runtime
+/// own (`miranda shader-model`: a process keeps the first Direct3D 12 runtime
 /// it loads, and this one is yet to choose). `None`: no answer.
 fn shader_model() -> Option<(u32, u32)> {
     let program = std::env::current_exe().ok()?;
@@ -786,7 +794,7 @@ fn shader_model() -> Option<(u32, u32)> {
 /// Runs the fetcher: Microsoft's D3D12Core.dll from nuget.org into `to`.
 fn fetch_d3d12(to: &Path) -> Result<()> {
     std::fs::create_dir_all(to).with_context(|| format!("creating {} (beside miranda.exe)", to.display()))?;
-    let script = std::env::temp_dir().join(format!("victory-get-d3d12-{}.ps1", std::process::id()));
+    let script = std::env::temp_dir().join(format!("miranda-get-d3d12-{}.ps1", std::process::id()));
     std::fs::write(&script, FETCH_D3D12).with_context(|| format!("writing {}", script.display()))?;
     let status = std::process::Command::new("powershell.exe")
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
@@ -803,7 +811,7 @@ fn fetch_d3d12(to: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `victory get-d3d12`.
+/// `miranda get-d3d12`.
 pub(crate) fn get_d3d12() -> Result<()> {
     fetch_d3d12(&d3d12_dir()?)
 }
@@ -880,7 +888,7 @@ fn check_shader_model() -> Result<()> {
     }
     if found >= needed {
         println!("Starting with Windows 10's own Direct3D 12: the game may close at the start.");
-        println!("`victory get-d3d12` fetches Microsoft's newer runtime later.");
+        println!("`miranda get-d3d12` fetches Microsoft's newer runtime later.");
         return Ok(());
     }
     let now = shader_model().unwrap_or(found);
@@ -893,7 +901,7 @@ fn check_shader_model() -> Result<()> {
             "Microsoft's newer runtime is in place (D3D12 beside miranda.exe), so it is the graphics \
              driver: update it, or use Windows 11"
         } else {
-            "`victory get-d3d12` fetches Microsoft's newer runtime into D3D12 beside miranda.exe; \
+            "`miranda get-d3d12` fetches Microsoft's newer runtime into D3D12 beside miranda.exe; \
              or use Windows 11"
         }
     )
@@ -912,7 +920,7 @@ fn mod_dlls(here: &Path) -> Vec<String> {
 const WARMUP_SECONDS: u32 = 10;
 
 /// The file that says this miranda.exe (its bytes) had its warm-up start:
-/// `%LOCALAPPDATA%\victory\warmed\<hash>`. `None`: the exe could not be read.
+/// `%LOCALAPPDATA%\miranda\warmed\<hash>`. `None`: the exe could not be read.
 fn warmup_mark(home: &Path, program: &Path) -> Option<PathBuf> {
     let bytes = std::fs::read(program).ok()?;
     let hash = blake3::hash(&bytes).to_hex();
@@ -937,7 +945,7 @@ pub(crate) fn prepare(o: &Play) -> Result<Ready> {
         None => [here.join(GAME), PathBuf::from(GAME)].into_iter().find(|p| p.is_file()).with_context(|| {
             format!(
                 "no {GAME} beside this program ({}): put the program into your own dump's folder, \
-                 or name the title's executable (`victory play <path to {GAME}>`)",
+                 or name the title's executable (`miranda play <path to {GAME}>`)",
                 here.display()
             )
         })?,
@@ -1247,6 +1255,39 @@ mod tests {
         o.fg_type = "dlss".to_owned();
         let (s, _) = settings(&o, &[], Some(Path::new("x")));
         assert_eq!((s.get("MIRANDA_FRAMEGEN").map(String::as_str), s.get("MIRANDA_FSR_FRAMEGEN")), (Some("1"), None));
+    }
+
+    #[test]
+    fn old_and_new_log_names_are_pruned_together_by_their_dates() {
+        let dir = std::env::temp_dir().join(format!("miranda-logs-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Five logs of each of the two older names, 8 of the new one, one of a script's: the 9 newest
+        // of ours stay, the script's is never touched.
+        let mut names = Vec::new();
+        for day in 1..=5 {
+            names.push(format!("victory-nvidia-play-2026110{day}-100000-1.log"));
+            names.push(format!("play-2026101{day}-100000-1.log"));
+        }
+        for day in 1..=8 {
+            names.push(format!("miranda-play-2026120{day}-100000-1.log"));
+        }
+        names.push("miranda-20260101-100000.log".to_owned());
+        for n in &names {
+            std::fs::write(dir.join(n), "x").unwrap();
+        }
+        let made = log_file(&dir).unwrap();
+        assert!(made.file_name().unwrap().to_string_lossy().starts_with("miranda-play-"));
+        let mut left: Vec<String> =
+            std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        // The nine newest by date: the eight of the new name and the newest of the old ones.
+        let mut want: Vec<String> = (1..=8).map(|d| format!("miranda-play-2026120{d}-100000-1.log")).collect();
+        want.push("victory-nvidia-play-20261105-100000-1.log".to_owned());
+        want.push("miranda-20260101-100000.log".to_owned());
+        want.sort();
+        assert_eq!(left, want);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

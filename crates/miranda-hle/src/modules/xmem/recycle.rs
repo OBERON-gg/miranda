@@ -224,7 +224,7 @@ pub(super) fn start() {
     }
     ONCE.call_once(|| {
         miranda_gpu::use_memory_line(line);
-        let spawned = std::thread::Builder::new().name("victory-pool-recycle".into()).spawn(|| {
+        let spawned = std::thread::Builder::new().name("miranda-pool-recycle".into()).spawn(|| {
             loop {
                 std::thread::sleep(Duration::from_millis(250));
                 pass(after_ms());

@@ -2,7 +2,7 @@
 //! focus; Up/Down pick a setting, Left/Right change it, Enter runs the line
 //! picked (save, save and restart, preload shaders, reset, close), Esc
 //! closes. Preloading saves, ends this run and has the launcher make every
-//! shader before the title starts again (`MIRANDA_PRELOAD=1`, `victory
+//! shader before the title starts again (`MIRANDA_PRELOAD=1`, `miranda
 //! preload`); it asks for a second Enter first. While it is
 //! shown the title sees no keyboard (`crate::SETTINGS_MENU_OPEN`, read by the
 //! input module); a pad still works.
@@ -10,7 +10,7 @@
 //! The settings are read once at start, so a change is saved at once (as well as by the save
 //! lines) to the file
 //! `MIRANDA_MENU_FILE` names (`scripts\play-nvidia.ps1` sets it to
-//! `victory-settings.txt` in the repository's folder and applies it at every
+//! `miranda-settings.txt` in the repository's folder and applies it at every
 //! start) and takes effect at the next start; "SAVE AND RESTART" starts the
 //! launcher again (`MIRANDA_MENU_PLAY`, with `MIRANDA_MENU_ARGS`) and ends
 //! this run. The `MIRANDA_MENU_...` settings are the launcher's own choices
@@ -128,7 +128,7 @@ const ABOUT_S_RES: [&str; 3] = [
 /// The note after the first Enter on it: the second one does it.
 const CONFIRM_PRELOAD: &str = "ENTER AGAIN: SAVE, CLOSE THE GAME AND PRELOAD";
 /// The last line of the box: where this build comes from.
-const REPO: &str = "GITHUB.COM/TRUSTNO1-CODER/VICTORY-NVIDIA";
+const REPO: &str = "GITHUB.COM/OBERON-GG/MIRANDA";
 const RIM: u32 = 4;
 const UPLOADS: usize = 4;
 
@@ -153,7 +153,7 @@ const ITEMS: &[Item] = &[
     Item { var: "MIRANDA_MENU_FRAMEGEN", label: "FRAME GENERATION", values: &[("0", "OFF"), ("2", "2X"), ("3", "3X"), ("4", "4X"), ("5", "5X"), ("6", "6X (MOST)")], live: false },
     // DLSS Frame Generation where it runs (RTX 40 and later), else AMD's FSR 3 (2X only).
     Item { var: "MIRANDA_MENU_FG_TYPE", label: "FRAME GEN TYPE", values: &[("auto", "AUTO"), ("dlss", "DLSS"), ("fsr", "FSR 3 (OLDER CARDS)")], live: false },
-    // Someone else's mod (apps\victory\src\play.rs): downloaded at the next start, then loaded.
+    // Someone else's mod (apps\miranda\src\play.rs): downloaded at the next start, then loaded.
     Item { var: MFG, label: "MFG UNLOCKER (MOD, RTX 20/30)", values: UNSET_ON, live: false },
     Item { var: "MIRANDA_MENU_FPS", label: "FRAME RATE CAP", values: &[("1000", "NONE"), ("120", "120"), ("60", "60"), ("30", "30 (THE GAME)")], live: false },
     Item { var: "MIRANDA_FPS_LINE", label: "FPS AT THE TOP", values: &[("1", "ON"), ("0", "OFF")], live: true },
@@ -161,7 +161,7 @@ const ITEMS: &[Item] = &[
     Item { var: "MIRANDA_ADVISOR", label: "WHAT LIMITS FPS (EXPLAINED)", values: &[("0", "OFF"), ("1", "ON")], live: true },
     Item { var: "MIRANDA_FULLSCREEN", label: "FULLSCREEN (NO BORDER)", values: UNSET_ON, live: false },
     Item { var: "MIRANDA_MOUSE_CAPTURE", label: "MOUSE CAPTURE", values: UNSET_ON, live: false },
-    // Keys and sensitivity in bindings.ini in %LOCALAPPDATA%\victory (apps\victory\src\play.rs).
+    // Keys and sensitivity in bindings.ini in %LOCALAPPDATA%\miranda (apps\miranda\src\play.rs).
     Item { var: "MIRANDA_MNK", label: "MOUSE AND KEYBOARD", values: UNSET_ON, live: false },
     Item { var: BINDS, label: "KEY BINDINGS", values: &[("", "ENTER OPENS")], live: false },
     Item { var: "MIRANDA_IME_ENGLISH", label: "ENGLISH KEYBOARD", values: UNSET_ON, live: false },
@@ -228,9 +228,9 @@ fn get(var: &str) -> String {
     std::env::var(var).unwrap_or_default()
 }
 
-/// Where the menu saves: the file `MIRANDA_MENU_FILE` names (`victory play` sets it); else,
-/// however the game was started (a script, another launcher), the one `victory play` reads at
-/// every start, `victory-settings.txt` in `MIRANDA_HOME` or `%LOCALAPPDATA%\victory`.
+/// Where the menu saves: the file `MIRANDA_MENU_FILE` names (`miranda play` sets it); else,
+/// however the game was started (a script, another launcher), the one `miranda play` reads at
+/// every start, `miranda-settings.txt` in `MIRANDA_HOME` or `%LOCALAPPDATA%\miranda`.
 fn settings_file() -> Option<std::path::PathBuf> {
     miranda_core::env_var_os("MIRANDA_MENU_FILE").filter(|v| !v.is_empty()).map(std::path::PathBuf::from).or_else(|| {
         miranda_core::config::home().ok().map(|home| home.join(miranda_core::legacy::SETTINGS_FILE))
@@ -239,7 +239,7 @@ fn settings_file() -> Option<std::path::PathBuf> {
 
 /// The first start of a new miranda.exe: the seconds it plays before it starts
 /// again by itself (`MIRANDA_WARMUP_RESTART`, set by the launcher while the exe
-/// has no mark under `%LOCALAPPDATA%\victory\warmed`). On the RTX 5070, every
+/// has no mark under `%LOCALAPPDATA%\miranda\warmed`). On the RTX 5070, every
 /// new build's first run stayed at a flat 14 fps (Present ~40 ms) for as long as
 /// it ran, and every later run was normal (27-29 fps), even after a first run of
 /// 45 seconds; a copy of an exe already run was fast at once (2026-11-27). Likely
@@ -759,9 +759,9 @@ impl Menu {
                 self.note = if miranda_core::env_var_os("MIRANDA_MENU_FILE").is_some() {
                     "SAVED. APPLIES AT THE NEXT START"
                 } else {
-                    // Started some other way (a script, another launcher): the file `victory play`
+                    // Started some other way (a script, another launcher): the file `miranda play`
                     // reads at every start, which this start did not.
-                    "SAVED. APPLIES WHEN VICTORY.EXE STARTS THE GAME"
+                    "SAVED. APPLIES WHEN MIRANDA.EXE STARTS THE GAME"
                 }
                 .to_owned();
                 true
@@ -1314,7 +1314,7 @@ mod tests {
 
     #[test]
     fn a_change_is_saved_at_once_however_the_game_was_started() {
-        let home = std::env::temp_dir().join(format!("victory-menu-test-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("miranda-menu-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         // SAFETY: no other test in this crate reads these two.
         unsafe {
@@ -1327,7 +1327,7 @@ mod tests {
         menu.change_and_save(dlss, 1);
         let text = std::fs::read_to_string(home.join("miranda-settings.txt")).expect("saved without a save line");
         assert!(text.contains("MIRANDA_MENU_DLSS=quality"), "{text}");
-        assert_eq!(menu.note, "SAVED. APPLIES WHEN VICTORY.EXE STARTS THE GAME");
+        assert_eq!(menu.note, "SAVED. APPLIES WHEN MIRANDA.EXE STARTS THE GAME");
         // Every note fits the box and has its letters.
         for note in [menu.note.as_str(), "SAVED. ON NOW", "SAVED. APPLIES AT THE NEXT START", "NO FOLDER FOR THE SETTINGS FILE"] {
             assert!(note.len() <= COLUMNS as usize, "{note}");

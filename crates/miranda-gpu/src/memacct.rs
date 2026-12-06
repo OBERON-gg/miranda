@@ -841,7 +841,7 @@ pub(crate) fn start() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         let began = std::time::Instant::now();
-        let thread = std::thread::Builder::new().name("victory-memory-pools".into()).spawn(move || {
+        let thread = std::thread::Builder::new().name("miranda-memory-pools".into()).spawn(move || {
             let mut watch = Watch::default();
             let mut tick = 0u64;
             loop {

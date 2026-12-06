@@ -975,14 +975,14 @@ fn workers() -> bool {
         for i in 0..workers + screens {
             let screens_only = i >= workers;
             let spawned = std::thread::Builder::new()
-                .name(format!("victory-pipelines-{i}"))
+                .name(format!("miranda-pipelines-{i}"))
                 .spawn(move || {
                     // Below the title's own threads (loading, recording),
                     // and the streaming one, which is below normal itself
                     // (`MIRANDA_PIPELINE_LOWEST=0`: level with it, as before).
                     let lowest = !screens_only && std::env::var_os("MIRANDA_PIPELINE_LOWEST").is_none_or(|v| v != "0");
                     if !screens_only {
-                        crate::cores::keep_off_the_frames_cores("victory-pipelines");
+                        crate::cores::keep_off_the_frames_cores("miranda-pipelines");
                     }
                     // SAFETY: a plain call on our own thread.
                     unsafe {

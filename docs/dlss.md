@@ -31,11 +31,11 @@ own upscaling and our plain present run as before.
 2. `MIRANDA_STREAMLINE_DIR=<that bin\x64 folder>`; the default is
    `C:\dev\sdk\streamline-sdk-v2.14.16\bin\x64`.
 3. Check the PC without the title (a few seconds):
-   - `victory upscaler-check`: Streamline loads, and what this GPU supports.
-   - `victory upscaler-check --device`: the host device is made and handed over
+   - `miranda upscaler-check`: Streamline loads, and what this GPU supports.
+   - `miranda upscaler-check --device`: the host device is made and handed over
      to Streamline, DLSS's render sizes for the output are listed, and DLSS runs
      three times on stand-in textures.
-   - `victory upscaler-check --present`: as `--device`, then three seconds of
+   - `miranda upscaler-check --present`: as `--device`, then three seconds of
      presents in a window of ours with frame generation on stand-in depth and
      motion vectors and a stand-in colour without the interface; it reports how
      many frames frame generation showed and how many presents were tagged
@@ -229,7 +229,7 @@ pipelines into one`.
 
 Switches: `MIRANDA_DLSS=1 MIRANDA_DLSS_MODE=quality MIRANDA_FRAMEGEN=1
 MIRANDA_THIN=1 MIRANDA_NATIVE_1440P=1`, Series X (the launcher: `-FrameGen`).
-Before it, once: `victory upscaler-check --present` (below, line 1).
+Before it, once: `miranda upscaler-check --present` (below, line 1).
 
 1. Without the title: `frame generation: 180 presents, 180 with it on, 360
    frames shown by it, 180 presents tagged with a colour without the

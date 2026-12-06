@@ -51,6 +51,7 @@ pub const DEFAULT_DIR: &str = r"C:\dev\sdk\streamline-sdk-v2.14.16\bin\x64";
 const INTERPOSER: &str = "sl.interposer.dll";
 /// The project id NGX is given (engine "custom", no NVIDIA application id).
 const PROJECT_ID: &CStr = c"6f0d7b2e-3a41-4c1e-9b57-2d8e4f1a9c30";
+// Keeps the project's first name until a new one is tested in the game (NGX is given it).
 const ENGINE_VERSION: &CStr = c"VIctory 0.1";
 /// The viewport of the upscaling; frame generation wants 0.
 const VIEWPORT_DLSS: u32 = 1;
@@ -737,7 +738,7 @@ pub fn device_shader_model(device: &ID3D12Device) -> Option<(u32, u32)> {
 /// on), from a device made for the question; `None` without one. Windows 10's own
 /// Direct3D 12 stops at 6.5; Microsoft's newer runtime (`D3D12\D3D12Core.dll`
 /// beside the program, which miranda.exe asks for) runs 6.6. Made in a process of
-/// its own (`victory shader-model`), since a process keeps the first runtime it loads.
+/// its own (`miranda shader-model`), since a process keeps the first runtime it loads.
 pub fn highest_shader_model() -> Option<(u32, u32)> {
     use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
     // SAFETY: plain DXGI and D3D12 calls with owned results.
@@ -2341,7 +2342,7 @@ pub(crate) fn resizing() {
     }
 }
 
-/// `victory upscaler-check`: Streamline, DLSS and DLSS Frame Generation on
+/// `miranda upscaler-check`: Streamline, DLSS and DLSS Frame Generation on
 /// this PC, without the title. Always: the library loads (signature,
 /// `slInit`) and says what this GPU supports. With `device`: the host device
 /// is made and handed over (versions, the queue through the device proxy

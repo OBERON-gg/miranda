@@ -787,7 +787,7 @@ fn started() -> bool {
             use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL};
             // SAFETY: this thread's own priority.
             unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL) };
-            crate::cores::keep_submit_core("victory-submit");
+            crate::cores::keep_submit_core("miranda-submit");
             OURS.set(true);
             let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| LANE.serve()));
             if ended.is_err() {
@@ -796,7 +796,7 @@ fn started() -> bool {
                 crate::host::fail(format_args!("the thread that prepares and sends submissions panicked"));
             }
         };
-        match std::thread::Builder::new().name("victory-submit".into()).spawn(worker) {
+        match std::thread::Builder::new().name("miranda-submit".into()).spawn(worker) {
             Ok(_) => {
                 tracing::info!(
                     frames = frames_most(),

@@ -10,11 +10,11 @@
 #   .\scripts\play-nvidia.ps1 -Exe ... -More @{MIRANDA_AMBIENT_SPECULAR='0'}   add or override switches
 #
 # In the game, F1 opens a settings menu (arrow keys pick and change, Enter does it). What it saves goes to
-# victory-settings.txt in the repository's folder and is applied here at every start, over the options above;
+# miranda-settings.txt in the repository's folder and is applied here at every start, over the options above;
 # delete that file to go back to them.
 #
 # Build first (README). Run from a normal window, not as administrator. Each run writes a log to
-# %LOCALAPPDATA%\victory\logs. Every MIRANDA_... switch is described in a comment where the code reads it.
+# %LOCALAPPDATA%\miranda\logs. Every MIRANDA_... switch is described in a comment where the code reads it.
 param(
     [Parameter(Mandatory)][string]$Exe,
     [ValidateSet('diag', 'release', 'dist')][string]$Build = 'release',
@@ -46,7 +46,7 @@ param(
     # time that passed: with only our clock faster, each frame still moved game time 1/30 s and above 30 fps the game
     # ran fast. -FixedStep: our clock alone (MIRANDA_FRAME_INTERVAL_US), as before.
     [switch]$FixedStep,
-    # Every shader and the loading pipelines made first (`victory preload`), then the game; the F1 menu's
+    # Every shader and the loading pipelines made first (`miranda preload`), then the game; the F1 menu's
     # PRELOAD SHADERS starts this again with it.
     [switch]$Preload,
     [hashtable]$More = @{}
@@ -57,11 +57,13 @@ $repo = Split-Path $PSScriptRoot -Parent
 $preload = $Preload -or $env:MIRANDA_PRELOAD -eq '1'
 # What the F1 menu saved: its own choices (MIRANDA_MENU_...) stand in for this script's options, and its
 # switches go over the settings below. An empty value unsets a switch.
-$menuFile = Join-Path $repo 'victory-settings.txt'
+$menuFile = Join-Path $repo 'miranda-settings.txt'
+# (victory-settings.txt, the name before the rename, is read while the new file is missing; the menu saves the new one.)
+$readFile = if (Test-Path -LiteralPath $menuFile) { $menuFile } else { Join-Path $repo 'victory-settings.txt' }
 $menu = [ordered]@{}
-if (Test-Path -LiteralPath $menuFile) {
-    foreach ($line in Get-Content -LiteralPath $menuFile) {
-        if ($line -match '^\s*(MIRANDA_[A-Z0-9_]+)\s*=(.*)$') { $menu[$Matches[1]] = $Matches[2].Trim() }
+if (Test-Path -LiteralPath $readFile) {
+    foreach ($line in Get-Content -LiteralPath $readFile) {
+        if ($line -match '^\s*((?:MIRANDA|VICTORY)_[A-Z0-9_]+)\s*=(.*)$') { $menu[($Matches[1] -replace '^VICTORY_', 'MIRANDA_')] = $Matches[2].Trim() }
     }
 }
 $fpsWanted = $Fps
@@ -103,7 +105,7 @@ $settings = @{
     # 默认跳过人脸重定位和热浪；人脸重定位的新 Wave32 路径由 PLAY_FACES_FIX 启用。
     # Left out: the face-relocation compute and the heat-haze pass
     MIRANDA_LEAVE_OUT = '02384a60fda6f2d0,731a39171b568298'
-    # Pipelines the title makes are written down, so `victory warm` can make them ahead
+    # Pipelines the title makes are written down, so `miranda warm` can make them ahead
     MIRANDA_PIPELINE_BOOK = '1'
     # Pipelines the library cannot hold are made again every start: 12 makers at normal priority and no slow limit
     # finish them before the world (38-46 s, not 170 s). Intro cutscene 18.5 -> 26-27 FPS, no half-second stalls.
@@ -196,10 +198,10 @@ $settings.MIRANDA_MENU_FILE = $menuFile
 $settings.MIRANDA_MENU_PLAY = $MyInvocation.MyCommand.Path
 $settings.MIRANDA_MENU_ARGS = "-Exe '$($Exe -replace "'", "''")' -Build $Build$(if ($FrameGenReady -and -not $NoFrameGenReady) { ' -FrameGenReady' })$(if ($FixedStep) { ' -FixedStep' })"
 
-$victory = Join-Path $repo "target\$Build\miranda.exe"
-if (-not (Test-Path $victory)) {
+$miranda = Join-Path $repo "target\$Build\miranda.exe"
+if (-not (Test-Path $miranda)) {
     # Not built yet: built here, once.
-    if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { Write-Host "No $victory, and no cargo to build it with: install Rust (README), then start this again."; exit 1 }
+    if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { Write-Host "No $miranda, and no cargo to build it with: install Rust (README), then start this again."; exit 1 }
     Write-Host 'Building the layer (a few minutes the first time) ...'
     Push-Location $repo
     try {
@@ -207,7 +209,7 @@ if (-not (Test-Path $victory)) {
         elseif ($Build -eq 'dist') { cargo build --locked --profile dist -p miranda }
         else { cargo build --release --locked -p miranda }
     } finally { Pop-Location }
-    if (-not (Test-Path $victory)) { Write-Host "The build did not make $victory."; exit 1 }
+    if (-not (Test-Path $miranda)) { Write-Host "The build did not make $miranda."; exit 1 }
 }
 if (-not (Test-Path -LiteralPath $Exe)) { Write-Host "No $Exe."; exit 1 }
 # Absolute before the folder changes below: the title is started from the repository's folder, where a
@@ -218,8 +220,9 @@ $paths = 'MIRANDA_CONFIG', 'MIRANDA_GAME_DIR', 'MIRANDA_CACHE_DIR', 'MIRANDA_DAT
 Get-ChildItem Env:MIRANDA_* -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin $paths } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
 foreach ($k in $settings.Keys) { Set-Item "Env:$k" $settings[$k] }
 
-$logs = Join-Path $env:LOCALAPPDATA 'victory\logs'; New-Item -ItemType Directory -Force $logs | Out-Null
-$log = Join-Path $logs ('victory-nvidia-{0:yyyyMMdd-HHmmss}.log' -f (Get-Date))
+# (The old folder, %LOCALAPPDATA%\victory, is used until miranda.exe has started once and moved it.)
+$logs = Join-Path $(if ($env:MIRANDA_HOME) { $env:MIRANDA_HOME } elseif ($env:VICTORY_HOME) { $env:VICTORY_HOME } elseif (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'miranda')) -and (Test-Path (Join-Path $env:LOCALAPPDATA 'victory'))) { Join-Path $env:LOCALAPPDATA 'victory' } else { Join-Path $env:LOCALAPPDATA 'miranda' }) 'logs'; New-Item -ItemType Directory -Force $logs | Out-Null
+$log = Join-Path $logs ('miranda-{0:yyyyMMdd-HHmmss}.log' -f (Get-Date))
 $writer = [IO.StreamWriter]::new($log, $false, [Text.UTF8Encoding]::new($false)); $writer.AutoFlush = $true
 $writer.WriteLine("# console=$console build=$Build preload=$preload switches: " + (($settings.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ' '))
 Write-Host "Log: $log"
@@ -230,7 +233,7 @@ try {
         Write-Host 'Preloading shaders before the game starts. This takes a while (see the lines below).'
         $began = Get-Date
         # (Split-Path -LiteralPath with -Parent: no such parameter set in Windows PowerShell 5.1.)
-        & $victory preload ([IO.Path]::GetDirectoryName($Exe)) 2>&1 | ForEach-Object { $line = "$_"; $writer.WriteLine("# preload: $line"); $line }
+        & $miranda preload ([IO.Path]::GetDirectoryName($Exe)) 2>&1 | ForEach-Object { $line = "$_"; $writer.WriteLine("# preload: $line"); $line }
         $how = if ($LASTEXITCODE -eq 0) { 'done' } else { "ended with code $LASTEXITCODE" }
         $said = 'Preload {0} after {1:N1} min. Starting the game.' -f $how, ((Get-Date) - $began).TotalMinutes
         $writer.WriteLine("# $said"); Write-Host $said
@@ -238,7 +241,7 @@ try {
 }
 finally { Pop-Location }
 Push-Location $repo
-try { & $victory run $Exe --console $console --execute 2>&1 | ForEach-Object { $line = "$_"; $writer.WriteLine($line); $line } }
+try { & $miranda run $Exe --console $console --execute 2>&1 | ForEach-Object { $line = "$_"; $writer.WriteLine($line); $line } }
 finally { Pop-Location; $writer.Dispose() }
-# What `victory run` returned: a title that failed is a failed start for whoever called this script.
+# What `miranda run` returned: a title that failed is a failed start for whoever called this script.
 exit $LASTEXITCODE

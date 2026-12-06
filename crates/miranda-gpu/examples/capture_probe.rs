@@ -1,6 +1,6 @@
 //! What a recorded frame (`MIRANDA_RECORD`, `docs/replay.md`) bound for one
 //! pipeline, read from the capture's files alone: no device is made and
-//! nothing is run (`victory replay` hangs some cards).
+//! nothing is run (`miranda replay` hangs some cards).
 //!
 //!     cargo run --release -p miranda-gpu --example capture_probe -- <capture-n folder> <text> [ids]
 //!

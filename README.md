@@ -80,9 +80,11 @@ What to expect:
   on. So the first start plays about 20 seconds, says so at the top of the
   picture, and starts the game again.
 - Settings, saves, caches, logs and the downloaded files are kept under
-  `%LOCALAPPDATA%\victory` (set `MIRANDA_HOME` to move them).
-- A build from source is still named `miranda.exe`; see
-  [troubleshooting](docs/troubleshooting.md#victoryexe-or-mirandaexe).
+  `%LOCALAPPDATA%\miranda` (set `MIRANDA_HOME` to move them).
+- The program was called `victory.exe` before the rename (December 2026). The first start of
+  `miranda.exe` moves your old folder to the new name, and the old switch
+  names still work for now; see
+  [troubleshooting](docs/troubleshooting.md#the-program-was-called-victoryexe).
 
 On Windows 10, with a full C: drive, or if loading a scene closes the game, see
 [docs/troubleshooting.md](docs/troubleshooting.md).
@@ -105,7 +107,7 @@ On Windows 10, with a full C: drive, or if loading a scene closes the game, see
 ### Mouse and keyboard
 
 Turn on MOUSE AND KEYBOARD in F1. The default keys are written to
-`%LOCALAPPDATA%\victory\bindings.ini` at the first start with it on; delete
+`%LOCALAPPDATA%\miranda\bindings.ini` at the first start with it on; delete
 that file to get the defaults again, or rebind in F1 > KEY BINDINGS.
 "Checked" means tried in the game:
 
@@ -225,7 +227,7 @@ from it when no path is given.
 | `-Build diag` | the diagnostics build (slower; captures, timelines, recording time in the F3 panel) |
 | `-More @{MIRANDA_X='1'}` | add or override any switch |
 
-- What the F1 menu saved (`victory-settings.txt`) goes over these at every
+- What the F1 menu saved (`miranda-settings.txt`) goes over these at every
   start; delete that file to go back to them.
 - On CPUs with 16 or more logical processors the launcher sets larger worker
   pools than `miranda.exe` does (`MIRANDA_THIN_THREADS=12`,
@@ -233,8 +235,8 @@ from it when no path is given.
   keeps fills in order on the card (`MIRANDA_PLACED_ORDER=1`).
 - Full screen: start the game, then run `.\scripts\fullscreen.ps1` in another
   window.
-- Logs go to `%LOCALAPPDATA%\victory\logs`, saves to
-  `%LOCALAPPDATA%\victory\data`.
+- Logs go to `%LOCALAPPDATA%\miranda\logs`, saves to
+  `%LOCALAPPDATA%\miranda\data`.
 
 ## Docs
 

@@ -1141,7 +1141,7 @@ fn create() -> anyhow::Result<Host> {
         // Before anything else has a static sampler (`pipeline::samplers`): the
         // first thing made with the device, in the run as in the tools. Made
         // after Streamline had the device (DLSS loaded, in the run only), the
-        // run drew a white-painted material black with the pipelines `victory
+        // run drew a white-painted material black with the pipelines `miranda
         // warm` had compiled (launcher run rel4, 2026-11-27).
         crate::pipeline::samplers::prime(&device);
         // `MIRANDA_D3D12_BACKGROUND=0`: the runtime's background work (the
@@ -1194,7 +1194,7 @@ fn create() -> anyhow::Result<Host> {
             sm => tracing::error!(
                 model = %sm.map_or("unknown".to_owned(), |sm| format!("{}.{}", sm.0, sm.1)),
                 "host shader model below 6.6: no translated shader can run here. On Windows 10, \
-                 `victory play` fetches Microsoft's newer Direct3D 12 runtime (D3D12\\D3D12Core.dll \
+                 `miranda play` fetches Microsoft's newer Direct3D 12 runtime (D3D12\\D3D12Core.dll \
                  beside miranda.exe); otherwise update the graphics driver"
             ),
         }
@@ -1326,10 +1326,10 @@ mod tests {
     #[cfg(feature = "diagnostics")]
     #[test]
     fn a_list_is_found_by_the_number_in_its_name() {
-        assert_eq!(super::list_number("victory host list 7"), Some(7));
-        assert_eq!(super::list_number("victory host list 158 (debug layer indirect)"), Some(158));
-        assert_eq!(super::list_number("victory host list 7x"), None);
-        assert_eq!(super::list_number("victory host list 7 x"), None);
+        assert_eq!(super::list_number("miranda host list 7"), Some(7));
+        assert_eq!(super::list_number("miranda host list 158 (debug layer indirect)"), Some(158));
+        assert_eq!(super::list_number("miranda host list 7x"), None);
+        assert_eq!(super::list_number("miranda host list 7 x"), None);
         assert_eq!(super::list_number("another list 7"), None);
         assert_eq!(super::list_number(""), None);
     }
@@ -2197,11 +2197,11 @@ static LIST_NOTES: Mutex<
     >,
 > = Mutex::new(std::collections::BTreeMap::new());
 
-/// The number in the name of a list of ours ("victory host list 7", which the
+/// The number in the name of a list of ours ("miranda host list 7", which the
 /// debug layer ends with a note of its own in brackets).
 #[cfg(feature = "diagnostics")]
 fn list_number(name: &str) -> Option<u32> {
-    let rest = name.strip_prefix("victory host list ")?;
+    let rest = name.strip_prefix("miranda host list ")?;
     let digits = rest.split(' ').next()?;
     (rest.len() == digits.len() || rest[digits.len()..].starts_with(" (")).then(|| digits.parse().ok()).flatten()
 }
@@ -4217,7 +4217,7 @@ unsafe fn wait_host_fence(fence: &ID3D12Fence, target: u64, event: HANDLE, conte
 /// value while the submitting thread waits for that thread would never
 /// see it.
 fn late_helper() {
-    crate::cores::keep_on_fast_cores("victory-late-wait");
+    crate::cores::keep_on_fast_cores("miranda-late-wait");
     let Some(host) = host() else {
         return;
     };
@@ -4274,7 +4274,7 @@ fn late_helper() {
 fn late_threads() {
     static HELPER: std::sync::Once = std::sync::Once::new();
     HELPER.call_once(|| {
-        if let Err(e) = std::thread::Builder::new().name("victory-late-wait".into()).spawn(late_helper) {
+        if let Err(e) = std::thread::Builder::new().name("miranda-late-wait".into()).spawn(late_helper) {
             tracing::warn!(error = %e, "no thread to settle submissions sent ahead: they are settled by the calls that follow");
         }
         tracing::info!(
@@ -4284,7 +4284,7 @@ fn late_threads() {
         );
         if relay() {
             // Without it nothing would ever land.
-            if let Err(e) = std::thread::Builder::new().name("victory-relay".into()).spawn(relay_worker) {
+            if let Err(e) = std::thread::Builder::new().name("miranda-relay".into()).spawn(relay_worker) {
                 fail(format_args!("no thread to land submissions sent ahead (MIRANDA_RELAY=1): {e}"));
             }
             tracing::info!(
@@ -4368,7 +4368,7 @@ struct RelayFetch {
 /// anything a caller of [`Host::settle`] may hold: resetting the landed
 /// lists and looking at what queues hold are left to [`late_helper`].
 fn relay_worker() {
-    crate::cores::keep_on_fast_cores("victory-relay");
+    crate::cores::keep_on_fast_cores("miranda-relay");
     let Some(host) = host() else {
         return;
     };
@@ -5065,7 +5065,7 @@ impl Host {
             if dred_on() || dred_light() {
                 static NUMBER: AtomicU32 = AtomicU32::new(0);
                 let number = NUMBER.fetch_add(1, Ordering::Relaxed);
-                name(&list, || format!("victory host list {number}"));
+                name(&list, || format!("miranda host list {number}"));
                 let mut all = LIST_NOTES.lock().unwrap_or_else(|e| e.into_inner());
                 if number.is_multiple_of(256) {
                     all.retain(|_, l| l.0.strong_count() > 0);
@@ -5132,7 +5132,7 @@ impl Host {
             })
             .as_ref()?;
         WATCH.call_once(|| {
-            if let Err(e) = std::thread::Builder::new().name("victory-card-clock".into()).spawn(move || card_clock_watch(clock)) {
+            if let Err(e) = std::thread::Builder::new().name("miranda-card-clock".into()).spawn(move || card_clock_watch(clock)) {
                 tracing::warn!(error = %e, "no thread for the card's clock: the frame line's idle times stay 0");
             }
         });
@@ -11161,8 +11161,8 @@ impl Meter {
         let Some(caption) = &self.caption else { return };
         // With frame generation showing more frames than are rendered, both rates.
         let text = match crate::streamline::shown_per_frame() {
-            1 => format!(" | VIctory-NVIDIA {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame"),
-            per => format!(" | VIctory-NVIDIA {fps:.0} fps (frame gen {:.0} fps) {ms:.1} ms/frame {draws:.0} draws/frame", fps * f64::from(per)),
+            1 => format!(" | Miranda {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame"),
+            per => format!(" | Miranda {fps:.0} fps (frame gen {:.0} fps) {ms:.1} ms/frame {draws:.0} draws/frame", fps * f64::from(per)),
         };
         let mut text: Vec<u16> = caption.iter().copied().chain(text.encode_utf16()).collect();
         text.push(0);
@@ -11174,7 +11174,7 @@ impl Meter {
         *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some((hwnd.0 as usize, text));
         SETTER.call_once(|| {
             let _ = std::thread::Builder::new()
-                .name("victory-caption".into())
+                .name("miranda-caption".into())
                 .spawn(|| {
                     loop {
                         let next = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -11548,7 +11548,7 @@ impl Host {
     }
 
     /// Lets the swap chain and what presents with it go, once everything
-    /// sent has run (`victory upscaler-check`: before Streamline is shut
+    /// sent has run (`miranda upscaler-check`: before Streamline is shut
     /// down; nothing presents afterwards).
     pub(crate) fn drop_presenter(&self) {
         settle_now(WHY_SYNC);
@@ -11644,7 +11644,7 @@ impl Host {
 
 /// The property our hook of the title's window procedure puts on the
 /// windows the title makes (`TITLE_PROC` in `miranda_hle::modules::lifecycle`).
-const TITLE_HOOK: PCWSTR = w!("victory.wndproc");
+const TITLE_HOOK: PCWSTR = w!("miranda.wndproc");
 
 /// A visible top-level window of this process, as [`title_window`] finds it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -12486,7 +12486,7 @@ fn root_with_direct_heaps(device: &ID3D12Device) -> bool {
 fn window(width: u32, height: u32) -> windows::core::Result<HWND> {
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::Builder::new()
-        .name("victory-window".into())
+        .name("miranda-window".into())
         .spawn(move || {
             let made = make_window(width, height);
             let ok = made.is_ok();
@@ -12513,7 +12513,7 @@ extern "system" fn window_proc(
 }
 
 fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
-    const CLASS: PCWSTR = w!("VIctory");
+    const CLASS: PCWSTR = w!("Miranda");
     // SAFETY: registers our class once and creates a window of it.
     unsafe {
         let instance = GetModuleHandleW(None)?;
@@ -12536,7 +12536,7 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
             CLASS,
-            w!("VIctory"),
+            w!("Miranda"),
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
