@@ -261,6 +261,27 @@ thread_local! {
     /// The places of the static samplers of the pipeline this thread makes,
     /// where it may go to the library with them: in its name ([`name`]).
     static PLACES: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    /// While [`load_only`] runs on this thread: pipelines are only loaded
+    /// from the library, never compiled; and whether one was not there.
+    static LOAD_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static LOAD_MISSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `make` with pipelines only loaded from the library on this thread
+/// (one not there is refused at once, with E_ABORT, instead of compiled);
+/// what it gave and whether a pipeline was not in the library.
+pub(crate) fn load_only<T>(make: impl FnOnce() -> T) -> (T, bool) {
+    let before = (LOAD_ONLY.replace(true), LOAD_MISSED.replace(false));
+    let made = make();
+    let missed = LOAD_MISSED.replace(before.1);
+    LOAD_ONLY.set(before.0);
+    (made, missed)
+}
+
+/// Whether a pipeline [`load_only`] asked for was not in the library: the
+/// refusal is that, not the driver's, and is not worth a warning.
+pub(crate) fn load_only_missed() -> bool {
+    LOAD_ONLY.get() && LOAD_MISSED.get()
 }
 
 /// Pipelines with static samplers since the start: kept from the library
@@ -647,6 +668,10 @@ pub(crate) fn pipeline(
 ) -> windows::core::Result<ID3D12PipelineState> {
     let wide = HSTRING::from(name);
     let Some(library) = library().filter(|_| !STATIC_SAMPLERS.get()) else {
+        if LOAD_ONLY.get() {
+            LOAD_MISSED.set(true);
+            return Err(windows::Win32::Foundation::E_ABORT.into());
+        }
         MADE.fetch_add(1, Ordering::Relaxed);
         return create();
     };
@@ -675,6 +700,10 @@ pub(crate) fn pipeline(
         }
         Err(e) => e,
     };
+    if LOAD_ONLY.get() {
+        LOAD_MISSED.set(true);
+        return Err(refused);
+    }
     // Compiled outside any lock: compiles take up to seconds.
     let pso = {
         let _call = call("make", name);
@@ -1276,6 +1305,35 @@ mod tests {
             assert!(STATIC_SAMPLERS.get());
         }
         assert!(!STATIC_SAMPLERS.get());
+    }
+
+    /// With load only, a pipeline the library does not have is refused,
+    /// never created, and the miss is told; the setting comes back after.
+    #[test]
+    fn load_only_never_creates() {
+        let created = std::cell::Cell::new(false);
+        let (made, missed) = load_only(|| {
+            let made = pipeline(
+                "not in any library",
+                |_, _| Err(windows::core::Error::empty()),
+                || {
+                    created.set(true);
+                    Err(windows::core::Error::empty())
+                },
+            );
+            assert!(load_only_missed());
+            made
+        });
+        assert!(made.is_err());
+        assert!(missed);
+        assert!(!created.get(), "load only created the pipeline");
+        assert!(!LOAD_ONLY.get() && !load_only_missed());
+        // Without it, the same call creates.
+        let _ = pipeline("not in any library", |_, _| Err(windows::core::Error::empty()), || {
+            created.set(true);
+            Err(windows::core::Error::empty())
+        });
+        assert!(created.get());
     }
 
     #[test]

@@ -661,8 +661,10 @@ impl HostPipeline {
             let pso = match made {
                 Ok(pso) => pso,
                 Err(e) => {
-                    tracing::warn!(error = %e, ?shaders, "host pipeline refused");
-                    host.log_messages();
+                    if !super::library::load_only_missed() {
+                        tracing::warn!(error = %e, ?shaders, "host pipeline refused");
+                        host.log_messages();
+                    }
                     return None;
                 }
             };
@@ -740,8 +742,10 @@ impl HostPipeline {
             let pso = match mesh_pipeline(&host.device, &root, ms, ps, g, depth_bounds, &name) {
                 Ok(pso) => pso,
                 Err(e) => {
-                    tracing::warn!(error = %e, ?shaders, "host mesh pipeline refused");
-                    host.log_messages();
+                    if !super::library::load_only_missed() {
+                        tracing::warn!(error = %e, ?shaders, "host mesh pipeline refused");
+                        host.log_messages();
+                    }
                     return None;
                 }
             };
@@ -835,7 +839,7 @@ impl HostPipeline {
             )
         };
         let mut made = make(&desc, &name(rect_gs.as_ref()));
-        if made.is_err() && rect_gs.is_some() {
+        if made.is_err() && rect_gs.is_some() && !super::library::load_only_missed() {
             // The host refused the geometry stage: once more without it.
             tracing::warn!(?shaders, "host pipeline refused with the rectangle geometry stage");
             host.log_messages();
@@ -846,8 +850,10 @@ impl HostPipeline {
         let pso = match made {
             Ok(pso) => pso,
             Err(e) => {
-                tracing::warn!(error = %e, ?shaders, "host pipeline refused");
-                host.log_messages();
+                if !super::library::load_only_missed() {
+                    tracing::warn!(error = %e, ?shaders, "host pipeline refused");
+                    host.log_messages();
+                }
                 return None;
             }
         };

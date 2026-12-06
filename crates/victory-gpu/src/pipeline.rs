@@ -155,6 +155,12 @@ pub(crate) struct Translated {
 
 #[cfg(windows)]
 impl Shader {
+    /// Whether the shader was translated already (with success): no
+    /// translation runs to answer.
+    pub(crate) fn is_translated(&self) -> bool {
+        self.translated.get().is_some_and(Option::is_some)
+    }
+
     /// The translation, made on first use; a shader that does not
     /// translate is logged once.
     pub(crate) fn translated(&self) -> Option<&Translated> {
