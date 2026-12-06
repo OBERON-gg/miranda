@@ -3,6 +3,7 @@
 //! offsets or byte-pattern signatures). What may and may not be stored here
 //! is defined in docs/asset-policy.md.
 
+pub mod prompts;
 pub mod sgd5;
 
 /// A specific build of the title executable we know how to run.
@@ -14,6 +15,23 @@ pub struct KnownBuild {
     pub blake3: &'static str,
     /// Changes to its code made before it is mapped.
     pub patches: &'static [CodePatch],
+    /// Where the hook that draws key caps into the button prompts goes
+    /// (`prompts::hook`).
+    pub key_prompts: prompts::HookOffsets,
+    /// Where the title keeps its pause flags (read only, for MOUSE AND KEYBOARD).
+    pub pause: PauseOffsets,
+}
+
+/// Offsets from the image's base of the title's pause flags: a byte each for the
+/// player's, a menu's and the system's pause, four bytes for another pause, and the
+/// 8-byte local player pointer (zero on start screens).
+#[derive(Debug, Clone, Copy)]
+pub struct PauseOffsets {
+    pub user_pause: u32,
+    pub menu_pause: u32,
+    pub system_pause: u32,
+    pub extra_pause: u32,
+    pub local_player: u32,
 }
 
 /// A change to title code: at `rva`, the bytes `expect` (a short signature
@@ -60,6 +78,17 @@ pub const KNOWN_BUILDS: &[KnownBuild] = &[KnownBuild {
             write: UPSCALER_6,
         },
     ],
+    key_prompts: prompts::HookOffsets {
+        movie_address_builder: prompts::PointerOffset(0x62f_3388),
+        string_assign: prompts::CodeOffset(0xeb_ba60),
+    },
+    pause: PauseOffsets {
+        user_pause: 0x0abb_e2e0,
+        menu_pause: 0x0abb_e2e1,
+        system_pause: 0x0744_6278,
+        extra_pause: 0x0745_3ed0,
+        local_player: 0x0ab5_6e38,
+    },
 }];
 
 /// Looks up a build by the BLAKE3 hash of its executable.

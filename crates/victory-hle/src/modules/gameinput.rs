@@ -73,6 +73,17 @@ const RIGHT_STICK: u32 = 0x2000;
 #[path = "mnk.rs"]
 pub(super) mod mnk;
 
+/// The keys MOUSE AND KEYBOARD binds to each gamepad control (`bindings.ini`), for the
+/// key-cap prompts; `None` while it is off or its file does not read.
+#[cfg(windows)]
+pub fn prompt_keys() -> Option<Vec<(victory_core::pad::PadControl, Vec<u8>)>> {
+    mnk::prompt_keys()
+}
+#[cfg(not(windows))]
+pub fn prompt_keys() -> Option<Vec<(victory_core::pad::PadControl, Vec<u8>)>> {
+    None
+}
+
 /// Devices: host pad slots, the keyboard's stand-in pad, the keyboard.
 const PADS: usize = 4;
 const FALLBACK: usize = PADS;

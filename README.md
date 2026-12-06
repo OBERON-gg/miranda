@@ -214,6 +214,22 @@ Miranda also changes the layer itself: the fix for speckled skin on hands and
 forearms (`VICTORY_KEEP_CARD_WRITES`), and `VICTORY_PIX=1` for PIX GPU captures.
 See [Current status](#current-status).
 
+With MOUSE AND KEYBOARD on (F1), the game's button prompts show the keys
+`bindings.ini` binds, as key caps (LMB, RMB and MMB for the mouse buttons), in
+place of the gamepad pictures. They are drawn at the start, so a key bound
+while playing shows after a restart, and animated hold prompts keep their
+gamepad pictures. `VICTORY_PROMPTS=gamepad` keeps the gamepad pictures. The
+mouse is let go while the game is paused or before a player exists (read from
+the game's own pause flags), so the window's X and other windows can be
+reached; it is taken back when play goes on, however the pause ended. Checked
+in the game on 2026-12-05: prompts, pause by Esc, unpause by Esc and by
+Backspace, the phone, the map (M), closing by X. The default keys: Space
+jumps, Shift runs (one tap) or sprints (tapping on; `Tap = Shift` in
+`bindings.ini` makes each press one click), Tab opens the weapon wheel and Q
+turns its pages, the middle mouse button is focus, M opens the map. While the
+game runs, Windows' Sticky Keys, Toggle Keys and Filter Keys shortcuts are off
+(Shift five times opens nothing); they come back as the game ends.
+
 ## Known problems
 
 - **No ray tracing.** The title's own is off (`VICTORY_BVH_BUILDER=1`, or the

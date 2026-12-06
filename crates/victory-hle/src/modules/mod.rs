@@ -25,6 +25,7 @@ pub mod gameinput;
 pub mod kernel;
 #[cfg(windows)]
 pub mod lifecycle;
+pub mod pause;
 #[cfg(windows)]
 pub mod media;
 #[cfg(windows)]

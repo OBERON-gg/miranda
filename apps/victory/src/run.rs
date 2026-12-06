@@ -346,6 +346,17 @@ pub fn run(
     // generation is on (bound as before otherwise).
     let interposed = victory_hle::modules::fidelityfx::Interpose { inner: &with_dlls };
     show(&exe_name, image.bind_imports(&interposed, policy)?);
+    // Key caps in the title's button prompts while MOUSE AND KEYBOARD is on (issue #3:
+    // the title has gamepad pictures only, and sees the keys as a gamepad).
+    // `VICTORY_PROMPTS=gamepad` keeps the gamepad pictures.
+    #[cfg(windows)]
+    if execute && std::env::var_os("VICTORY_PROMPTS").is_none_or(|mode| mode != "gamepad") {
+        show_keys_in_prompts(&image, build);
+    }
+    #[cfg(windows)]
+    if execute && let Some(build) = build {
+        read_pause_flags(&image, build.pause);
+    }
     if execute {
         let size = image.info().size_of_image as usize;
         // SAFETY: the image stays mapped, and nothing of it has run yet.
@@ -413,6 +424,50 @@ pub fn run(
         .map_err(|_| anyhow::anyhow!("title main thread panicked"))??;
     println!("title exited with {code}");
     Ok(())
+}
+
+/// Places the hook that redraws the title's gamepad button pictures as key caps of the
+/// keys `bindings.ini` binds. Only while MOUSE AND KEYBOARD is on: a pad player keeps the gamepad pictures. The bindings
+/// are read once, here: a key bound while playing shows after the next start.
+#[cfg(windows)]
+fn show_keys_in_prompts(image: &victory_loader::LoadedImage, build: Option<&victory_game::KnownBuild>) {
+    let Some(keys) = victory_hle::modules::gameinput::prompt_keys() else {
+        println!("prompts        gamepad pictures: mouse and keyboard is off");
+        return;
+    };
+    let Some(build) = build else {
+        println!("prompts        gamepad pictures: key caps require a known build");
+        return;
+    };
+    victory_game::prompts::use_bound_keys(keys);
+    // SAFETY: the original executable's hash matched this build. The mapped
+    // image is bound and no title thread is running yet.
+    match unsafe { victory_game::prompts::hook::install(image, build.key_prompts, victory_game::prompts::Style::KeyCaps) } {
+        Ok(()) => println!("prompts        keyboard keys: hook placed"),
+        Err(refused) => println!("prompts        gamepad pictures: {refused}"),
+    }
+}
+
+/// Hands the title's pause flags to MOUSE AND KEYBOARD, after checking each lies in a
+/// data section of the image (read only).
+#[cfg(windows)]
+fn read_pause_flags(image: &victory_loader::LoadedImage, at: victory_game::PauseOffsets) {
+    let sizes = [(at.user_pause, 1), (at.menu_pause, 1), (at.system_pause, 1), (at.extra_pause, 4), (at.local_player, 8)];
+    if let Some((rva, _)) = sizes.iter().find(|&&(rva, len)| !image.is_data(rva, len)) {
+        println!("pause flags    not read: {rva:#x} is not in a data section");
+        return;
+    }
+    let offsets = victory_hle::modules::pause::Offsets {
+        user_pause: at.user_pause,
+        menu_pause: at.menu_pause,
+        system_pause: at.system_pause,
+        extra_pause: at.extra_pause,
+        local_player: at.local_player,
+    };
+    // SAFETY: the build's hash matched, and every offset with its size was just checked
+    // to lie in one of the mapped image's data sections.
+    unsafe { victory_hle::modules::pause::install(image.base(), offsets) };
+    println!("pause flags    read: the mouse is let go while the title is paused");
 }
 
 /// The debugging aids (README): scheduled stack dumps, watched values and

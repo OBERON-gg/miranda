@@ -288,8 +288,14 @@ struct MouseCapture {
 static MOUSE_CAPTURE: std::sync::LazyLock<Mutex<MouseCapture>> =
     std::sync::LazyLock::new(|| Mutex::new(MouseCapture::default()));
 
+/// Posted to the game window when Esc lets the mouse go or takes it back
+/// (`gameinput::mnk`): F1's MOUSE CAPTURE lets the cursor out, or holds it again.
+pub(crate) const WM_MOUSE_FREE: u32 = wm::WM_APP + 0x31;
+
 fn capture_mouse(hwnd: HWND, active: bool) {
     if !enabled("VICTORY_MOUSE_CAPTURE") { return; }
+    // Esc let the mouse go: not held, whatever the focus.
+    let active = active && !super::gameinput::mnk::mouse_free();
     let mut state = MOUSE_CAPTURE.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: runs on the window thread; local geometry, balanced cursor count.
     unsafe {
@@ -517,12 +523,17 @@ extern "system" fn window_proc(
         && super::gameinput::mnk::enabled()
         && unsafe { wm::GetForegroundWindow() } == hwnd
     {
-        // F1 open: the arrow, for the mouse is free then.
-        let menu = victory_gpu::SETTINGS_MENU_OPEN.load(std::sync::atomic::Ordering::Relaxed);
+        // F1 open, or Esc let the mouse go: the arrow, for the mouse is free then.
+        let menu = victory_gpu::SETTINGS_MENU_OPEN.load(std::sync::atomic::Ordering::Relaxed)
+            || super::gameinput::mnk::mouse_free();
         unsafe {
             wm::SetCursor(if menu { wm::LoadCursorW(std::ptr::null_mut(), wm::IDC_ARROW) } else { std::ptr::null_mut() })
         };
         return 1;
+    }
+    if message == WM_MOUSE_FREE {
+        capture_mouse(hwnd, true);
+        return 0;
     }
     if message == wm::WM_SETFOCUS {
         english_input();
@@ -691,6 +702,8 @@ pub fn wait_for_previous() {
 fn end() {
     // A pad left rumbling would run on until it is switched off.
     crate::modules::gameinput::stop_rumble();
+    // Windows' Sticky Keys shortcut and its kin, as they were before the game.
+    super::gameinput::mnk::restore_shortcuts();
     // Compiled host pipelines kept for the next run.
     #[cfg(windows)]
     victory_gpu::pipeline::save_pipeline_cache();
