@@ -242,7 +242,7 @@ rebind in F1 > KEY BINDINGS). "Checked" means tried in the game:
 | Middle mouse button | focus (both stick clicks) | checked |
 | M (or V) | map | checked |
 | Esc (or P) | pause; Backspace also unpauses | checked |
-| Up arrow | phone | opened in the game |
+| Up arrow | phone | checked |
 | R | reload or melee (Backspace: back in menus) | not checked |
 | F | enter or leave a vehicle | not checked |
 | C | look behind | not checked |
