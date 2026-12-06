@@ -1,13 +1,13 @@
 # A/B of two builds or two settings files, run back to back and ended by themselves
-# (crates\victory-gpu\src\bench.rs): each launch starts from the save, presses Enter every few seconds
+# (crates\miranda-gpu\src\bench.rs): each launch starts from the save, presses Enter every few seconds
 # through the menus until the world is drawn, then stands still; the frame times of a fixed window
 # after that moment are summed up in one log line, and the launch ends 5 seconds after the window.
 #
-#   scripts\bench-ab.ps1 -Game <game_scarlett_master.exe> -ExeA <victory.exe> -ExeB <victory.exe>
+#   scripts\bench-ab.ps1 -Game <game_scarlett_master.exe> -ExeA <miranda.exe> -ExeB <miranda.exe>
 #                        [-SettingsA <file>] [-SettingsB <file>] [-Runs 3] [-Warmup 1]
 #
 # -Game          the title's executable (as `victory play` takes it)
-# -ExeA, -ExeB   the two victory.exe builds; the same file twice compares two settings files. BOTH must
+# -ExeA, -ExeB   the two miranda.exe builds; the same file twice compares two settings files. BOTH must
 #                be builds that contain bench.rs (the switches below), the baseline too
 # -SettingsA/B   lines NAME=value (blank lines and # comments are left out), given to the launch as
 #                --set NAME=value: each side's own switches. Without -SettingsB the B side takes A's
@@ -124,7 +124,7 @@ if ($SelfTest) {
     Check 'median none' (Get-Median @()) ''
     Check 'schedule' ((Get-Schedule 3 1 | ForEach-Object { "$($_.Side)$($_.Run)$(if ($_.Counted) { '' } else { 'w' })" }) -join ' ') 'A0w B0w A1 B1 B2 A2 A3 B3'
     Check 'schedule no warm-up' ((Get-Schedule 2 0 | ForEach-Object { "$($_.Side)$($_.Run)" }) -join ' ') 'A1 B1 B2 A2'
-    $line = '2026-12-06T01:00:00.1Z  INFO victory_gpu::bench: bench window summary: world+30s..world+150s complete: frames=3612 median_ms=33.21 mean_ms=33.50 p95_ms=36.10 p99_ms=41.00 over50_pct=0.03 over100_pct=0.00 longest_ms=88.4'
+    $line = '2026-12-06T01:00:00.1Z  INFO miranda_gpu::bench: bench window summary: world+30s..world+150s complete: frames=3612 median_ms=33.21 mean_ms=33.50 p95_ms=36.10 p99_ms=41.00 over50_pct=0.03 over100_pct=0.00 longest_ms=88.4'
     $s = Read-Summary $line
     Check 'summary frames' $s.frames 3612
     Check 'summary median' $s.median_ms 33.21

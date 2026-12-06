@@ -276,6 +276,131 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "miranda"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "clap",
+ "memchr",
+ "miranda-core",
+ "miranda-formats",
+ "miranda-game",
+ "miranda-hle",
+ "miranda-loader",
+ "miranda-pe",
+ "miranda-shader",
+ "walkdir",
+]
+
+[[package]]
+name = "miranda-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "tempfile",
+ "thiserror",
+ "toml",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "miranda-formats"
+version = "0.1.0"
+
+[[package]]
+name = "miranda-game"
+version = "0.1.0"
+dependencies = [
+ "memchr",
+ "miranda-core",
+ "miranda-formats",
+ "miranda-loader",
+ "thiserror",
+ "tracing",
+ "windows-sys",
+ "zlib-rs",
+]
+
+[[package]]
+name = "miranda-gpu"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "miranda-formats",
+ "miranda-pipeline",
+ "miranda-shader",
+ "tempfile",
+ "tracing",
+ "windows",
+ "windows-sys",
+ "zlib-rs",
+]
+
+[[package]]
+name = "miranda-hle"
+version = "0.1.0"
+dependencies = [
+ "miranda-core",
+ "miranda-formats",
+ "miranda-gpu",
+ "miranda-loader",
+ "miranda-pe",
+ "opus-pure",
+ "tempfile",
+ "tracing",
+ "windows",
+ "windows-core",
+ "windows-sys",
+ "zlib-rs",
+]
+
+[[package]]
+name = "miranda-loader"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "miranda-core",
+ "miranda-pe",
+ "tempfile",
+ "thiserror",
+ "tracing",
+ "windows-sys",
+]
+
+[[package]]
+name = "miranda-pe"
+version = "0.1.0"
+dependencies = [
+ "object",
+ "thiserror",
+]
+
+[[package]]
+name = "miranda-pipeline"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "miranda-core",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "miranda-shader"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+ "windows",
+ "windows-sys",
+ "zlib-rs",
+]
+
+[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -627,131 +752,6 @@ name = "valuable"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
-
-[[package]]
-name = "victory"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blake3",
- "clap",
- "memchr",
- "victory-core",
- "victory-formats",
- "victory-game",
- "victory-hle",
- "victory-loader",
- "victory-pe",
- "victory-shader",
- "walkdir",
-]
-
-[[package]]
-name = "victory-core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "serde",
- "tempfile",
- "thiserror",
- "toml",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "victory-formats"
-version = "0.1.0"
-
-[[package]]
-name = "victory-game"
-version = "0.1.0"
-dependencies = [
- "memchr",
- "thiserror",
- "tracing",
- "victory-core",
- "victory-formats",
- "victory-loader",
- "windows-sys",
- "zlib-rs",
-]
-
-[[package]]
-name = "victory-gpu"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blake3",
- "tempfile",
- "tracing",
- "victory-formats",
- "victory-pipeline",
- "victory-shader",
- "windows",
- "windows-sys",
- "zlib-rs",
-]
-
-[[package]]
-name = "victory-hle"
-version = "0.1.0"
-dependencies = [
- "opus-pure",
- "tempfile",
- "tracing",
- "victory-core",
- "victory-formats",
- "victory-gpu",
- "victory-loader",
- "victory-pe",
- "windows",
- "windows-core",
- "windows-sys",
- "zlib-rs",
-]
-
-[[package]]
-name = "victory-loader"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blake3",
- "tempfile",
- "thiserror",
- "tracing",
- "victory-core",
- "victory-pe",
- "windows-sys",
-]
-
-[[package]]
-name = "victory-pe"
-version = "0.1.0"
-dependencies = [
- "object",
- "thiserror",
-]
-
-[[package]]
-name = "victory-pipeline"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blake3",
- "tempfile",
- "tracing",
- "victory-core",
-]
-
-[[package]]
-name = "victory-shader"
-version = "0.1.0"
-dependencies = [
- "thiserror",
- "windows",
- "windows-sys",
- "zlib-rs",
-]
 
 [[package]]
 name = "walkdir"

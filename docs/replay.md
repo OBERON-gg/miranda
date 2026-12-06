@@ -3,12 +3,12 @@
 A diagnostics build can write down one frame's D3D12 work (what the host
 layer sends to the card, and the memory it reads) and run it again without
 the title, to see where the card's time goes and to try changes in seconds.
-Code: `crates/victory-gpu/src/replay`.
+Code: `crates/miranda-gpu/src/replay`.
 
 ## Recording
 
 Off unless `VICTORY_RECORD` is set. Build with
-`cargo build --locked --profile diag -p victory --features diagnostics`.
+`cargo build --locked --profile diag -p miranda --features diagnostics`.
 
 | variable | meaning |
 |---|---|
@@ -166,6 +166,6 @@ The `--diverge` family runs the recorded copies without the merge.
 - The card's clocks are the system's: other programs on the card change the
   times.
 
-Tests: `cargo test -p victory-gpu --features diagnostics` (`tests/replay.rs`
+Tests: `cargo test -p miranda-gpu --features diagnostics` (`tests/replay.rs`
 runs a small program and compares every byte; `VICTORY_TEST_D3D_DEBUG=1` adds
 the debug layer) and `tests/replay_big.rs` (`--ignored`).

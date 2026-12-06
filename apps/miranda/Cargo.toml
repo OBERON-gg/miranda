@@ -1,0 +1,35 @@
+[package]
+name = "miranda"
+description = "Command-line front end: inspect, census, convert, run."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+miranda-core.workspace = true
+miranda-pe.workspace = true
+miranda-loader.workspace = true
+miranda-hle.workspace = true
+miranda-shader = { workspace = true, features = ["host"] }
+miranda-game.workspace = true
+miranda-formats.workspace = true
+anyhow.workspace = true
+blake3.workspace = true
+memchr.workspace = true
+clap.workspace = true
+walkdir.workspace = true
+
+[features]
+# Debug-level logs and the debugging switches (frame capture, stack dumps,
+# the host debug layer, scripted keys). Off in a plain release build.
+diagnostics = [
+    "miranda-core/diagnostics",
+    "miranda-hle/diagnostics",
+    "miranda-loader/diagnostics",
+    "miranda-shader/diagnostics",
+]
+
+[lints]
+workspace = true

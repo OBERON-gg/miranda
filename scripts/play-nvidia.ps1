@@ -115,7 +115,7 @@ $settings = @{
     VICTORY_BUDGET_PACK = '1'
     # The stream pool as 1 MB sections, free ones given back to Windows (about 2 GB more commit left)
     VICTORY_POOL_RECYCLE = '1'; VICTORY_POOL_DS_NOTICE = '1'
-    # As `victory.exe play` sets them (apps/victory/src/play.rs): a frame's texture passes within 8 ms together,
+    # As `miranda.exe play` sets them (apps/miranda/src/play.rs): a frame's texture passes within 8 ms together,
     # helpers woken at each submission's start, the layer's threads a frame waits for above normal priority
     # (cutscene worst second 74.8 -> 63.8 ms)
     VICTORY_TEXSPK_PASS_MS = '8'; VICTORY_PASSES_HOT = '1'; VICTORY_HELPER_PRIORITY = '1'
@@ -196,16 +196,16 @@ $settings.VICTORY_MENU_FILE = $menuFile
 $settings.VICTORY_MENU_PLAY = $MyInvocation.MyCommand.Path
 $settings.VICTORY_MENU_ARGS = "-Exe '$($Exe -replace "'", "''")' -Build $Build$(if ($FrameGenReady -and -not $NoFrameGenReady) { ' -FrameGenReady' })$(if ($FixedStep) { ' -FixedStep' })"
 
-$victory = Join-Path $repo "target\$Build\victory.exe"
+$victory = Join-Path $repo "target\$Build\miranda.exe"
 if (-not (Test-Path $victory)) {
     # Not built yet: built here, once.
     if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { Write-Host "No $victory, and no cargo to build it with: install Rust (README), then start this again."; exit 1 }
     Write-Host 'Building the layer (a few minutes the first time) ...'
     Push-Location $repo
     try {
-        if ($Build -eq 'diag') { cargo build --locked --profile diag -p victory --features diagnostics }
-        elseif ($Build -eq 'dist') { cargo build --locked --profile dist -p victory }
-        else { cargo build --release --locked -p victory }
+        if ($Build -eq 'diag') { cargo build --locked --profile diag -p miranda --features diagnostics }
+        elseif ($Build -eq 'dist') { cargo build --locked --profile dist -p miranda }
+        else { cargo build --release --locked -p miranda }
     } finally { Pop-Location }
     if (-not (Test-Path $victory)) { Write-Host "The build did not make $victory."; exit 1 }
 }
@@ -213,7 +213,7 @@ if (-not (Test-Path -LiteralPath $Exe)) { Write-Host "No $Exe."; exit 1 }
 # Absolute before the folder changes below: the title is started from the repository's folder, where a
 # relative path would not be found (the check above looks from the folder the launcher was started in).
 $Exe = (Resolve-Path -LiteralPath $Exe).ProviderPath
-# Switches left over in this window are cleared; path settings stay (victory.toml gives them otherwise).
+# Switches left over in this window are cleared; path settings stay (miranda.toml gives them otherwise).
 $paths = 'VICTORY_CONFIG', 'VICTORY_GAME_DIR', 'VICTORY_CACHE_DIR', 'VICTORY_DATA_DIR', 'VICTORY_STREAMLINE_DIR', 'VICTORY_FIDELITYFX_DIR'
 Get-ChildItem Env:VICTORY_* -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin $paths } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
 foreach ($k in $settings.Keys) { Set-Item "Env:$k" $settings[$k] }
@@ -223,7 +223,7 @@ $log = Join-Path $logs ('victory-nvidia-{0:yyyyMMdd-HHmmss}.log' -f (Get-Date))
 $writer = [IO.StreamWriter]::new($log, $false, [Text.UTF8Encoding]::new($false)); $writer.AutoFlush = $true
 $writer.WriteLine("# console=$console build=$Build preload=$preload switches: " + (($settings.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ' '))
 Write-Host "Log: $log"
-Push-Location $repo   # victory.toml is read from here
+Push-Location $repo   # miranda.toml is read from here
 try {
     if ($preload) {
         # With this start's switches (the translations depend on them); its lines go to the log too.

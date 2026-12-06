@@ -3,7 +3,7 @@
 A release build has no debugging aids. Build them in with
 
 ```powershell
-cargo build --profile diag -p victory --features diagnostics   # target\diag\victory.exe
+cargo build --profile diag -p miranda --features diagnostics   # target\diag\miranda.exe
 ```
 
 or start the launcher with `-Build diag`.

@@ -56,13 +56,13 @@ The first launch after precompilation or an update can take a few minutes.
 If the screen stays black after three minutes, try these checks one at a time.
 
 1. In the NVIDIA App, open **Graphics → Program Settings**, then select or
-   add `victory.exe`. Set its **DLSS Override** options to **Off** or
+   add `miranda.exe`. Set its **DLSS Override** options to **Off** or
    **Use the 3D application setting**, then launch again.
 2. If the screen is still black, open PowerShell in the folder containing
-   `victory.exe`. Launch once with DLSS off to see whether the picture returns.
+   `miranda.exe`. Launch once with DLSS off to see whether the picture returns.
 
    ```powershell
-   .\victory.exe play --dlss off
+   .\miranda.exe play --dlss off
    ```
 
 If the problem persists, include the play log from a run of at least three
@@ -92,7 +92,7 @@ the logs and what to include.
 `ffxDestroyContext`, `ffxQuery` and `ffxDispatch` from
 `amd_fidelityfx_loader_xbox.dll`, which loads `amd_fidelityfx_upscaler_xbox.dll`
 itself. With a switch on, the executable's imports of the loader are bound to
-ours (`victory_hle::modules::fidelityfx::Interpose`), which call the title's own
+ours (`miranda_hle::modules::fidelityfx::Interpose`), which call the title's own
 DLL for everything; only an upscale `ffxDispatch` (type `0x10001`) is taken. The
 title's upscaler context stays the title's own, so its upscaling runs again on
 any frame DLSS does not take.

@@ -13,15 +13,15 @@ publish = false
 
 [workspace.dependencies]
 # Internal crates
-victory-core = { path = "crates/victory-core" }
-victory-pe = { path = "crates/victory-pe" }
-victory-loader = { path = "crates/victory-loader" }
-victory-hle = { path = "crates/victory-hle" }
-victory-gpu = { path = "crates/victory-gpu" }
-victory-shader = { path = "crates/victory-shader" }
-victory-formats = { path = "crates/victory-formats" }
-victory-pipeline = { path = "crates/victory-pipeline" }
-victory-game = { path = "crates/victory-game" }
+miranda-core = { path = "crates/miranda-core" }
+miranda-pe = { path = "crates/miranda-pe" }
+miranda-loader = { path = "crates/miranda-loader" }
+miranda-hle = { path = "crates/miranda-hle" }
+miranda-gpu = { path = "crates/miranda-gpu" }
+miranda-shader = { path = "crates/miranda-shader" }
+miranda-formats = { path = "crates/miranda-formats" }
+miranda-pipeline = { path = "crates/miranda-pipeline" }
+miranda-game = { path = "crates/miranda-game" }
 
 # External crates
 anyhow = "1.0.104"
@@ -73,7 +73,7 @@ opt-level = 2
 debug = "line-tables-only"
 
 # The release build with link-time optimisation, for builds given out
-# (`cargo build --profile dist -p victory`; `-Build dist` in the play
+# (`cargo build --profile dist -p miranda`; `-Build dist` in the play
 # scripts). About 2 ms less of the submitting thread a frame in the cell
 # block (31.2 against 33.1 ms, 2026-11-28); a build takes ~2.5 minutes, so
 # day-to-day builds stay on `release`.
@@ -83,7 +83,7 @@ lto = "fat"
 codegen-units = 1
 
 # The development build: release code generation plus the `diagnostics`
-# feature (`cargo build --profile diag -p victory --features diagnostics`),
+# feature (`cargo build --profile diag -p miranda --features diagnostics`),
 # kept in its own folder so it does not evict the plain release build.
 [profile.diag]
 inherits = "release"

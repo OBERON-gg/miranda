@@ -30,7 +30,7 @@ In any form (files, string literals, fixtures, snapshots, docs):
 in dark and light mode. They are by the project owner's decision (2026-12-05),
 entered as exceptions in `xtask/src/policy.rs`.
 
-`crates/victory-formats/src/bcpack-tables.bin` (about 78 KB): the constant
+`crates/miranda-formats/src/bcpack-tables.bin` (about 78 KB): the constant
 tables of the BCPack format (entropy models, index rank tables, control
 codes, per-format dictionaries). A BCPack stream cannot be decoded without
 exactly these tables and they cannot be derived, so they ship with VIctory
@@ -41,7 +41,7 @@ accepted.
 
 ## Where data lives
 
-Outside the repository, configured in `victory.toml`: `game_dir` (the
+Outside the repository, configured in `miranda.toml`: `game_dir` (the
 user's dump), `test_titles`, and `cache_dir` for everything derived
 (default `%LOCALAPPDATA%\victory\cache`).
 
@@ -53,10 +53,10 @@ user's dump), `test_titles`, and `cache_dir` for everything derived
    type, be under 640 KiB, contain no binary data or known binary
    signatures, and hold no long hex/base64 runs. Exceptions need an entry
    with a reason in `xtask/src/policy.rs`. One source file may be larger
-   (`LARGER_FILES`): the shader translator, `crates/victory-shader/src/emit/lower.rs`,
+   (`LARGER_FILES`): the shader translator, `crates/miranda-shader/src/emit/lower.rs`,
    up to 1 MiB (owner's decision, 2026-11-28); every other check still applies to it.
 3. At runtime, everything that writes derived data calls
-   `victory_core::ensure_outside_repo`.
+   `miranda_core::ensure_outside_repo`.
 4. Tests that need real files take their paths from environment variables
    and skip when unset. They assert on properties, never on snapshots.
 

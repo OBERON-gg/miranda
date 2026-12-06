@@ -3,22 +3,22 @@
 ```
  user's files (outside repo)             VIctory
  ───────────────────────────             ─────────────────────────────────────────
- game assets ──────────────────────────► victory-pipeline + victory-game
-                                         (victory-formats, victory-shader)
+ game assets ──────────────────────────► miranda-pipeline + miranda-game
+                                         (miranda-formats, miranda-shader)
                                                     │
                                                     ▼
                                          cache_dir: converted data
                                                     │
- game executable ─► victory-loader ────► title code (native x86-64)
+ game executable ─► miranda-loader ────► title code (native x86-64)
                     prepare, map, bind      │ imports
                                             ▼
-                                         victory-hle ── host Windows (shared APIs)
+                                         miranda-hle ── host Windows (shared APIs)
                                             │ D3D12.X
                                             ▼
-                                         victory-gpu ─► host D3D12
+                                         miranda-gpu ─► host D3D12
                                             │ shaders at pipeline creation
                                             ▼
-                                         victory-shader ◄─► cache_dir
+                                         miranda-shader ◄─► cache_dir
 ```
 
 Shaders are translated when the title creates a pipeline, from the bytes it
@@ -29,27 +29,27 @@ Converting them ahead of time from files is only a warm-up.
 
 | Crate | Role |
 |-------|------|
-| `victory-core` | config, asset-policy guard, logging |
-| `victory-pe` | read-only PE32+ and import-library analysis |
-| `victory-loader` | prepare, map, bind and start the title image |
-| `victory-hle` | console API implementations, host pass-through policy |
-| `victory-gpu` | D3D12.X objects, command lists and GPU memory → host D3D12 |
-| `victory-shader` | Xbox shader containers → host shaders |
-| `victory-formats` | the GPU's texture layouts (sizes, tiling, detiling), BCPack, audio codecs |
-| `victory-pipeline` | converter trait, content-addressed cache |
-| `victory-game` | the title-specific formats, build identities, hooks |
-| `apps/victory` | command-line front end |
+| `miranda-core` | config, asset-policy guard, logging |
+| `miranda-pe` | read-only PE32+ and import-library analysis |
+| `miranda-loader` | prepare, map, bind and start the title image |
+| `miranda-hle` | console API implementations, host pass-through policy |
+| `miranda-gpu` | D3D12.X objects, command lists and GPU memory → host D3D12 |
+| `miranda-shader` | Xbox shader containers → host shaders |
+| `miranda-formats` | the GPU's texture layouts (sizes, tiling, detiling), BCPack, audio codecs |
+| `miranda-pipeline` | converter trait, content-addressed cache |
+| `miranda-game` | the title-specific formats, build identities, hooks |
+| `apps/miranda` | command-line front end |
 | `xtask` | asset-policy check, git hooks |
 | `tests/fixtures/hle-probe` | a stand-in "title" (our own code) for loader tests |
 
-Everything except `victory-game` is platform-level and can be tested with
+Everything except `miranda-game` is platform-level and can be tested with
 any Xbox Series title.
 
 ## Import resolution
 
 For every `dll!function` the title imports, in order:
 
-1. our implementation in `victory-hle::modules` (always wins);
+1. our implementation in `miranda-hle::modules` (always wins);
 2. the host's own function, if `HostPolicy` allows that DLL;
 3. an export of a DLL the title ships beside its executable, mapped like
    the executable (only DLLs neither of the above serves);
@@ -63,31 +63,31 @@ nothing imports it. By name, as by import, a title gets only host DLLs
 `HostPolicy` passes through, and `GetProcAddress` on one returns our
 override where import binding would.
 `QueryApiImpl` hands out our runtime objects by provider and interface id
-(`victory-hle::modules::xgameruntime` lists the areas); online areas answer
+(`miranda-hle::modules::xgameruntime` lists the areas); online areas answer
 as an offline console. Game saves are files under `VICTORY_DATA_DIR`.
 
 Title storage is a drive on the console, and titles build paths on that.
-`victory-hle::modules::files` binds every path-taking title import
+`miranda-hle::modules::files` binds every path-taking title import
 (kernel32 and the C/C++ runtime) and rewrites paths on a virtual drive to
 the host folder behind it; persistent local storage is one such drive over
 a folder under `VICTORY_DATA_DIR`. Other paths reach the host unchanged.
 
 An exe's code reaches its static TLS as slot 0; mapped as a DLL it gets
-another slot, so the loader redirects those loads (`victory-loader::tls`).
+another slot, so the loader redirects those loads (`miranda-loader::tls`).
 `victory run --execute` installs a crash reporter that names faults as
 `module+rva` and unwinds the faulting thread's stack
-(`victory-loader::crash`).
+(`miranda-loader::crash`).
 
 `victory census` shows this classification without running anything (it
 does not map title DLLs; `victory run` without `--execute` does).
 
 ## Shaders
 
-`victory_shader::ir::build` turns a native program into SSA, one
-instruction per machine instruction. `victory_shader::structure` then
+`miranda_shader::ir::build` turns a native program into SSA, one
+instruction per machine instruction. `miranda_shader::structure` then
 removes EXEC: lane masks become per-lane booleans, wave-wide mask tests
 become per-lane branches, and vector instructions keep a guard only where
-a lane can reach them with its EXEC bit clear. `victory_shader::resource`
+a lane can reach them with its EXEC bit clear. `miranda_shader::resource`
 traces each descriptor and scalar memory address to the root parameter it
 comes from (table, heap, root descriptor or constant). A descriptor a
 waterfall loop reads from the first lane (`v_readfirstlane_b32`) is traced

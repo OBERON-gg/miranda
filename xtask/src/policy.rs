@@ -21,7 +21,7 @@ const ALLOWED_NAMES: &[&str] = &[
     ".gitignore",
     ".gitattributes",
     ".editorconfig",
-    ".victory-root",
+    ".miranda-root",
     "pre-commit",
     "LICENSE",
     "LICENSE-MIT",
@@ -31,7 +31,7 @@ const ALLOWED_NAMES: &[&str] = &[
 /// Source files allowed a larger size than [`MAX_FILE_SIZE`], with the
 /// limit and a reason. Every other check still applies to them.
 const LARGER_FILES: &[(&str, usize, &str)] = &[(
-    "crates/victory-shader/src/emit/lower.rs",
+    "crates/miranda-shader/src/emit/lower.rs",
     1024 * 1024,
     "the shader translator's one file, our own source code, grown past 640 KiB upstream (652 KiB at the 2026-11-28 merge; owner's decision, docs/asset-policy.md)",
 )];
@@ -39,7 +39,7 @@ const LARGER_FILES: &[(&str, usize, &str)] = &[(
 /// Paths explicitly exempted, with a reason. Keep this empty if at all possible.
 const EXCEPTIONS: &[(&str, &str)] = &[
     (
-        "crates/victory-formats/src/bcpack-tables.bin",
+        "crates/miranda-formats/src/bcpack-tables.bin",
         "the BCPack format's constant tables: nothing decodes without them and they cannot be derived (owner's decision, 2026-11-23; docs/asset-policy.md)",
     ),
     (

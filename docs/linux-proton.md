@@ -21,14 +21,14 @@ The pinned toolchain targets MSVC. With `clang`, `lld` and
 
 ```sh
 cargo install --locked cargo-xwin
-cargo xwin build --release --locked -p victory --target x86_64-pc-windows-msvc
+cargo xwin build --release --locked -p miranda --target x86_64-pc-windows-msvc
 ```
 
 `cargo-xwin` downloads Microsoft's C runtime and Windows SDK, which come under
 Microsoft's licence terms.
 
 The program is then at
-`target/x86_64-pc-windows-msvc/release/victory.exe`.
+`target/x86_64-pc-windows-msvc/release/miranda.exe`.
 
 ## Running
 
@@ -38,7 +38,7 @@ Use your own dump. Change the three paths to yours:
 env GAMEID=umu-default \
     WINEPREFIX="$HOME/Games/victory-prefix" \
     PROTONPATH="$HOME/.local/share/Steam/steamapps/common/Proton - Experimental" \
-    umu-run /path/to/victory.exe \
+    umu-run /path/to/miranda.exe \
     play /path/to/dump/game_scarlett_master.exe --dlss off --no-framegen-ready
 ```
 

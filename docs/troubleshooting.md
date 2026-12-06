@@ -31,10 +31,10 @@ there first.
 See the [Windows memory troubleshooting guide](windows-memory.md). It shows
 how to check memory on systems with 32 GB of RAM or GPUs with 8 GB of VRAM.
 
-## `victory.exe` or `miranda.exe`?
+## `miranda.exe` or `miranda.exe`?
 
 The download is named `miranda.exe`. A build from source is still named
-`victory.exe` (in `target\release` or `target\dist`), and some messages in the
-program and other docs still say `victory.exe`. With the download, use
+`miranda.exe` (in `target\release` or `target\dist`), and some messages in the
+program and other docs still say `miranda.exe`. With the download, use
 `miranda.exe` there, also in commands. Its folder is still
 `%LOCALAPPDATA%\victory`.

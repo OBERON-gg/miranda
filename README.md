@@ -81,7 +81,7 @@ What to expect:
   picture, and starts the game again.
 - Settings, saves, caches, logs and the downloaded files are kept under
   `%LOCALAPPDATA%\victory` (set `VICTORY_HOME` to move them).
-- A build from source is still named `victory.exe`; see
+- A build from source is still named `miranda.exe`; see
   [troubleshooting](docs/troubleshooting.md#victoryexe-or-mirandaexe).
 
 On Windows 10, with a full C: drive, or if loading a scene closes the game, see
@@ -206,7 +206,7 @@ builds the layer, which takes a few minutes.
 `nvidia-sdk\` (git-ignored). They are NVIDIA's, under NVIDIA's licences, which
 are saved beside them; this repository does not carry them and may not.
 `VICTORY_STREAMLINE_DIR` names another folder if you have the Streamline SDK
-already. `victory.toml` (copied from `victory.example.toml`) is optional for
+already. `miranda.toml` (copied from `miranda.example.toml`) is optional for
 playing; the shader, translate, census and replay tools take the game folder
 from it when no path is given.
 

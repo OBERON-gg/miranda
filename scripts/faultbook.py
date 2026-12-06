@@ -1,5 +1,5 @@
 """Reads the books of write faults a diagnostics run writes
-(`VICTORY_FAULT_BOOK=<file>`, `crates/victory-gpu/src/faultbook.rs`): what the
+(`VICTORY_FAULT_BOOK=<file>`, `crates/miranda-gpu/src/faultbook.rs`): what the
 title's faults on guarded view memory cost, per frame, and which blocks fault
 again and again.
 
