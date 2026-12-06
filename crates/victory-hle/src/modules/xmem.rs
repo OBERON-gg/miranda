@@ -3384,6 +3384,17 @@ fn unlazy(at: usize) -> bool {
     gone.is_some()
 }
 
+/// Whether the view at `base` is one in our books alone (no view of the
+/// host's): for the recycler, which holds [`PHYSICAL`], which every change of
+/// [`LAZY`] holds too.
+fn soft_view_at(base: usize) -> bool {
+    LAZY_N.load(Ordering::Acquire) != 0
+        && LAZY
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains_key(&base)
+}
+
 /// [`map`], in the books alone ([`lazy_views`], [`soft_views`]): the
 /// addresses become one placeholder of their own, as the view would leave
 /// them, and the view is noted and told of; no host view yet. Where they
@@ -5256,6 +5267,7 @@ mod tests {
     #[test]
     fn a_chunk_that_is_free_gives_its_commit_back() {
         const CHUNK: usize = 1024; // 64 MB: a gain the system's commit shows over its noise
+        let _alone = COMMIT_MEASURED.lock().unwrap_or_else(|e| e.into_inner());
         let (pages, sections) = allocate_chunked(5 * CHUNK, CHUNK);
         assert_eq!(sections.len(), 5);
         let whole = reserve_pages(5 * CHUNK);
@@ -5385,6 +5397,158 @@ mod tests {
         );
         XMemMapPhysicalPages(whole, 5 * CHUNK, std::ptr::null());
         assert_eq!(XMemFreePhysicalPages(5 * CHUNK, pages.as_ptr()), 1);
+    }
+
+    /// The tests that read the system's commit before and after one at a
+    /// time: another of them committing meanwhile would hide what one gave back.
+    static COMMIT_MEASURED: Mutex<()> = Mutex::new(());
+
+    /// Recycling with views kept in the books alone (`VICTORY_SOFT_VIEWS`,
+    /// which every real run has on). `soft_pool`: the title's own mapping
+    /// calls are kept so too (`1`, `pool`); else only the GPU's page-mapping
+    /// copies are (`copies`) and the title's long view is a mapping of the
+    /// host's. A chunk shown by a view in the books is in use; one that is
+    /// not is recycled, whatever the long view's piece of it is; reads of the
+    /// GPU side from the pages find zeros, and commit nothing; a view in the
+    /// books made real over it maps the new section and commits on touch.
+    fn recycle_with_soft_views(soft_pool: bool) {
+        const CHUNK: usize = 1024; // 64 MB: a gain the system's commit shows over its noise
+        let _alone = COMMIT_MEASURED.lock().unwrap_or_else(|e| e.into_inner());
+        use_soft_views();
+        let (pages, sections) = allocate_chunked(4 * CHUNK, CHUNK);
+        assert_eq!(sections.len(), 4);
+        let whole = reserve_pages(4 * CHUNK);
+        assert_eq!(
+            map_pages(whole, 4 * CHUNK, pages.as_ptr(), soft_pool),
+            whole
+        );
+        let at = |k: usize| whole as usize + k * PAGE;
+        let in_books = |base: usize| LAZY.read().unwrap().contains_key(&base);
+        for chunk in 0..4 {
+            assert_eq!(
+                in_books(at(chunk * CHUNK)),
+                soft_pool,
+                "chunk {chunk}'s piece of the long view"
+            );
+        }
+        // What the long view and the pool's own windows show of it is no use of a page.
+        for section in &sections {
+            assert_eq!(section.short.load(Ordering::SeqCst), 0);
+        }
+        // DirectStorage's writes: chunk 0 a byte, chunk 1 a byte, chunk 2 all of it (64 MB), chunk 3 a byte.
+        assert!(write_physical(&pages[0..], 0, &[9]));
+        assert!(write_physical(&pages[CHUNK + 1..], 0, &[5]));
+        assert!(write_physical(&pages[3 * CHUNK..], 0, &[7]));
+        for k in 0..CHUNK {
+            assert!(write_physical(
+                &pages[2 * CHUNK + k..],
+                100,
+                &[1 + (k % 200) as u8]
+            ));
+        }
+        let figures = || SectionFigures::of_all(&sections.iter().map(|s| &**s).collect::<Vec<_>>());
+        assert_eq!(figures().committed, ((CHUNK + 3) * PAGE) as u64);
+        // The GPU's copies show pages of chunks 1, 2 and 3 in the books for a moment (chunk 0 never).
+        let heap = reserve_pages(2) as usize;
+        let copy = |from: usize| alias_as(heap as u64, from as u64, (2 * PAGE) as u64, false, true);
+        let uncopy = || alias_as(heap as u64, 0, (2 * PAGE) as u64, false, true);
+        for chunk in 1..4 {
+            assert!(copy(at(chunk * CHUNK)));
+            assert!(in_books(heap), "the copy is a view in the books");
+            assert_eq!(sections[chunk].short.load(Ordering::SeqCst), 2);
+            // In use while it shows a page: not recycled.
+            assert_eq!(
+                recycle::over(&sections[chunk..chunk + 1], 0),
+                0,
+                "chunk {chunk} is shown by a copy"
+            );
+            assert!(uncopy());
+            assert_eq!(sections[chunk].short.load(Ordering::SeqCst), 0);
+        }
+        // A pin held (a read of the GPU side from the pages, a window): left alone.
+        let pin = sections[3].pin();
+        let (busy, committed) = (recycle::get(recycle::Stat::Busy), system_commit_mb());
+        // Chunk 0 was never shown, 3 is pinned: 1 and 2 go.
+        assert_eq!(recycle::over(&sections, 0), 2, "chunks 1 and 2");
+        let given_back = committed.saturating_sub(system_commit_mb());
+        assert!(recycle::get(recycle::Stat::Busy) > busy, "the pin was seen");
+        assert!(
+            given_back >= 40,
+            "64 MB of commit went back to the system: {given_back} MB"
+        );
+        assert_eq!(figures().committed, (2 * PAGE) as u64);
+        drop(pin);
+        // The pieces of the long view that were in the books still are, and are not made real by it.
+        for chunk in 0..4 {
+            assert_eq!(in_books(at(chunk * CHUNK)), soft_pool);
+        }
+        assert!(
+            sections[2].recycled.load(Ordering::Relaxed)
+                && !sections[0].recycled.load(Ordering::Relaxed)
+        );
+        // A read of the GPU side from the pages: zeros for what was recycled, the bytes of what was not, nothing committed.
+        let committed_before = figures().committed;
+        if soft_pool {
+            let read = |from: usize| {
+                let mut out = [0xeeu8; 16];
+                let answer = soft_read(from, out.as_mut_ptr(), 16);
+                (answer, out)
+            };
+            assert_eq!(read(at(2 * CHUNK + 5) + 100), ((true, 16), [0; 16]));
+            assert_eq!(read(at(CHUNK + 1)), ((true, 16), [0; 16]));
+            assert_eq!(read(at(0)).1[0], 9);
+            assert_eq!(
+                figures().committed,
+                committed_before,
+                "reading committed nothing"
+            );
+            // The title's CPU touches the piece: made real from the new section, zero, committed by that touch.
+            assert_eq!(host_state(at(2 * CHUNK + 7) as *const c_void), MEM_RESERVE);
+        }
+        // SAFETY: a page of the long view: committed by this touch (a view in the books is made real first).
+        assert_eq!(
+            unsafe { (at(2 * CHUNK + 7) as *const u8).add(100).read_volatile() },
+            0
+        );
+        assert!(
+            !in_books(at(2 * CHUNK)),
+            "the touched piece is a view of the host's now"
+        );
+        assert_eq!(host_state(at(2 * CHUNK + 7) as *const c_void), MEM_COMMIT);
+        // The recycled chunk 1 and the one still held read zeros and bytes through the long view.
+        // SAFETY: committed by these touches, or already.
+        unsafe {
+            assert_eq!((at(0) as *const u8).read_volatile(), 9);
+            assert_eq!(((at(CHUNK + 1)) as *const u8).read_volatile(), 0);
+            assert_eq!((at(3 * CHUNK) as *const u8).read_volatile(), 7);
+        }
+        // A copy of the recycled chunk shows what DirectStorage writes into it after.
+        assert!(write_physical(&pages[2 * CHUNK + 40..], 3, &[42]));
+        assert!(copy(at(2 * CHUNK + 40)));
+        let mut out = [0u8; 4];
+        assert_eq!(soft_read(heap, out.as_mut_ptr(), 4), (true, 4));
+        assert_eq!(out, [0, 0, 0, 42]);
+        assert!(uncopy());
+        // Chunk 3 is free and idle once the pin is gone.
+        assert_eq!(recycle::over(&sections[3..4], 0), 1);
+        let line = recycle::line().expect("a line");
+        assert!(line.contains("recycled"), "{line}");
+        map_pages(whole, 4 * CHUNK, std::ptr::null(), soft_pool);
+        assert_eq!(XMemFreePhysicalPages(4 * CHUNK, pages.as_ptr()), 1);
+    }
+
+    /// `VICTORY_SOFT_VIEWS=copies`: the title's views are the host's, the
+    /// GPU's page-mapping copies are in the books.
+    #[test]
+    fn a_pool_is_recycled_with_the_copies_kept_in_the_books() {
+        recycle_with_soft_views(false);
+    }
+
+    /// `VICTORY_SOFT_VIEWS=1` (or `pool`): the title's long view and its
+    /// aliases are in the books too.
+    #[test]
+    fn a_pool_is_recycled_with_its_own_views_kept_in_the_books() {
+        recycle_with_soft_views(true);
     }
 
     /// Only the call that maps most of a pool is its long view: an alias of

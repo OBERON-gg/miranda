@@ -34,8 +34,16 @@
 //! page. The swap is made with the locks of the title's own mapping calls held
 //! and re-checks all of it under them.
 //!
-//! Not with `VICTORY_LAZY_VIEWS` or `VICTORY_SOFT_VIEWS` (views kept in the
-//! books alone): the pool is then not cut into chunks.
+//! With `VICTORY_SOFT_VIEWS` or `VICTORY_LAZY_VIEWS` (views kept in the books
+//! alone: the mode of every real run) a view in the books counts like any
+//! other for what makes a chunk in use (an alias in the books shows its
+//! pages). A piece of the title's long view that is in the books has no host
+//! view to unmap and map again: only the section it shows is replaced, and
+//! the GPU side is told as for a real piece. Whatever makes such a view real
+//! later maps the new section, and each page commits on its first touch, as
+//! in a view that was real all along. What reads the pages (the GPU side's
+//! reads through `soft_read`) holds a pin and reads zeros for a page that is
+//! not committed. The swap never waits for a pin: it skips the chunk.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock};
@@ -48,9 +56,7 @@ use windows_sys::Win32::System::Memory::{
 };
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
-use super::{
-    PAGE, SECTIONS, SHOWN, Section, create_section, lazy_commit, lazy_views, physical, soft_views,
-};
+use super::{PAGE, SECTIONS, SHOWN, Section, create_section, lazy_commit, physical, soft_view_at};
 
 /// Whether the pool is recycled (`VICTORY_POOL_RECYCLE=1`).
 pub(super) fn on() -> bool {
@@ -90,17 +96,11 @@ fn chunk_mb() -> usize {
 }
 
 /// The pages of a chunk, if an allocation of `size` bytes is cut into chunks:
-/// the switch is on, the allocation is the pool's size (1 GiB and more), it is
-/// not under Wine, and no view is kept in the books alone.
+/// the switch is on, the allocation is the pool's size (1 GiB and more) and
+/// it is not under Wine. (Views kept in the books alone are no reason not to:
+/// see the header.)
 pub(super) fn chunk_pages(size: usize) -> Option<usize> {
     if !on() || size < 1 << 30 || super::on_wine() {
-        return None;
-    }
-    if lazy_views() || soft_views() != 0 {
-        static SAID: std::sync::Once = std::sync::Once::new();
-        SAID.call_once(|| {
-            tracing::warn!("VICTORY_POOL_RECYCLE=1 is not used with VICTORY_LAZY_VIEWS or VICTORY_SOFT_VIEWS: the pool is one section")
-        });
         return None;
     }
     Some((chunk_mb() << 20) / PAGE)
@@ -338,27 +338,52 @@ fn swap(
             return Err(Skip::Raced);
         }
     }
+    // Whoever holds a pin now is seen at once: nothing is waited for here.
+    if section.users.load(Ordering::SeqCst) != 0 {
+        return Err(Skip::Busy);
+    }
     let new = create_section(section.pages * PAGE);
     if new.is_null() {
         return Err(Skip::Refused);
     }
+    let old = section.handle();
+    // Which pieces are views in the books alone: they have no host view, so
+    // there is none to unmap and map again (the views' lock is held, which
+    // also holds every change of that).
+    let soft: Vec<bool> = pieces
+        .iter()
+        .map(|&(base, _, _)| soft_view_at(base))
+        .collect();
+    // The GPU side is told the pieces go before anything is done to them, and
+    // before the chunk is marked as going: its calls take locks that a thread
+    // holding a pin may hold, and that thread must be able to finish.
+    for &(base, len, _) in &pieces {
+        victory_gpu::title_memory_unmapping(base, len);
+    }
     // From here no pin is taken: a window of DirectStorage's, or a write
     // under way, would be written into what goes. Whoever came first is seen
-    // here, whoever comes after waits for the end of this.
+    // here, whoever comes after waits (in `Section::pin`) for the end of the
+    // host calls below, which take no lock but the kernel's.
     section.retiring.store(true, Ordering::SeqCst);
     let ripe_now = section.users.load(Ordering::SeqCst) == 0;
     if !ripe_now || !ripe_section(section, now_ms(), after, true) {
         section.retiring.store(false, Ordering::SeqCst);
         // SAFETY: the handle made above, shown to no one.
         unsafe { CloseHandle(new) };
+        tell_again(&pieces, old);
         return Err(if ripe_now { Skip::Raced } else { Skip::Busy });
     }
-    let old = section.handle();
-    let made = remap(&pieces, old, new);
-    if !made {
+    let real: Vec<(usize, usize, usize)> = pieces
+        .iter()
+        .zip(&soft)
+        .filter(|(_, soft)| !**soft)
+        .map(|(piece, _)| *piece)
+        .collect();
+    if !remap(&real, old, new) {
         section.retiring.store(false, Ordering::SeqCst);
         // SAFETY: the handle made above; its views were unmapped.
         unsafe { CloseHandle(new) };
+        tell_again(&pieces, old);
         return Err(Skip::Refused);
     }
     // Our own whole-chunk view of the old section goes (made again from the
@@ -376,8 +401,19 @@ fn swap(
         };
     }
     section.handle.store(new as usize, Ordering::Release);
+    // The books forget the commit, with the handle new: a page committed by
+    // a handler that began before is undone by the epoch
+    // ([`lazy_commit::forget_committed`]).
+    let gone = section.lazy.map_or(0, lazy_commit::forget_committed);
+    section
+        .counts
+        .recycled_pages
+        .fetch_add(gone, Ordering::Relaxed);
+    section.recycled.store(true, Ordering::Relaxed);
+    section.retiring.store(false, Ordering::SeqCst);
     // The GPU side lets go of the old section (its own whole view of it, the
     // heaps it made of it) before the handle is closed, and knows the new.
+    // Its calls are made with no pin refused any more.
     victory_gpu::title_memory_section_gone(old as usize);
     victory_gpu::title_memory_section(new as usize, (section.pages * PAGE) as u64, false);
     for &(base, len, index) in &pieces {
@@ -386,23 +422,24 @@ fn swap(
     }
     // SAFETY: our handle; every view of the old section is unmapped.
     unsafe { CloseHandle(old) };
-    // Last: a page committed by the handler that began before is undone by
-    // the epoch ([`lazy_commit::forget_committed`]).
-    let gone = section.lazy.map_or(0, lazy_commit::forget_committed);
-    section
-        .counts
-        .recycled_pages
-        .fetch_add(gone, Ordering::Relaxed);
-    section.recycled.store(true, Ordering::Relaxed);
-    section.retiring.store(false, Ordering::SeqCst);
     count(Stat::Swapped, 1);
     count(Stat::Pages, gone);
     Ok(pieces.iter().map(|&(base, len, _)| (base, len)).collect())
 }
 
+/// The GPU side is told the pieces are views of `handle` again, as they were
+/// (a swap that was begun and left).
+fn tell_again(pieces: &[(usize, usize, usize)], handle: HANDLE) {
+    for &(base, len, index) in pieces {
+        victory_gpu::title_memory_remapped(base, len);
+        victory_gpu::title_memory_view(base, len, handle as usize, (index * PAGE) as u64);
+    }
+}
+
 /// The pieces, views of the old section at their addresses, unmapped to
 /// placeholders and mapped again from `new`. All or none: on a failure
-/// what was changed is mapped from `old` again. Whether it was done.
+/// what was changed is mapped from `old` again. Whether it was done. (The
+/// GPU side is told by the caller.)
 fn remap(pieces: &[(usize, usize, usize)], old: HANDLE, new: HANDLE) -> bool {
     let map = |handle: HANDLE, (base, len, index): (usize, usize, usize)| -> bool {
         // SAFETY: maps a section over a placeholder of the right length; acts only on one.
@@ -434,13 +471,9 @@ fn remap(pieces: &[(usize, usize, usize)], old: HANDLE, new: HANDLE) -> bool {
         };
         gone != 0
     };
-    // The GPU side is told a view goes before it does (and `title_memory_remapped`
-    // when it is there again, by the caller).
-    let (mut notified, mut unmapped, mut mapped) = (0, 0, 0);
+    let (mut unmapped, mut mapped) = (0, 0);
     let mut failed = false;
     for &piece in pieces {
-        victory_gpu::title_memory_unmapping(piece.0, piece.1);
-        notified += 1;
         if !unmap(piece) {
             failed = true;
             break;
@@ -465,16 +498,14 @@ fn remap(pieces: &[(usize, usize, usize)], old: HANDLE, new: HANDLE) -> bool {
     for &piece in &pieces[..mapped] {
         let _ = unmap(piece);
     }
-    for (i, &piece) in pieces[..notified].iter().enumerate() {
-        if i < unmapped && !map(old, piece) {
+    for &piece in &pieces[..unmapped] {
+        if !map(old, piece) {
             tracing::error!(
                 at = format_args!("{:#x}", piece.0),
                 bytes = piece.1,
                 "recycling a chunk of the pool: a piece of the title's view could not be mapped again"
             );
         }
-        victory_gpu::title_memory_remapped(piece.0, piece.1);
-        victory_gpu::title_memory_view(piece.0, piece.1, old as usize, (piece.2 * PAGE) as u64);
     }
     false
 }
