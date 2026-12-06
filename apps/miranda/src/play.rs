@@ -283,8 +283,13 @@ fn without_verbatim_prefix(path: &Path) -> PathBuf {
 fn home() -> Result<PathBuf> {
     static MOVED: std::sync::Once = std::sync::Once::new();
     MOVED.call_once(|| {
-        if let Some(line) = miranda_core::legacy::migrate_home().describe() {
+        let moved = miranda_core::legacy::migrate_home(&mut crate::moving::AskWithBoxes);
+        if let Some(line) = moved.describe() {
             println!("{line}");
+        }
+        // Going on would make the new folder empty, and the move would never be offered again.
+        if moved.must_stop() {
+            std::process::exit(1);
         }
     });
     miranda_core::config::home()
