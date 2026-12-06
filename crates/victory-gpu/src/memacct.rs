@@ -726,6 +726,9 @@ pub(crate) struct Process {
     /// The card's use and budget as the system counts them, and the PC's
     /// memory the card holds in use; `None` before the device is there.
     pub(crate) card: Option<[u64; 3]>,
+    /// The bytes alive in the Rust heap, if it is counted
+    /// (`VICTORY_HEAP_COUNT=1`, `crate::heapcount`).
+    pub(crate) heap: Option<u64>,
 }
 
 /// The line about the process and what the pools hold of it.
@@ -748,12 +751,21 @@ pub(crate) fn totals_text(p: &Process, s: &Snapshot, watch: &Watch) -> String {
     let least = watch.least_left.map_or(String::new(), |l| {
         format!(" (least so far {} MB at {} s)", mb(l.1), l.0)
     });
+    let unnamed = p.private.saturating_sub(pc);
+    let rest = match p.heap {
+        Some(heap) => format!(
+            "{} MB of the Rust heap, and {} MB more: the title's own memory, the driver's and the runtime's",
+            mb(heap),
+            mb(unnamed.saturating_sub(heap))
+        ),
+        None => "the Rust heap, the title's own memory, the driver's and the runtime's".to_owned(),
+    };
     format!(
-        "memory pools (VICTORY_MEMORY_POOLS=1): the process has {} MB committed{peak} and the PC {} MB left to commit{least}; the pools name {} MB of the PC's memory, so {} MB of the process's commit are in no pool (the Rust heap, the title's own memory, the driver's and the runtime's); {named}",
+        "memory pools (VICTORY_MEMORY_POOLS=1): the process has {} MB committed{peak} and the PC {} MB left to commit{least}; the pools name {} MB of the PC's memory, so {} MB of the process's commit are in no pool ({rest}); {named}",
         mb(p.private),
         mb(p.left),
         mb(pc),
-        mb(p.private.saturating_sub(pc)),
+        mb(unnamed),
     )
 }
 
@@ -786,7 +798,7 @@ pub(crate) fn add_lines(source: fn() -> Option<String>) {
 /// Starts the thread that logs the lines every five seconds, if the switch
 /// is on: it looks at the process's commit each second.
 pub(crate) fn start() {
-    if !on() {
+    if !on() && !crate::heapcount::on() {
         return;
     }
     static ONCE: std::sync::Once = std::sync::Once::new();
@@ -800,7 +812,10 @@ pub(crate) fn start() {
                 std::thread::sleep(std::time::Duration::from_secs(1));
                 let secs = began.elapsed().as_secs();
                 let (private, left) = (process_private(), commit_left());
-                watch.look(secs, private, left, || ACCOUNT.snapshot());
+                if on() {
+                    watch.look(secs, private, left, || ACCOUNT.snapshot());
+                }
+                crate::heapcount::sample();
                 if tick.is_multiple_of(5) {
                     log(private, left, &mut watch);
                 }
@@ -815,6 +830,12 @@ pub(crate) fn start() {
 
 /// The lines of this moment.
 fn log(private: u64, left: u64, watch: &mut Watch) {
+    if let Some(line) = crate::heapcount::line() {
+        tracing::info!("{line}");
+    }
+    if !on() {
+        return;
+    }
     let snapshot = ACCOUNT.snapshot();
     let card = crate::host::host()
         .and_then(|h| h.video_memory_groups())
@@ -825,7 +846,8 @@ fn log(private: u64, left: u64, watch: &mut Watch) {
             &Process {
                 private,
                 left,
-                card
+                card,
+                heap: crate::heapcount::live().map(|h| h.max(0) as u64)
             },
             &snapshot,
             watch
@@ -1246,9 +1268,24 @@ mod tests {
                 private: 30 << 30,
                 left: 2 << 30,
                 card: Some([10 << 30, 24 << 30, 1 << 30]),
+                heap: None,
             },
             &s,
             &Watch::default(),
+        );
+        let with_heap = totals_text(
+            &Process {
+                private: 30 << 30,
+                left: 2 << 30,
+                card: None,
+                heap: Some(5 << 30),
+            },
+            &s,
+            &Watch::default(),
+        );
+        assert!(
+            with_heap.contains("5120 MB of the Rust heap, and 24576 MB more"),
+            "{with_heap}"
         );
         assert!(totals.contains("30720 MB committed"), "{totals}");
         assert!(totals.contains("2048 MB left to commit"), "{totals}");
