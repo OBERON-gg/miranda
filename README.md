@@ -8,6 +8,17 @@ questions and report problems there.
 
 ## Current status
 
+**Status as of 2026-12-05.** Seven frame-cost changes are on by default:
+unchanged CPU-written planes aren't uploaded again; retired objects are dropped
+on their own thread; a new table's descriptors are copied together; shorter
+float forms in shaders on NVIDIA cards; the frame-generation compositor is made
+on its own thread; the last frame stays shown while a first start makes its
+pipelines; and the helper thread count is worked out once. In two runs each
+against main on an i9-13900K and an RTX 5090: median frame 40.1 → 37.7 ms,
+frames over 50 ms 14.3% → 7.7%, p99 61.4 → 53.4 ms. Each change can be turned
+off with its `VICTORY_` switch (see docs or the log at start). The first run
+after updating translates shaders again and stutters.
+
 Status as of 2026-11-29:
 
 - Frame recording works in the diagnostics build. A recorded frame replays up
