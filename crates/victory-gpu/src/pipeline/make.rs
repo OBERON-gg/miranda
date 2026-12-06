@@ -293,6 +293,11 @@ fn left_out(shaders: &[Arc<Shader>], dead_rt: DeadRtPolicy) -> Option<&'static s
 /// TaynanGT/Vice-Tay#372; avatarmanz/VIctory-7900XTX#166). Made at creation it
 /// was ready 48 s before that bind there.
 fn scene_input(shaders: &[Arc<Shader>]) -> bool {
+    scene_input_with(shaders, protect_luts())
+}
+
+/// [`scene_input`], with [`LIGHTING_TABLES`] among them if `luts`.
+fn scene_input_with(shaders: &[Arc<Shader>], luts: bool) -> bool {
     shaders.iter().any(|s| {
         matches!(
             s.hash.as_str(),
@@ -304,7 +309,33 @@ fn scene_input(shaders: &[Arc<Shader>]) -> bool {
                 | "369cbe906ea72764"
                 | HEAD_BLEND_SHAPE_MAP
         ) || crate::draw::BAKE_PIXEL_SHADERS.contains(&s.hash.as_str())
+            || (luts && LIGHTING_TABLES.contains(&s.hash.as_str()))
     })
+}
+
+/// The pixel shaders that fill the title's lighting tables once, when the
+/// world is entered: the environment's reflectance table, the area lights'
+/// and the hair's phase table. What they leave is read for as long as the
+/// world lasts, so a draw of theirs dropped while its pipeline was being
+/// made is never drawn again: another layer of the same upstream saw black
+/// skin, dark lighting and broken hair from it with a short wait budget.
+/// Here every run translates and makes all six about a second after the
+/// start (the logs of 2026-12-05), so they are usually made before their
+/// one draw; with `VICTORY_PROTECT_LUTS=1` (off by default) they are made at
+/// creation and waited for with the screen passes' budget, like the bakes.
+const LIGHTING_TABLES: [&str; 6] = [
+    "a467d848ace5810d",
+    "8992ac65c3b6b5eb",
+    "f9b6e2728e0628b0",
+    "1b86ffadd1d70850",
+    "8919e24c5ce2816a",
+    "2a0d503ba0532798",
+];
+
+/// `VICTORY_PROTECT_LUTS=1`: [`LIGHTING_TABLES`] are scene inputs.
+fn protect_luts() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_PROTECT_LUTS").is_some_and(|v| v == "1"))
 }
 
 /// The compute program that builds the heads' blend-shape map ([`scene_input`]).
@@ -1103,6 +1134,34 @@ mod tests {
         assert!(head.scene_input && head.screen, "made at creation, with the screen passes' budget");
         let other = Pending::new(vec![shader("0123456789abcdef")], None);
         assert!(!other.scene_input && !other.screen);
+    }
+
+    /// The lighting tables' pixel shaders are scene inputs only with
+    /// `VICTORY_PROTECT_LUTS=1` ([`LIGHTING_TABLES`]).
+    #[test]
+    fn lighting_tables_are_scene_inputs_only_when_protected() {
+        let shader = |stage: &'static str, hash: &str| {
+            Arc::new(Shader {
+                stage,
+                hash: hash.to_owned(),
+                container: Vec::new(),
+                #[cfg(windows)]
+                ambient: None,
+                #[cfg(windows)]
+                translated: OnceLock::new(),
+                #[cfg(windows)]
+                masked: false,
+                #[cfg(windows)]
+                masked_twin: OnceLock::new(),
+            })
+        };
+        for hash in LIGHTING_TABLES {
+            let shaders = [shader("vertex", "ce57291b5a1750ca"), shader("pixel", hash)];
+            assert!(scene_input_with(&shaders, true), "{hash} protected");
+            assert!(!scene_input_with(&shaders, false), "{hash} not protected when off");
+        }
+        let other = [shader("vertex", "ce57291b5a1750ca"), shader("pixel", "0123456789abcdef")];
+        assert!(!scene_input_with(&other, true));
     }
 
     #[test]
