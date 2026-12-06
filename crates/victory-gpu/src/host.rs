@@ -10643,8 +10643,13 @@ impl Meter {
             self.copy_stats_frames += 1;
         }
         let now = std::time::Instant::now();
-        self.intervals.push((now - self.last).as_secs_f32() * 1000.0);
+        let interval_ms = (now - self.last).as_secs_f32() * 1000.0;
+        self.intervals.push(interval_ms);
         self.last = now;
+        // The repeatable-run switches (bench.rs): nothing more than a flag read when none is set.
+        if crate::bench::enabled() {
+            crate::bench::frame(now, interval_ms, crate::list::draws_ever());
+        }
         let elapsed = self.since.elapsed();
         if elapsed < std::time::Duration::from_secs(1) {
             return;

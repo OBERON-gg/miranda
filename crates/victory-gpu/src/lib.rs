@@ -21,6 +21,8 @@ mod ahead;
 mod alias_rt;
 mod ambient;
 #[cfg(windows)]
+mod bench;
+#[cfg(windows)]
 mod bury;
 // In release builds too: F9 captures with VICTORY_CAPTURE (queue.rs).
 #[cfg(windows)]
@@ -56,6 +58,12 @@ mod host;
 /// The F1 settings menu is shown (`host/menu.rs`): the title gets no keyboard meanwhile
 /// (read by the input module).
 pub static SETTINGS_MENU_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Set when the world is drawn (`bench.rs`, `VICTORY_WORLD_MOMENT` and the switches that need the
+/// moment): the input module stops the keys of `VICTORY_KEYS_UNTIL_WORLD` then.
+pub static WORLD_DRAWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// What ends the title the clean way, as a closed window does (`VICTORY_EXIT_AFTER_WORLD_S`): the
+/// lifecycle module sets it when it starts; it is given the switch that asked.
+pub static EXIT_HOOK: std::sync::OnceLock<fn(&'static str)> = std::sync::OnceLock::new();
 /// Counts the times F1's KEY BINDINGS wrote the mouse and keyboard bindings file: the input
 /// module reads the file again when it changes.
 pub static MNK_BINDINGS_CHANGED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -189,6 +197,13 @@ pub use watch::{
     title_memory_reading, title_memory_remapped, title_memory_remapping, title_memory_splitting, title_memory_unmapping,
     title_memory_written, use_lazy_views, use_soft_views, writing as kernel_will_write,
 };
+
+/// The run ends: writes the summary of `VICTORY_BENCH_WINDOW` if one is asked for and not yet
+/// written (`bench.rs`).
+#[cfg(windows)]
+pub fn bench_finish() {
+    bench::finish();
+}
 
 /// Before the process ends: drops what retired objects wait for that
 /// (`VICTORY_BURY_ASIDE`), for two seconds at most.

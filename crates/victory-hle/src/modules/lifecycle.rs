@@ -689,6 +689,9 @@ pub fn wait_for_previous() {
 }
 
 fn end() {
+    // The summary of a timed run's window (`VICTORY_BENCH_WINDOW`), if it is not yet written.
+    #[cfg(windows)]
+    victory_gpu::bench_finish();
     // A pad left rumbling would run on until it is switched off.
     crate::modules::gameinput::stop_rumble();
     // Compiled host pipelines kept for the next run.
@@ -701,6 +704,10 @@ fn end() {
 }
 
 pub(crate) fn module() -> HleModule {
+    // A timed run (`VICTORY_EXIT_AFTER_WORLD_S`, crates/victory-gpu/src/bench.rs) ends the way a
+    // closed window does.
+    #[cfg(windows)]
+    let _ = victory_gpu::EXIT_HOOK.set(|why| end_title(why, Box::new(|| {})));
     HleModule {
         name: "lifecycle",
         dlls: &[
