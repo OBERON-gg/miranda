@@ -129,9 +129,16 @@ impl Tables {
     /// alpha 64 B and colour 256 B, BC4 64 B, BC5 64 B), 512 u16 BC7 control
     /// words, then 255 dictionary entries per format in format order: BC1
     /// 6 + 16 B, BC3 8 + 32 B, BC4 2 + 16 B, BC5 4 + 32 B, BC6H (u8 mode,
-    /// 12 u16, u8 mode, 16 i16), BC7 (u16 control, 24 u16, 2 u8, 2 B,
-    /// 16 + 15 i16). Little-endian, no padding. Every model must tile 65536.
+    /// 12 u16, u8 mode, 16 i16), BC7 (u16 control, 24 u16, 2 u8, 32 i16
+    /// index words: [`Bc7Words`] says how they are read). Little-endian, no
+    /// padding. Every model must tile 65536.
     pub fn parse(bytes: &[u8]) -> Result<Tables, Error> {
+        Tables::parse_with(bytes, bc7_words())
+    }
+
+    /// [`Tables::parse`], with the BC7 dictionary's index words read as
+    /// `bc7_reading` says.
+    pub fn parse_with(bytes: &[u8], bc7_reading: Bc7Words) -> Result<Tables, Error> {
         if bytes.len() != TABLES_SIZE {
             return Err(Error("table file has the wrong size"));
         }
@@ -222,11 +229,23 @@ impl Tables {
                     bits: [r.u8(), r.u8()],
                     ..Default::default()
                 };
-                // Unused: the widths again in all entries but the first.
-                r.u16();
-                // Only 15 slots for set 1, which no entry uses (0 bits).
-                for v in &mut ix.ix.as_flattened_mut()[..31] {
-                    *v = r.u16() as i16;
+                match bc7_reading {
+                    Bc7Words::SkipFirst => {
+                        // The first word taken for the widths again (it is,
+                        // in all entries but the first) and left out; 31
+                        // indices from the second, so set 1 gets 15 slots.
+                        r.u16();
+                        for v in &mut ix.ix.as_flattened_mut()[..31] {
+                            *v = r.u16() as i16;
+                        }
+                    }
+                    Bc7Words::All32 => {
+                        // All 32 words are indices, the first pixel 0's; the
+                        // last spills into set 1, which no entry uses (0 bits).
+                        for v in ix.ix.as_flattened_mut() {
+                            *v = r.u16() as i16;
+                        }
+                    }
                 }
                 (ep, ix)
             })
@@ -249,6 +268,35 @@ impl Tables {
             bc6,
             bc7,
         })
+    }
+}
+
+/// How the 32 index words of a BC7 dictionary entry are read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bc7Words {
+    /// The first word left out, 31 indices from the second: the reading
+    /// since the decoder was written.
+    SkipFirst,
+    /// All 32 words are indices, from pixel 0: what the console's own codec
+    /// does (`bc7_words_against_the_console_codec`).
+    All32,
+}
+
+/// `VICTORY_BCPACK_BC7_WORDS=32`: every BC7 dictionary entry's 32 index words
+/// are read as indices from pixel 0 ([`Bc7Words::All32`]), as the console's
+/// codec reads them. Unset (or any other value): the first word is left out
+/// ([`Bc7Words::SkipFirst`]), as before; off by default until a run in the
+/// game shows the textures it changes.
+///
+/// Why: a block whose indices come from the dictionary took every stored
+/// index one pixel early. Packed by the development kit's own BCPack library
+/// and unpacked here, blocks equal to the 254 entries came back wrong in 228
+/// with the old reading and right in all with this one (the ignored test
+/// `bc7_words_against_the_console_codec`).
+pub fn bc7_words() -> Bc7Words {
+    match std::env::var("VICTORY_BCPACK_BC7_WORDS") {
+        Ok(v) if v.trim() == "32" => Bc7Words::All32,
+        _ => Bc7Words::SkipFirst,
     }
 }
 
@@ -1699,15 +1747,185 @@ mod tests {
         assert!(n > 0);
     }
 
-    /// A dictionary entry stands in for a block the decoder made: a set with
-    /// 0 index bits holds no indices, and pixel 0 is the anchor (top bit clear).
+    /// The BC7 dictionary entries as the decoder makes a block of one: a
+    /// record that takes both references from the entry with zero residuals
+    /// (the steps of `bc7`).
+    fn dictionary_blocks(t: &Tables) -> Vec<[u8; 16]> {
+        t.bc7
+            .iter()
+            .filter(|(r, _)| r.ctrl != 0)
+            .map(|(r, rx)| {
+                let ctrl = r.ctrl;
+                let mode = usize::from(ctrl & 7);
+                let subsets = usize::from((ctrl & 0xff) >> 6);
+                let prec = bc7_precision(ctrl);
+                let mut ep = Bc7Ep {
+                    ctrl,
+                    ..Default::default()
+                };
+                let columns = if prec[3] > 0 { 8 } else { 6 };
+                for c in 0..columns {
+                    let p = prec[c / 2];
+                    if p == 0 {
+                        continue;
+                    }
+                    for row in 0..subsets {
+                        ep.rows[row][c] = r.rows[row][c] & (0xffffu16 << (16 - p));
+                    }
+                }
+                let bits = BC7_INDEX[mode];
+                let mut ix = Bc7Ix {
+                    bits,
+                    ..Default::default()
+                };
+                for set in 0..2 {
+                    if bits[set] == 0 {
+                        continue;
+                    }
+                    for p in 0..16 {
+                        ix.ix[set][p] = add_index(0, bits[set], rx.ix[set][p], rx.bits[set]);
+                    }
+                }
+                let mut block = [0u8; 16];
+                bc7_pack(&ep, &ix, prec, &mut block);
+                block
+            })
+            .collect()
+    }
+
+    /// The two readings differ in what they put in pixel 0 and shift the
+    /// rest by one pixel; the switch's reading is the default `parse`'s.
+    #[test]
+    fn the_two_bc7_readings_are_one_word_apart() {
+        let bytes = include_bytes!("bcpack-tables.bin");
+        let old = Tables::parse_with(bytes, Bc7Words::SkipFirst).unwrap();
+        let new = Tables::parse_with(bytes, Bc7Words::All32).unwrap();
+        let mut moved = 0;
+        for (k, ((_, was), (_, ix))) in old.bc7.iter().zip(&new.bc7).enumerate() {
+            assert_eq!(ix.ix.as_flattened()[1..], was.ix.as_flattened()[..31], "entry {k}");
+            moved += usize::from(ix.ix[0] != was.ix[0]);
+        }
+        assert!(moved > 200, "only {moved} entries differ");
+        // The rest of the tables does not depend on the reading.
+        assert!(old.bc6.iter().zip(&new.bc6).all(|(a, b)| a.1.ix == b.1.ix));
+        let default = Tables::builtin().unwrap();
+        let want = if bc7_words() == Bc7Words::All32 { &new } else { &old };
+        assert!(default.bc7.iter().zip(&want.bc7).all(|(a, b)| a.1.ix == b.1.ix));
+    }
+
+    /// Settles how BC7 dictionary entries are read against the console's own
+    /// codec, a library the user supplies (`VICTORY_BCPACK_DLL`: the BCPack
+    /// library of the console's development kit; nothing of it is in the
+    /// repository). Streams of blocks equal to the dictionary's entries (as
+    /// either reading makes them), alone and beside a near copy of each, are
+    /// packed by the library and unpacked by it (as a check: lossless) and
+    /// by this decoder with each reading: the right one gives back every block.
+    /// `cargo test -p victory-formats bc7_words_against_the_console_codec -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "needs the console's BCPack library"]
+    #[cfg(windows)]
+    fn bc7_words_against_the_console_codec() {
+        type Compress =
+            unsafe extern "C" fn(usize, *mut usize, *mut u8, usize, *const u8, usize) -> i32;
+        type Decompress = unsafe extern "C" fn(usize, *mut u8, usize, *const u8, usize) -> i32;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn LoadLibraryW(name: *const u16) -> *mut std::ffi::c_void;
+            fn GetProcAddress(
+                module: *mut std::ffi::c_void,
+                name: *const u8,
+            ) -> *mut std::ffi::c_void;
+        }
+        let path = std::env::var("VICTORY_BCPACK_DLL").expect("VICTORY_BCPACK_DLL");
+        let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
+        // SAFETY: a library the user named; its two functions are called with
+        // the signatures of its header, on buffers of the sizes given.
+        let (compress, decompress) = unsafe {
+            let module = LoadLibraryW(wide.as_ptr());
+            assert!(!module.is_null(), "{path} did not load");
+            let c = GetProcAddress(module, c"BCPackCompress".as_ptr().cast());
+            let d = GetProcAddress(module, c"BCPackDecompress".as_ptr().cast());
+            assert!(!c.is_null() && !d.is_null(), "{path} lacks the BCPack functions");
+            (
+                std::mem::transmute::<*mut std::ffi::c_void, Compress>(c),
+                std::mem::transmute::<*mut std::ffi::c_void, Decompress>(d),
+            )
+        };
+        let bytes = include_bytes!("bcpack-tables.bin");
+        let readings = [
+            ("old (31 words)", Tables::parse_with(bytes, Bc7Words::SkipFirst).unwrap()),
+            ("32-word", Tables::parse_with(bytes, Bc7Words::All32).unwrap()),
+        ];
+        let mut cases: Vec<(String, Vec<[u8; 16]>)> = Vec::new();
+        for (name, t) in &readings {
+            let entries = dictionary_blocks(t);
+            cases.push((format!("entries as the {name} reading makes them"), entries.clone()));
+            // Each entry and a neighbour of it (the last pixels' indices
+            // changed), backwards: the packer may take an entry as the
+            // reference of a block that is not one.
+            let mut mixed = Vec::new();
+            for e in entries.iter().rev() {
+                let mut near = *e;
+                near[15] ^= 0xa5;
+                mixed.push(*e);
+                mixed.push(near);
+            }
+            cases.push((format!("entries as the {name} reading makes them, with neighbours"), mixed));
+        }
+        let mut wrong_in_all = [0usize; 2];
+        for (case, blocks) in &cases {
+            let input: Vec<u8> = blocks.iter().flatten().copied().collect();
+            let mut packed = vec![0u8; input.len() * 4 + (1 << 20)];
+            let mut size = 0usize;
+            // SAFETY: as above.
+            let hr = unsafe {
+                compress(7, &mut size, packed.as_mut_ptr(), packed.len(), input.as_ptr(), input.len())
+            };
+            assert_eq!(hr, 0, "BCPackCompress: {hr:#x}");
+            packed.truncate(size);
+            let mut back = vec![0u8; input.len()];
+            // SAFETY: as above.
+            let hr =
+                unsafe { decompress(7, back.as_mut_ptr(), back.len(), packed.as_ptr(), packed.len()) };
+            assert_eq!(hr, 0, "BCPackDecompress: {hr:#x}");
+            assert!(back == input, "the library's own round trip differs ({case})");
+            for (k, (name, t)) in readings.iter().enumerate() {
+                let mut ours = vec![0u8; input.len()];
+                decode(7, &packed, &mut ours, t).unwrap();
+                let wrong =
+                    ours.chunks_exact(16).zip(input.chunks_exact(16)).filter(|(a, b)| a != b).count();
+                println!("{} blocks, {case}: {wrong} differ with the {name} reading", blocks.len());
+                wrong_in_all[k] += wrong;
+            }
+        }
+        println!(
+            "blocks that differ in all cases: old reading {}, 32-word reading {}",
+            wrong_in_all[0], wrong_in_all[1]
+        );
+        assert_eq!(wrong_in_all[1], 0, "the 32-word reading differs from the library");
+        assert!(wrong_in_all[0] > 0, "the streams never took an entry: no verdict");
+    }
+
+    /// What each reading puts where. Old: set 1 empty (0 bits) and pixel 0
+    /// within the anchor's range (top bit clear), which made it look right.
+    /// 32 words: pixel 0 holds the widths word in every entry but the first
+    /// (only its low bits count), and set 1 only the spilled 32nd word.
     #[test]
     fn bc7_dictionary_indices_line_up() {
-        let t = Tables::builtin().unwrap();
-        for (k, (_, ix)) in t.bc7.iter().enumerate() {
+        let bytes = include_bytes!("bcpack-tables.bin");
+        let old = Tables::parse_with(bytes, Bc7Words::SkipFirst).unwrap();
+        for (k, (_, ix)) in old.bc7.iter().enumerate() {
             let anchor = 0..1 << (ix.bits[0] - 1);
             let ok = (ix.bits[1] != 0 || ix.ix[1] == [0; 16]) && anchor.contains(&ix.ix[0][0]);
             assert!(ok, "entry {k}: {:?}", ix.ix);
+        }
+        let new = Tables::parse_with(bytes, Bc7Words::All32).unwrap();
+        for (k, (_, ix)) in new.bc7.iter().enumerate() {
+            assert!(ix.bits[1] != 0 || ix.ix[1][1..] == [0; 15], "entry {k}: {:?}", ix.ix);
+            if k > 0 {
+                let widths = i16::from(ix.bits[0]) | i16::from(ix.bits[1]) << 8;
+                assert_eq!(ix.ix[0][0], widths, "entry {k}");
+            }
         }
     }
 }
