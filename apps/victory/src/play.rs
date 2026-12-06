@@ -137,6 +137,12 @@ const SETTINGS: &[(&str, &str)] = &[
     ("VICTORY_SLOT_EVICT", "1"),
     ("VICTORY_ALLOCATOR_TRIM", "1"),
     ("VICTORY_BUDGET_PACK", "1"),
+    // The title's stream pool (6.2 GB) as 1 MB sections; one free of the title's pages for 2 s
+    // is given back to Windows (xmem `recycle`). In three A/Bs of 3 v 3 (2026-12-06, RTX 5090,
+    // 32 GB): about 2.1-2.3 GB more commit left at the tightest point and the pool ~1.8 GB
+    // smaller, no crash; frame time equal in one set (+0.08 ms) and slower in the other
+    // (+0.7 to +1.3 ms a pair, one bad run +3.4): not settled. F1 turns it off.
+    ("VICTORY_POOL_RECYCLE", "1"),
 ];
 
 /// Path settings a start keeps from its surroundings; every other
