@@ -1,13 +1,28 @@
+<div align="center">
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/miranda-banner-dark.png">
   <img alt="Miranda" src="docs/images/miranda-banner-light.png" width="600">
 </picture>
 
-Miranda is a compatibility layer that runs an Xbox Series title natively on
-Windows from files that you supply. It is tuned for NVIDIA RTX cards.
+**Runs an Xbox Series title natively on Windows, from files you supply.**<br>
+Tuned for NVIDIA RTX cards.
 
-**Discord: [discord.gg/PAx54BuRSd](https://discord.gg/PAx54BuRSd)**. Ask
-questions and report problems there.
+[![Latest release](https://img.shields.io/github/v/release/OBERON-gg/miranda?style=flat-square&label=release&color=2f81f7)](https://github.com/OBERON-gg/miranda/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/OBERON-gg/miranda/total?style=flat-square&color=2f81f7)](https://github.com/OBERON-gg/miranda/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/OBERON-gg/miranda/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/OBERON-gg/miranda/actions/workflows/ci.yml)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/PAx54BuRSd)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-555?style=flat-square)](LICENSE)
+<br>
+![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-000?style=flat-square&logo=rust&logoColor=white)
+![Direct3D 12](https://img.shields.io/badge/Direct3D-12-76B900?style=flat-square)
+
+[Quick start](#quick-start) · [In the game](#in-the-game) · [Frame generation](#frame-generation) · [Known problems](#known-problems) · [Build it yourself](#building-it-yourself) · [Docs](#docs)
+
+</div>
+
+Ask questions and report problems on [Discord](https://discord.gg/PAx54BuRSd).
 
 > **This repository contains no game files, code or assets.** You need your
 > own legally obtained copy of the title. It is not affiliated with or endorsed
