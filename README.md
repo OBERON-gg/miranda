@@ -36,16 +36,6 @@ frames over 50 ms 14.3% → 7.7%, p99 61.4 → 53.4 ms. Each change can be turne
 off with its `VICTORY_` switch (see docs or the log at start). The first run
 after updating translates shaders again and stutters.
 
-Status as of 2026-11-29:
-
-- Frame recording works in the diagnostics build. A recorded frame replays up
-  to the step before DLSS. The work of DLSS is not in the recording.
-- `VICTORY_WINDOWS_BAR_MB=12288` keeps one copy of each memory window on the
-  card. In one scene, the peak committed memory fell from 37.0 to 40.5 GB to
-  29.4 to 31.8 GB. It is off by default. It does not solve the low memory
-  during loading.
-- One test in the GPU layer fails in some runs. The cause is not known.
-
 Tested on an Intel Core i9-13900K, an RTX 5090 32 GB (driver 621.24), 32 GB of
 DDR5 and Windows 11. The full history of these notes is in the git log of this
 file.
