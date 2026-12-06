@@ -2277,7 +2277,7 @@ fn count_mask(address: u64, comparison: u32, reference: u64, mask: u32, flags: u
         return;
     }
     let n = PARTIAL_MASKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-    if n <= 12 || n % 1000 == 0 {
+    if n <= 12 || n.is_multiple_of(1000) {
         tracing::info!(
             address = format_args!("{address:#x}"),
             comparison,
