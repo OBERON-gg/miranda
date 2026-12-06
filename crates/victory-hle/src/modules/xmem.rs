@@ -818,6 +818,7 @@ fn register_section(section: &Arc<Section>) {
         victory_gpu::use_memory_line(pool_views_line);
         victory_gpu::use_memory_line(free_check::line);
         victory_gpu::use_memory_line(mapping_line);
+        victory_gpu::use_memory_line(soft_total_line);
         victory_gpu::use_memory_line(recycle::blame_line);
     });
     let mut all = SECTIONS.lock().unwrap_or_else(|e| e.into_inner());
@@ -1311,6 +1312,17 @@ impl Shown {
         }
         out
     }
+}
+
+/// `VICTORY_POOL_DS_NOTICE=1` (off by default): DirectStorage's notice of a
+/// write ([`pages_written`]) opens the guarded blocks and tells the
+/// descriptor side, but does not make the views in our books alone real nor
+/// commit pages, as a kernel write's notice does. It matters in a pool
+/// committed on first touch, which is where that notice does so.
+pub(crate) fn ds_notice() -> bool {
+    static ON: LazyLock<bool> =
+        LazyLock::new(|| std::env::var_os("VICTORY_POOL_DS_NOTICE").is_some_and(|v| v == "1"));
+    *ON
 }
 
 /// See [`pages_written`].
@@ -2011,7 +2023,13 @@ pub(crate) fn pages_written(pages: &[usize], offset: usize, len: usize) {
         return;
     }
     for (at, bytes) in shown_at(pages, offset, len) {
-        if stream_notice() {
+        if stream_notice() && ds_notice() {
+            // Written through our own window, the pages committed by it
+            // ([`Section::window`], [`View::map`]): no view in the books is
+            // made real for it, nor a page committed again.
+            count(Soft::DsNotice, 1);
+            victory_gpu::page_write_notice(at, bytes);
+        } else if stream_notice() {
             victory_gpu::kernel_will_write(at, bytes);
         } else {
             victory_gpu::title_memory_written(at, bytes, true);
@@ -3528,9 +3546,12 @@ enum Soft {
     Reads = 9,
     /// Their bytes.
     ReadBytes = 10,
+    /// DirectStorage's notices of a write that left the views alone
+    /// (`VICTORY_POOL_DS_NOTICE=1`), not made real as a kernel write would.
+    DsNotice = 11,
 }
 
-const SOFT_FIELDS: usize = 11;
+const SOFT_FIELDS: usize = 12;
 
 static SOFT_N: [AtomicU64; SOFT_FIELDS] = [const { AtomicU64::new(0) }; SOFT_FIELDS];
 
@@ -3550,6 +3571,34 @@ fn soft_since(before: &mut [u64; SOFT_FIELDS]) -> [u64; SOFT_FIELDS] {
 /// code's, for a fault of the title's main image and for one of other code
 /// (0: none yet). Said in the log's line, not from the fault handler.
 static LAST_FAULT: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
+
+/// The memory line (`VICTORY_MEMORY_POOLS=1`) about the views in our books
+/// alone since the start: how many were made real, and by whose touch.
+fn soft_total_line() -> Option<String> {
+    let n: [u64; SOFT_FIELDS] = std::array::from_fn(|i| SOFT_N[i].load(Ordering::Relaxed));
+    if n.iter().all(|&n| n == 0) {
+        return None;
+    }
+    let of = |what: Soft| n[what as usize];
+    Some(format!(
+        "memory pools, views kept in the books alone, since the start (VICTORY_MEMORY_POOLS=1): {} noted ({} by the title's mapping calls, {} by page-mapping copies), \
+         {} let go untouched; made real {}: {} asked for by the GPU side, {} by a fault of the title's code, {} by a fault of other code, {} by a call of the title's; \
+         {} notices of DirectStorage's writes that left them alone (VICTORY_POOL_DS_NOTICE=1); {} reads of the GPU side served from the pages ({} MB); {} such views now",
+        of(Soft::Noted),
+        of(Soft::NotedPool),
+        of(Soft::NotedCopies),
+        of(Soft::Gone),
+        of(Soft::Real),
+        of(Soft::Asked),
+        of(Soft::FaultTitle),
+        of(Soft::FaultOther),
+        of(Soft::TitleCall),
+        of(Soft::DsNotice),
+        of(Soft::Reads),
+        of(Soft::ReadBytes) >> 20,
+        LAZY_N.load(Ordering::Relaxed),
+    ))
+}
 
 /// The log's line about the views in our books alone over the last
 /// `seconds` (since `before` held the counts), or `None` if there was
@@ -6010,6 +6059,49 @@ mod tests {
             .unwrap();
         assert!(free);
         drop(changing);
+    }
+
+    /// DirectStorage's notice of a write (`VICTORY_POOL_DS_NOTICE=1`) leaves a
+    /// view in the books alone: the bytes it wrote through the section's
+    /// window are read from the pages by the GPU side, and no view is made real
+    /// for it. A kernel write's notice, which the title's other writes use, does
+    /// make it real in a pool committed on first touch.
+    #[test]
+    fn a_notice_of_a_write_leaves_a_soft_view_soft_and_its_bytes_are_read() {
+        const CHUNK: usize = 128; // more than a short view of 64 pages
+        let _alone = COMMIT_MEASURED.lock().unwrap_or_else(|e| e.into_inner());
+        use_soft_views();
+        let (pages, sections) = allocate_chunked(2 * CHUNK, CHUNK);
+        assert!(sections.iter().all(|s| s.lazy.is_some()));
+        let whole = reserve_pages(2 * CHUNK);
+        assert_eq!(map_pages(whole, 2 * CHUNK, pages.as_ptr(), true), whole);
+        let at = |k: usize| whole as usize + k * PAGE;
+        assert!(soft_view_at(at(0)) && soft_view_at(at(CHUNK)));
+        // DirectStorage writes into chunk 0, through the section's window.
+        assert!(write_physical(&pages[0..], 5, &[1, 2, 3]));
+        let shown = shown_at(&pages, 5, 3);
+        assert_eq!(shown, vec![(at(0) + 5, 3)]);
+        for (address, bytes) in shown {
+            victory_gpu::page_write_notice(address, bytes);
+        }
+        assert!(soft_view_at(at(0)), "the notice made the view real");
+        // The GPU side reads the bytes from the pages.
+        let mut got = [0u8; 3];
+        assert_eq!(soft_read(at(0) + 5, got.as_mut_ptr(), 3), (true, 3));
+        assert_eq!(got, [1, 2, 3]);
+        // A kernel write's notice makes the view real, as it did for these writes.
+        assert!(write_physical(&pages[CHUNK..], 5, &[4, 5, 6]));
+        victory_gpu::kernel_will_write(at(CHUNK) + 5, 3);
+        assert!(
+            !soft_view_at(at(CHUNK)),
+            "a kernel write's notice leaves it soft"
+        );
+        // SAFETY: made real, committed by the write through the window.
+        assert_eq!(
+            unsafe { (at(CHUNK) as *const u8).add(6).read_volatile() },
+            5
+        );
+        assert!(soft_total_line().is_some_and(|l| l.contains("made real")));
     }
 
     /// `VICTORY_SOFT_VIEWS=copies`: the title's views are the host's, the

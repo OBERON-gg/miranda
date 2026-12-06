@@ -2917,6 +2917,22 @@ pub fn writing(at: usize, len: usize) {
         materialize(at, len);
     }
     pool_commit(at, len);
+    written_in_place(at, len);
+}
+
+/// The notice that title memory `[at, at + len)` was written through a view
+/// of the runtime's own, its pages committed by that write (DirectStorage's
+/// requests): what [`writing`] does once the memory is fit for the kernel's
+/// write, which this write did not need. A view the runtime keeps in its
+/// books alone stays so (the GPU side reads it from the pages), and no page
+/// is committed here.
+pub fn page_write_notice(at: usize, len: usize) {
+    written_in_place(at, len);
+}
+
+/// Opens the guarded blocks of `[at, at + len)` and tells the descriptor
+/// side: what a write there changes.
+fn written_in_place(at: usize, len: usize) {
     // The length is the title's (`fread`'s size times count, saturated).
     let last = at.saturating_add(len).div_ceil(BLOCK);
     if !light() || PROTECTED.any(at / BLOCK, last) {
