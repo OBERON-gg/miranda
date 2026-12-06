@@ -21,6 +21,8 @@ mod ahead;
 mod alias_rt;
 mod ambient;
 #[cfg(windows)]
+mod bench;
+#[cfg(windows)]
 mod bury;
 // In release builds too: F9 captures with VICTORY_CAPTURE (queue.rs).
 #[cfg(windows)]
@@ -56,6 +58,9 @@ mod host;
 /// The F1 settings menu is shown (`host/menu.rs`): the title gets no keyboard meanwhile
 /// (read by the input module).
 pub static SETTINGS_MENU_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Set when the world is drawn (`bench.rs`, `VICTORY_WORLD_MOMENT` and the switches that need the
+/// moment): the input module stops the keys of `VICTORY_KEYS_UNTIL_WORLD` then.
+pub static WORLD_DRAWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Counts the times F1's KEY BINDINGS wrote the mouse and keyboard bindings file: the input
 /// module reads the file again when it changes.
 pub static MNK_BINDINGS_CHANGED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
