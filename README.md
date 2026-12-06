@@ -1,4 +1,7 @@
-# Miranda
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/miranda-banner-dark.png">
+  <img alt="Miranda" src="docs/images/miranda-banner-light.png" width="600">
+</picture>
 
 Miranda is a compatibility layer that runs an Xbox Series title natively on
 Windows from files that you supply. It is tuned for NVIDIA RTX cards.
