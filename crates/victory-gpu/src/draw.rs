@@ -4201,7 +4201,7 @@ impl State {
             return;
         }
         let pipeline = self.pipeline;
-        crate::host::shadertime::mark(list, pipeline as usize, || {
+        crate::host::shadertime::mark(list, pipeline, || {
             crate::pipeline::host_pipeline(pipeline as This).map_or_else(|| format!("{pipeline:#x}"), |p| p.name.clone())
         });
     }

@@ -109,6 +109,7 @@ fn pass(host: &Host) -> Option<&'static Pass> {
 pub(super) struct Memory {
     buffer: ID3D12Resource,
     data: usize,
+    #[expect(dead_code, reason = "kept with the mapping; nothing reads it yet")]
     gpu: u64,
     size: u64,
 }
