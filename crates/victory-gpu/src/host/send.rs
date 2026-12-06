@@ -145,6 +145,32 @@ fn writeback() -> bool {
     *ON.get_or_init(|| std::env::var_os("VICTORY_SEND_WB").is_some_and(|v| v == "1"))
 }
 
+/// Whether memory for big sends is made in steps of [`STEP`] instead of by
+/// doubles (`VICTORY_SEND_FINE=1`; off by default). While the world loads, one
+/// submission can send more than 1 GiB: by doubles 1,448 MB took 2 GiB of
+/// commit, when Windows had little left (2026-11-28), and more than 2 GiB
+/// would ask for 4 GiB.
+fn fine() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_SEND_FINE").is_some_and(|v| v == "1"))
+}
+
+/// The step of big sends' memory with [`fine`], which is also the size up to
+/// which it stays by doubles (those are made often, and differ most).
+const STEP: u64 = 64 << 20;
+
+/// The memory made for sends of `needed` bytes when no kept one holds them.
+fn made_size(needed: u64, fine: bool) -> u64 {
+    let size = needed.max(8 << 20);
+    if fine && size > STEP {
+        size.next_multiple_of(STEP)
+    } else {
+        // By doubles, so that the next of about this size finds it: what
+        // submissions send differs from frame to frame.
+        size.next_power_of_two()
+    }
+}
+
 fn memory(host: &Host, size: u64) -> Option<Memory> {
     {
         let mut spare = SPARE.lock().unwrap_or_else(|e| e.into_inner());
@@ -153,9 +179,17 @@ fn memory(host: &Host, size: u64) -> Option<Memory> {
             return Some(spare.swap_remove(i));
         }
     }
-    // By doubles, so that the next of about this size finds it: what
-    // submissions send differs from frame to frame.
-    let size = size.max(8 << 20).next_power_of_two();
+    let needed = size;
+    let size = made_size(needed, fine());
+    if size > 1 << 30 {
+        // Rare (loads), and the size that a refused request (0x8007000E) had.
+        tracing::info!(
+            needed_mb = needed >> 20,
+            made_mb = size >> 20,
+            fine = fine(),
+            "memory for a submission's sends over 1 GiB"
+        );
+    }
     let mapped = if on_card() { host.mapped_card_buffer(size, false) } else { None };
     let (buffer, data) = match mapped {
         Some(made) => made,
@@ -175,14 +209,31 @@ fn memory(host: &Host, size: u64) -> Option<Memory> {
     })
 }
 
+/// The largest memory kept with [`fine`]. By doubles the next size up is
+/// 1 GiB, more than [`kept`] allows, so it was always let go; in steps one of
+/// 640 MiB would stay for the rest of the run.
+const KEEP_ONE: u64 = 512 << 20;
+
+/// Puts `new` with the `spare` ones and takes out those not to be kept:
+/// with `fine` those over [`KEEP_ONE`], then the largest until at most
+/// `most` bytes are left. Answers what was taken out.
+fn keep<T>(spare: &mut Vec<T>, new: T, size: impl Fn(&T) -> u64, most: u64, fine: bool) -> Vec<T> {
+    if fine && size(&new) > KEEP_ONE {
+        return vec![new];
+    }
+    spare.push(new);
+    spare.sort_by_key(|m| std::cmp::Reverse(size(m)));
+    let mut gone = Vec::new();
+    while spare.iter().map(&size).sum::<u64>() > most {
+        gone.push(spare.remove(0));
+    }
+    gone
+}
+
 /// The submission has run.
 pub(super) fn give_back(memory: Memory) {
     let mut spare = SPARE.lock().unwrap_or_else(|e| e.into_inner());
-    spare.push(memory);
-    spare.sort_by_key(|m| std::cmp::Reverse(m.size));
-    while spare.iter().map(|m| m.size).sum::<u64>() > kept() {
-        spare.remove(0);
-    }
+    drop(keep(&mut spare, memory, |m| m.size, kept(), fine()));
 }
 
 /// Since the last frame-rate line: bytes copied, runs copied, words stored,
@@ -435,7 +486,72 @@ impl Own {
 
 #[cfg(test)]
 mod tests {
-    use super::{COPY_TASK_BYTES, pack_copy_tasks};
+    use super::{COPY_TASK_BYTES, keep, made_size, pack_copy_tasks};
+
+    /// What stays of `sizes` (MB) given back in this order, at most 768 MB.
+    fn kept_of(sizes: &[u64], fine: bool) -> Vec<u64> {
+        let mut spare = Vec::new();
+        for &size in sizes {
+            keep(&mut spare, size << 20, |&size| size, 768 << 20, fine);
+        }
+        spare.iter().map(|size| size >> 20).collect()
+    }
+
+    #[test]
+    fn steps_keep_no_memory_that_doubles_would_have_let_go() {
+        for (needed, doubles, steps) in [
+            // Alone, or with the 128 MB one that needs 128 MB or less.
+            (&[620][..], &[][..], &[][..]),
+            (&[700], &[], &[]),
+            (&[128, 620], &[128], &[128]),
+            (&[620, 120], &[128], &[128]),
+            // What loads were seen to need.
+            (&[161, 620], &[256], &[192]),
+            (&[353, 879, 1448], &[512], &[384]),
+            (&[895, 102, 147], &[256, 128], &[192, 128]),
+        ] {
+            for (fine, stays) in [(false, doubles), (true, steps)] {
+                let made: Vec<u64> = needed.iter().map(|&mb| made_size(mb << 20, fine) >> 20).collect();
+                assert_eq!(kept_of(&made, fine), stays, "{needed:?}, made {made:?}, fine {fine}");
+            }
+        }
+    }
+
+    #[test]
+    fn keeping_by_doubles_is_as_before_and_steps_stop_at_512_mib() {
+        // As before: the new one counts too, and the largest go first.
+        assert_eq!(kept_of(&[512, 256], false), [512, 256]);
+        assert_eq!(kept_of(&[512, 256, 8], false), [256, 8]);
+        assert_eq!(kept_of(&[640], false), [640]);
+        // Steps: up to 512 MB as before, above it nothing stays, and what
+        // was there isn't pushed out by it.
+        assert_eq!(kept_of(&[512, 256], true), [512, 256]);
+        assert_eq!(kept_of(&[192, 576, 448], true), [448, 192]);
+        let mut spare = vec![192 << 20];
+        let gone = keep(&mut spare, 576 << 20, |&size| size, 768 << 20, true);
+        assert_eq!((spare, gone), (vec![192 << 20], vec![576 << 20]));
+    }
+
+    #[test]
+    fn made_size_steps_only_past_64_mib_and_only_when_fine() {
+        const MB: u64 = 1 << 20;
+        for (needed, doubles, fine) in [
+            (1, 8 * MB, 8 * MB),
+            (8 * MB, 8 * MB, 8 * MB),
+            (9 * MB, 16 * MB, 16 * MB),
+            (64 * MB, 64 * MB, 64 * MB),
+            (64 * MB + 1, 128 * MB, 128 * MB),
+            (129 * MB, 256 * MB, 192 * MB),
+            (353 * MB, 512 * MB, 384 * MB),
+            (1448 * MB, 2048 * MB, 1472 * MB),
+            (2048 * MB, 2048 * MB, 2048 * MB),
+            (2048 * MB + 1, 4096 * MB, 2112 * MB),
+        ] {
+            assert_eq!(made_size(needed, false), doubles, "{needed} by doubles");
+            assert_eq!(made_size(needed, true), fine, "{needed} in steps");
+            assert!(made_size(needed, true) >= needed && made_size(needed, true) <= doubles);
+        }
+    }
 
     #[test]
     fn pack_copy_tasks_splits_large_and_groups_small() {
