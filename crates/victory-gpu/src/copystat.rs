@@ -322,8 +322,9 @@ pub(crate) fn range(src: usize, len: usize, us: u64, kind: u32) {
 
 /// Our own allocations alive now, by size of block (under 4 KiB, to 64 KiB,
 /// to 1 MiB, larger): bytes, then blocks. "Our own" is the Rust code of
-/// every crate in the process: in diagnostics builds [`Counting`] stands in
-/// front of the system's heap. The memory map's "process heap segments"
+/// every crate in the process: in diagnostics builds the global allocator
+/// (`crate::heapcount`) tells every block made and released to [`own`] and
+/// [`big`]. The memory map's "process heap segments"
 /// hold the blocks under about half a megabyte of ours, of the graphics
 /// runtime and of the driver alike (3.5 GB in run 60's gameplay, growing by
 /// some 2 MB a frame, and nothing said whose): this says which part is
@@ -346,7 +347,8 @@ fn block_class(size: usize) -> usize {
     }
 }
 
-fn own(size: usize, made: bool) {
+/// A block of `size` bytes was made, or released (told by `crate::heapcount`).
+pub(crate) fn own(size: usize, made: bool) {
     let class = block_class(size);
     let own = &OWN[bank()].0;
     if made {
@@ -368,7 +370,7 @@ static BIG_BYTES: [AtomicU64; 64] = [const { AtomicU64::new(0) }; 64];
 const BIG: usize = 32 << 20;
 
 /// A block of [`BIG`] bytes or more was made at `at`, or released there.
-fn big(at: *mut u8, size: usize, made: bool) {
+pub(crate) fn big(at: *mut u8, size: usize, made: bool) {
     if size < BIG {
         return;
     }
@@ -416,56 +418,6 @@ fn big_blocks() -> String {
     let text: Vec<String> = sizes.iter().map(|b| format!("{:.2}", *b as f64 / (1 << 20) as f64)).collect();
     if text.is_empty() { "none".into() } else { text.join(", ") }
 }
-
-/// The system's allocator with every block counted in [`OWN`] (two atomic
-/// additions per allocation and per release: diagnostics builds only).
-struct Counting;
-
-// SAFETY: every call goes to the system's allocator unchanged; only
-// counters are kept beside it.
-unsafe impl std::alloc::GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
-        // SAFETY: the caller's contract, passed on.
-        let at = unsafe { std::alloc::System.alloc(layout) };
-        if !at.is_null() {
-            own(layout.size(), true);
-            big(at, layout.size(), true);
-        }
-        at
-    }
-
-    unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
-        // SAFETY: the caller's contract, passed on.
-        let at = unsafe { std::alloc::System.alloc_zeroed(layout) };
-        if !at.is_null() {
-            own(layout.size(), true);
-            big(at, layout.size(), true);
-        }
-        at
-    }
-
-    unsafe fn dealloc(&self, at: *mut u8, layout: std::alloc::Layout) {
-        own(layout.size(), false);
-        big(at, layout.size(), false);
-        // SAFETY: the caller's contract, passed on.
-        unsafe { std::alloc::System.dealloc(at, layout) };
-    }
-
-    unsafe fn realloc(&self, at: *mut u8, layout: std::alloc::Layout, size: usize) -> *mut u8 {
-        // SAFETY: the caller's contract, passed on.
-        let moved = unsafe { std::alloc::System.realloc(at, layout, size) };
-        if !moved.is_null() {
-            own(layout.size(), false);
-            own(size, true);
-            big(at, layout.size(), false);
-            big(moved, size, true);
-        }
-        moved
-    }
-}
-
-#[global_allocator]
-static HEAP: Counting = Counting;
 
 #[cfg(test)]
 mod command_tests {

@@ -54,6 +54,8 @@ mod gpudetile;
 #[cfg(windows)]
 mod heap_marks;
 #[cfg(windows)]
+mod heapcount;
+#[cfg(windows)]
 mod host;
 /// The F1 settings menu is shown (`host/menu.rs`): the title gets no keyboard meanwhile
 /// (read by the input module).
@@ -109,6 +111,8 @@ mod sampled;
 #[cfg(windows)]
 pub mod shader_cache;
 #[cfg(windows)]
+mod memacct;
+#[cfg(windows)]
 mod memory;
 #[cfg(windows)]
 mod shadow;
@@ -153,6 +157,13 @@ pub fn switched(switch: &str) -> Option<bool> {
 #[cfg(all(windows, feature = "diagnostics"))]
 pub fn frame_phase() -> u32 {
     copystat::phase()
+}
+
+/// Adds a line to the memory lines `VICTORY_MEMORY_POOLS=1` logs every five seconds: `source` is
+/// called as they are made and returns the line, or nothing (the title's page pool, `victory-hle`).
+#[cfg(windows)]
+pub fn use_memory_line(source: fn() -> Option<String>) {
+    memacct::add_lines(source);
 }
 
 /// For a run of the title, not for the tools: the process on the cores with the larger
