@@ -16,7 +16,16 @@ questions and report problems there.
 
 ## Current status
 
-**Status as of 2026-12-05.** Seven frame-cost changes are on by default:
+**Status as of 2026-12-06, 22:30 UTC.** The title's 6.2 GB stream pool now
+gives memory back. It is kept as 1 MB pieces, and a piece the title has not used
+for 2 seconds goes back to Windows (`VICTORY_POOL_RECYCLE`, on by default; F1
+GIVE BACK FREE STREAM MEMORY turns it off). In 3 v 3 runs on an i9-13900K, an
+RTX 5090 and 32 GB, the pool held about 4.4 GB instead of 6.2 GB, and about
+2.1 to 2.3 GB more commit was left at the tightest point. There were no crashes.
+Frame time was the same in two of three sets. The third set was 0.7 to 1.3 ms
+slower per pair, which looks like run-to-run noise but is not proven.
+
+Status as of 2026-12-05: Seven frame-cost changes are on by default:
 unchanged CPU-written planes aren't uploaded again; retired objects are dropped
 on their own thread; a new table's descriptors are copied together; shorter
 float forms in shaders on NVIDIA cards; the frame-generation compositor is made
