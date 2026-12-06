@@ -116,14 +116,33 @@ struct Book {
 static BOOK: LazyLock<Mutex<Book>> = LazyLock::new(Default::default);
 
 /// How long a page went without an alias, by bucket.
-const GAPS: [(u128, &str); 6] = [
+const GAPS: [(u128, &str); 8] = [
     (0, "under 1 ms"),
     (1, "1-10 ms"),
     (10, "10-100 ms"),
     (100, "0.1-1 s"),
     (1000, "1-10 s"),
-    (10_000, "10 s and over"),
+    (10_000, "10-30 s"),
+    (30_000, "30-60 s"),
+    (60_000, "60 s and over"),
 ];
+
+/// Chunk sizes, in pages, whose wholly free MB the line gives: what a pool
+/// cut into sections of that size could give back now.
+const CHUNKS: [(usize, &str); 4] = [(16, "1 MB"), (64, "4 MB"), (256, "16 MB"), (1024, "64 MB")];
+
+/// The pages of the largest section checked.
+static SECTION_PAGES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// For each of [`CHUNKS`], the pages in chunks of which every page is free.
+pub(super) fn wholly_free(free: &[bool]) -> [usize; CHUNKS.len()] {
+    CHUNKS.map(|(size, _)| {
+        free.chunks_exact(size)
+            .filter(|c| c.iter().all(|&f| f))
+            .count()
+            * size
+    })
+}
 
 fn gap_class(ms: u128) -> usize {
     GAPS.iter().rposition(|&(from, _)| ms >= from).unwrap_or(0)
@@ -173,6 +192,7 @@ fn get(c: C) -> u64 {
 }
 
 fn timed_print(section: &Section, index: usize) -> Option<Print> {
+    SECTION_PAGES.fetch_max(section.pages, Relaxed);
     let t = Instant::now();
     let p = page_print(section, index);
     add(C::Nanos, t.elapsed().as_nanos() as u64);
@@ -275,13 +295,22 @@ pub(super) fn line() -> Option<String> {
     if !on() {
         return None;
     }
-    let free_now = BOOK
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .pages
-        .values()
-        .filter(|s| matches!(s, State::Free { .. }))
-        .count();
+    // A page is free here when its last alias went and none shows it yet;
+    // one never aliased is not (it may be about to be).
+    let (free_now, chunks) = {
+        let book = BOOK.lock().unwrap_or_else(|e| e.into_inner());
+        let id = book.pages.keys().next().map_or(0, |k| k.0);
+        let free: Vec<bool> = (0..SECTION_PAGES.load(Relaxed))
+            .map(|p| matches!(book.pages.get(&(id, p)), Some(State::Free { .. })))
+            .collect();
+        (free.iter().filter(|&&f| f).count(), wholly_free(&free))
+    };
+    let chunks = CHUNKS
+        .iter()
+        .zip(chunks)
+        .map(|(&(_, name), pages)| format!("{name} {} MB", (pages * PAGE) >> 20))
+        .collect::<Vec<_>>()
+        .join(", ");
     let gaps = |of: &[AtomicU64; GAPS.len()]| {
         GAPS.iter()
             .zip(of)
@@ -291,7 +320,7 @@ pub(super) fn line() -> Option<String> {
     };
     let prints = get(C::Prints).max(1);
     Some(format!(
-        "memory pools, are pool pages with no alias free (VICTORY_POOL_FREE_CHECK): last aliases unmapped {} pages ({} of them all zero), {} pages ({} MB) without an alias now; \
+        "memory pools, are pool pages with no alias free (VICTORY_POOL_FREE_CHECK): last aliases unmapped {} pages ({} of them all zero), {} pages ({} MB) without an alias now, in wholly free chunks of {chunks}; \
          shown again {}: changed while without an alias {}, unchanged all zero {}, unchanged with bytes {}; \
          of those unchanged with bytes, still unchanged when that alias went (old bytes used again) {}; of those changed, changed again while shown {}; \
          shown by an alias for the first time {}; \
@@ -348,6 +377,22 @@ mod tests {
         assert_eq!(GAPS[gap_class(10)].1, "10-100 ms");
         assert_eq!(GAPS[gap_class(999)].1, "0.1-1 s");
         assert_eq!(GAPS[gap_class(5000)].1, "1-10 s");
-        assert_eq!(GAPS[gap_class(1 << 40)].1, "10 s and over");
+        assert_eq!(GAPS[gap_class(10_000)].1, "10-30 s");
+        assert_eq!(GAPS[gap_class(45_000)].1, "30-60 s");
+        assert_eq!(GAPS[gap_class(1 << 40)].1, "60 s and over");
+    }
+
+    #[test]
+    fn wholly_free_chunks_are_counted() {
+        // 2048 pages: the first 1024 free, then 64 free pages at 1100..1164,
+        // which hold three whole 16-page chunks (1104..1152) and no larger.
+        let mut free = vec![false; 2048];
+        free[..1024].fill(true);
+        free[1100..1164].fill(true);
+        let [mb1, mb4, mb16, mb64] = wholly_free(&free);
+        assert_eq!(mb64, 1024);
+        assert_eq!(mb16, 1024);
+        assert_eq!(mb4, 1024, "1100..1164 holds no whole 64-page chunk");
+        assert_eq!(mb1, 1024 + 48);
     }
 }
