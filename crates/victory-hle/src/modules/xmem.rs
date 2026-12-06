@@ -32,6 +32,8 @@ use windows_sys::core::BOOL;
 
 use crate::{HleModule, hle_export};
 
+mod lazy_commit;
+
 const MIB: usize = 1 << 20;
 
 /// Whether we run under Wine (its ntdll exports `wine_get_version`).
@@ -242,6 +244,8 @@ pub extern "system" fn XMemVirtualQuery(
     let size = size_of::<MEMORY_BASIC_INFORMATION>();
     // A lazy view is committed memory to the title.
     materialize_for(address as usize, 1, Touch::TitleCall);
+    // So is a page of a pool committed on first touch (`VICTORY_POOL_LAZY_COMMIT`).
+    lazy_commit::commit_range(address as usize, 1);
     // SAFETY: the title passes room for the whole structure; the host
     // fails on a null one.
     unsafe {
@@ -406,11 +410,17 @@ struct Section {
     /// A view of the whole section, kept ([`Section::window`]); 0 if the
     /// host gave none.
     window: std::sync::OnceLock<usize>,
-    /// A bit per page: committed, as far as [`Section::window`] asked.
+    /// A bit per page: committed, as far as [`Section::window`] asked. Empty
+    /// for a section committed on first touch: its bits are the slot's
+    /// ([`Section::bits`]).
     committed: Box<[std::sync::atomic::AtomicU64]>,
     /// What the section's books say for the memory line
     /// (`VICTORY_MEMORY_POOLS=1`; counted always: a few atomic additions).
     counts: SectionCounts,
+    /// The slot of a section whose pages are committed when first touched,
+    /// not when a view of them is mapped (`VICTORY_POOL_LAZY_COMMIT=1`,
+    /// [`lazy_commit`]); `None`: committed when mapped, as before.
+    lazy: Option<usize>,
 }
 
 /// What a section holds, counted as pages are committed and views are
@@ -437,6 +447,27 @@ impl Section {
             self.counts.committed_pages.fetch_add(1, Ordering::Relaxed);
         }
     }
+
+    /// A bit per page: committed, as far as the books know. (A page is
+    /// committed when its bit is set; one committed by a way that keeps no
+    /// books may have none yet, and committing it again is harmless where
+    /// nobody has made it read-only, which the fault handler checks.)
+    fn bits(&self) -> &[std::sync::atomic::AtomicU64] {
+        match self.lazy {
+            Some(slot) => lazy_commit::bits(slot),
+            None => &self.committed,
+        }
+    }
+
+    /// Notes pages `index..index + n` committed, which a commit by a view of
+    /// ours (`View::map`) did.
+    fn mark_committed(&self, index: usize, n: usize) {
+        let bits = self.bits();
+        for p in index..(index + n).min(self.pages) {
+            let was = bits[p / 64].fetch_or(1 << (p % 64), Ordering::AcqRel);
+            self.committed_now(was >> (p % 64) & 1 != 0);
+        }
+    }
 }
 
 impl Section {
@@ -460,12 +491,21 @@ impl Section {
         }
         let base = *self.window.get_or_init(|| {
             // SAFETY: the whole of a section we own.
-            unsafe { MapViewOfFile(self.handle, FILE_MAP_WRITE, 0, 0, self.pages * PAGE) }.Value as usize
+            let at = unsafe { MapViewOfFile(self.handle, FILE_MAP_WRITE, 0, 0, self.pages * PAGE) }.Value as usize;
+            // A page of it that is touched before it is committed commits
+            // (the pages asked for below are committed first).
+            if let Some(slot) = self.lazy
+                && at != 0
+            {
+                lazy_commit::register(at, self.pages * PAGE, slot, 0);
+            }
+            at
         });
         if base == 0 {
             return None;
         }
-        let missing = |page: usize| self.committed[page / 64].load(Ordering::Acquire) >> (page % 64) & 1 == 0;
+        let bits = self.bits();
+        let missing = |page: usize| bits[page / 64].load(Ordering::Acquire) >> (page % 64) & 1 == 0;
         let mut page = index;
         while page < index + n {
             if !missing(page) {
@@ -480,7 +520,7 @@ impl Section {
                 return None;
             }
             for p in page..page + run {
-                let was = self.committed[p / 64].fetch_or(1 << (p % 64), Ordering::AcqRel);
+                let was = bits[p / 64].fetch_or(1 << (p % 64), Ordering::AcqRel);
                 self.committed_now(was >> (p % 64) & 1 != 0);
             }
             page += run;
@@ -492,10 +532,19 @@ impl Section {
 impl Section {
     /// Commits the pages from `index` on that a view at `base` shows, unless
     /// all of them are ([`lean`]): committed for one view is for all.
-    fn commit_shown(&self, index: usize, base: usize, len: usize) -> bool {
+    ///
+    /// `deferred`: the pages stay as they are, reserved until something
+    /// touches them ([`lazy_commit`]); the view's addresses are noted for
+    /// the fault handler already, which commits each page on its first
+    /// touch.
+    fn commit_shown(&self, index: usize, base: usize, len: usize, deferred: bool) -> bool {
         use std::sync::atomic::Ordering;
+        if deferred {
+            return true;
+        }
         let pages = index..(index + len / PAGE).min(self.pages);
-        let bit = |p: usize| (&self.committed[p / 64], 1 << (p % 64));
+        let bits = self.bits();
+        let bit = |p: usize| (&bits[p / 64], 1 << (p % 64));
         let done = || {
             pages.clone().all(|p| {
                 let (word, bit) = bit(p);
@@ -528,6 +577,9 @@ impl Drop for Section {
         if let Some(&base) = self.window.get()
             && base != 0
         {
+            if self.lazy.is_some() {
+                lazy_commit::unregister(base, self.pages * PAGE);
+            }
             // SAFETY: our view; whoever writes through it holds the section.
             unsafe {
                 UnmapViewOfFile(MEMORY_MAPPED_VIEW_ADDRESS {
@@ -568,9 +620,12 @@ struct SectionFigures {
 impl SectionFigures {
     fn of(section: &Section) -> SectionFigures {
         let c = &section.counts;
+        // (A section committed on first touch counts the pages its fault
+        // handler committed beside those written through its view.)
+        let by_touch = section.lazy.map_or(0, lazy_commit::committed_pages);
         SectionFigures {
             size: (section.pages * PAGE) as u64,
-            committed: c.committed_pages.load(Ordering::Relaxed) * PAGE as u64,
+            committed: (c.committed_pages.load(Ordering::Relaxed) + by_touch) * PAGE as u64,
             shown: c.shown.load(Ordering::Relaxed),
             shown_peak: c.shown_peak.load(Ordering::Relaxed),
             mapped: c.mapped.load(Ordering::Relaxed),
@@ -626,7 +681,12 @@ pub(crate) fn pool_line() -> Option<String> {
     let all: Vec<Arc<Section>> =
         SECTIONS.lock().unwrap_or_else(|e| e.into_inner()).iter().filter_map(|s| s.upgrade()).collect();
     let figures: Vec<SectionFigures> = all.iter().map(|s| SectionFigures::of(s)).collect();
-    pool_text(&figures, title_pool())
+    let mut line = pool_text(&figures, title_pool())?;
+    if let Some(lazy) = lazy_commit::line() {
+        line.push_str("; ");
+        line.push_str(&lazy);
+    }
+    Some(line)
 }
 
 /// The line: all sections together, the four largest one by one (the
@@ -799,6 +859,10 @@ impl Shown {
         let counts = &slice.section.counts;
         counts.shown.fetch_sub(len as u64, Ordering::Relaxed);
         counts.unmapped.fetch_add(len as u64, Ordering::Relaxed);
+        // No fault there is a first touch of a page of the section any more.
+        if slice.section.lazy.is_some() {
+            lazy_commit::unregister(base, len);
+        }
         if len / PAGE > SHORT {
             self.long.retain(|view| view.0 != base);
             return;
@@ -901,6 +965,13 @@ pub extern "system" fn XMemAllocatePhysicalPages(
     count: *mut usize,
     pages: *mut usize,
 ) -> BOOL {
+    allocate_physical_pages(flags, count, pages, None)
+}
+
+/// [`XMemAllocatePhysicalPages`]; `lazy`: whether the section's pages are
+/// committed on first touch (`None`: as `VICTORY_POOL_LAZY_COMMIT` says, by
+/// the section's size).
+fn allocate_physical_pages(flags: u64, count: *mut usize, pages: *mut usize, lazy: Option<bool>) -> BOOL {
     if count.is_null() || pages.is_null() {
         return 0;
     }
@@ -942,12 +1013,32 @@ pub extern "system" fn XMemAllocatePhysicalPages(
     // For the GPU side's in-place census: only a committed section can be
     // opened as a host heap.
     victory_gpu::title_memory_section(handle as usize, size as u64, on_wine());
+    // A big section may take no commit until its pages are touched
+    // (`VICTORY_POOL_LAZY_COMMIT=1`): the hooks of the GPU side are set
+    // before the first view is mapped, so that no fault of one is unheard.
+    let lazy = if lazy.unwrap_or_else(|| lazy_commit::wanted(size)) && !on_wine() {
+        lazy_commit::arm();
+        lazy_commit::take_slot(n)
+    } else {
+        None
+    };
+    if lazy.is_some() {
+        tracing::info!(
+            mb = size >> 20,
+            "XMemAllocatePhysicalPages: a section whose pages are committed when first touched, not when mapped (VICTORY_POOL_LAZY_COMMIT=1)"
+        );
+    }
     let section = Arc::new(Section {
         handle,
         pages: n,
         window: std::sync::OnceLock::new(),
-        committed: (0..n.div_ceil(64)).map(|_| std::sync::atomic::AtomicU64::new(0)).collect(),
+        committed: if lazy.is_some() {
+            Box::default()
+        } else {
+            (0..n.div_ceil(64)).map(|_| std::sync::atomic::AtomicU64::new(0)).collect()
+        },
         counts: SectionCounts::default(),
+        lazy,
     });
     register_section(&section);
     let mut table = page_table_mut();
@@ -1026,6 +1117,11 @@ impl View {
         if !commit(at.Value as usize, len) {
             tracing::warn!(error = %std::io::Error::last_os_error(), n, "physical pages not committed for a write");
             return None;
+        }
+        // (Only where the books are the fault handler's truth: a section
+        // committed on first touch.)
+        if slice.section.lazy.is_some() {
+            slice.section.mark_committed(slice.index, n);
         }
         Some(view)
     }
@@ -1410,6 +1506,11 @@ fn arrange(base: usize, pages: &[usize]) {
     let Some(section) = pages.first().and_then(|p| table.pages.get(p)).map(|s| s.section.clone()) else {
         return;
     };
+    // A page of a section committed on first touch is no more fresh for being
+    // uncommitted: it may be shown at an address already.
+    if section.lazy.is_some() {
+        return;
+    }
     if section.pages * PAGE < bytes
         || !pages.iter().all(|p| table.pages.get(p).is_some_and(|s| Arc::ptr_eq(&s.section, &section)))
     {
@@ -1425,7 +1526,7 @@ fn arrange(base: usize, pages: &[usize]) {
         }
         return;
     }
-    let fresh = |index: usize| section.committed[index / 64].load(Ordering::Acquire) >> (index % 64) & 1 == 0;
+    let fresh = |index: usize| section.bits()[index / 64].load(Ordering::Acquire) >> (index % 64) & 1 == 0;
     // Which number has which slice of the section.
     let mut owner: HashMap<usize, usize> = table
         .pages
@@ -2207,6 +2308,12 @@ fn show(base: usize, len: usize, slice: &Slice, own: bool) -> bool {
 
 /// [`show`]; `quiet`: a failure to map is not said.
 fn show_as(base: usize, len: usize, slice: &Slice, own: bool, quiet: bool) -> bool {
+    // A section committed on first touch: the view's addresses are noted as
+    // its pages' before the view exists, so that no fault of the title's in
+    // it, from the moment it does, goes unheard ([`lazy_commit::fault`]);
+    // its pages are then left reserved. Where they cannot be noted they are
+    // committed now, as for any other.
+    let deferred = slice.section.lazy.is_some_and(|slot| lazy_commit::register(base, len, slot, slice.index));
     let map_view = || {
         // SAFETY: maps the section over a placeholder; acts only on one.
         counted(Call::Map, || unsafe {
@@ -2229,6 +2336,9 @@ fn show_as(base: usize, len: usize, slice: &Slice, own: bool, quiet: bool) -> bo
         view = map_view();
     }
     if view.Value as usize != base {
+        if deferred {
+            lazy_commit::unregister(base, len);
+        }
         if quiet {
             return false;
         }
@@ -2240,7 +2350,7 @@ fn show_as(base: usize, len: usize, slice: &Slice, own: bool, quiet: bool) -> bo
         );
         return false;
     }
-    if !slice.section.commit_shown(slice.index, base, len) {
+    if !slice.section.commit_shown(slice.index, base, len, deferred) {
         // SAFETY: the view just mapped, back to a placeholder.
         unsafe { UnmapViewOfFile2(GetCurrentProcess(), view, MEM_PRESERVE_PLACEHOLDER) };
         return false;
@@ -2992,6 +3102,8 @@ extern "system" fn title_virtual_free(address: *mut c_void, size: usize, kind: u
 extern "system" fn title_virtual_query(address: *const c_void, out: *mut MEMORY_BASIC_INFORMATION, size: usize) -> usize {
     use windows_sys::Win32::System::Memory::VirtualQuery;
     materialize_for(address as usize, 1, Touch::TitleCall);
+    // And a page of a pool is committed when the title asks about it (`VICTORY_POOL_LAZY_COMMIT`).
+    lazy_commit::commit_range(address as usize, 1);
     // SAFETY: the title's own arguments.
     unsafe { VirtualQuery(address, out, size) }
 }
@@ -3000,6 +3112,7 @@ extern "system" fn title_virtual_query(address: *const c_void, out: *mut MEMORY_
 extern "system" fn title_virtual_protect(address: *const c_void, size: usize, protect: u32, old: *mut u32) -> BOOL {
     use windows_sys::Win32::System::Memory::VirtualProtect;
     materialize_for(address as usize, size, Touch::TitleCall);
+    lazy_commit::commit_protected(address as usize, size);
     // SAFETY: the title's own arguments.
     unsafe { VirtualProtect(address, size, protect, old) }
 }
@@ -3007,7 +3120,7 @@ extern "system" fn title_virtual_protect(address: *const c_void, size: usize, pr
 pub(crate) fn module() -> HleModule {
     // (Asked of the environment here, not of [`soft_views`], which says what
     // it does to a log that is not open yet.)
-    let soft = std::env::var_os("VICTORY_SOFT_VIEWS").is_some_and(|v| v != "0");
+    let soft = std::env::var_os("VICTORY_SOFT_VIEWS").is_some_and(|v| v != "0") || lazy_commit::on();
     let asks = [
         crate::HleExport { name: "VirtualQuery", address: title_virtual_query as *const () as usize },
         crate::HleExport { name: "VirtualProtect", address: title_virtual_protect as *const () as usize },
@@ -4085,5 +4198,119 @@ mod tests {
         assert!(page_window(&[a[0], b[0]], 0, PAGE).is_some());
         assert_eq!(XMemFreePhysicalPages(3, a.as_ptr()), 1);
         assert_eq!(XMemFreePhysicalPages(1, b.as_ptr()), 1);
+    }
+
+    /// `n` pages of a section committed on first touch, whatever its size
+    /// (`VICTORY_POOL_LAZY_COMMIT` is not asked of the environment here).
+    fn allocate_lazy(n: usize) -> Vec<usize> {
+        let (mut pages, mut given) = (vec![0; n], n);
+        assert_eq!(allocate_physical_pages(0, &mut given, pages.as_mut_ptr(), Some(true)), 1);
+        assert_eq!(given, n);
+        pages
+    }
+
+    /// What the host says of the memory at `at`, not what the title is told
+    /// (which commits the page it is asked about).
+    fn host_state(at: *const c_void) -> u32 {
+        use windows_sys::Win32::System::Memory::VirtualQuery;
+        // SAFETY: plain data; zero is a valid value.
+        let mut info: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
+        // SAFETY: a valid out pointer of the right size.
+        assert_ne!(unsafe { VirtualQuery(at, &mut info, size_of_val(&info)) }, 0);
+        info.State
+    }
+
+    fn reserve_pages(n: usize) -> *mut c_void {
+        let at = XMemVirtualAlloc(std::ptr::null_mut(), n * PAGE, MEM_RESERVE | PAGES_64K, 0, PAGE_READWRITE);
+        assert!(!at.is_null());
+        at
+    }
+
+    /// The point of `VICTORY_POOL_LAZY_COMMIT`: pages mapped of such a
+    /// section take no commit; the first touch of a page, a read or a
+    /// write, commits that page alone (the fault handler of the GPU side
+    /// asks the books of [`lazy_commit`]) and finds it zero; the commit is
+    /// the section's, so a second view shows it without a fault; and
+    /// unmapping a view forgets its addresses.
+    #[test]
+    fn a_page_of_a_lazy_pool_is_committed_by_its_first_touch() {
+        let pages = allocate_lazy(4);
+        let section = page_table().pages.get(&pages[0]).cloned().expect("known page").section.clone();
+        assert!(section.lazy.is_some());
+        let (a, b) = (reserve_pages(4), reserve_pages(4));
+        let at = |p: *mut c_void, page: usize| p.wrapping_byte_add(page * PAGE);
+        assert_eq!(XMemMapPhysicalPages(a, 4, pages.as_ptr()), a);
+        assert_eq!(XMemMapPhysicalPages(b, 4, pages.as_ptr()), b);
+        let figures = || SectionFigures::of(&section).committed;
+        assert_eq!(figures(), 0, "mapped, and nothing committed");
+        assert!((0..4).all(|k| lazy_commit::noted(at(a, k) as usize) && lazy_commit::noted(at(b, k) as usize)));
+        assert!((0..4).all(|k| host_state(at(a, k)) == MEM_RESERVE));
+
+        // A read of page 1 through `a` faults, commits page 1, and reads zero.
+        // SAFETY: the page is reserved; the handler commits it.
+        assert_eq!(unsafe { at(a, 1).cast::<u8>().add(5).read_volatile() }, 0);
+        assert_eq!(figures(), PAGE as u64);
+        assert_eq!((host_state(at(a, 0)), host_state(at(a, 1)), host_state(at(a, 2))), (MEM_RESERVE, MEM_COMMIT, MEM_RESERVE));
+        // A write to page 3 commits it, and `b` shows the byte and the commit.
+        // SAFETY: as above.
+        unsafe { at(a, 3).cast::<u8>().write_volatile(9) };
+        assert_eq!(figures(), 2 * PAGE as u64);
+        assert_eq!(host_state(at(b, 3)), MEM_COMMIT);
+        // SAFETY: committed now.
+        assert_eq!(unsafe { at(b, 3).cast::<u8>().read_volatile() }, 9);
+        assert!(lazy_commit::line().is_some_and(|l| l.contains("committed by")));
+
+        // Unmapped, a view is no more noted; the other still is.
+        XMemMapPhysicalPages(a, 4, std::ptr::null());
+        assert!((0..4).all(|k| !lazy_commit::noted(at(a, k) as usize) && lazy_commit::noted(at(b, k) as usize)));
+        assert_eq!(figures(), 2 * PAGE as u64, "the commit stays");
+        assert_eq!(XMemFreePhysicalPages(4, pages.as_ptr()), 1);
+    }
+
+    /// What raises no fault commits first: the title's own questions about
+    /// pages, the writes of DirectStorage (through the section's window),
+    /// and a range asked for by the kernel's writes. A page committed so is
+    /// never committed again by a touch (which would undo a guard).
+    #[test]
+    fn what_raises_no_fault_commits_a_lazy_pool_first() {
+        let pages = allocate_lazy(6);
+        let section = page_table().pages.get(&pages[0]).cloned().expect("known page").section.clone();
+        let a = reserve_pages(6);
+        let at = |page: usize| a.wrapping_byte_add(page * PAGE);
+        assert_eq!(XMemMapPhysicalPages(a, 6, pages.as_ptr()), a);
+        let figures = || SectionFigures::of(&section).committed;
+        assert_eq!(figures(), 0);
+
+        // The title asks about page 0.
+        assert_eq!(query(at(0)).host.State, MEM_COMMIT);
+        assert_eq!(figures(), PAGE as u64);
+        // A write of DirectStorage's into page 2 is seen through the view.
+        assert!(write_physical(&pages[2..], 1, &[7]));
+        assert_eq!(host_state(at(2)), MEM_COMMIT);
+        // SAFETY: committed by the write.
+        assert_eq!(unsafe { at(2).cast::<u8>().add(1).read_volatile() }, 7);
+        assert_eq!(figures(), 2 * PAGE as u64);
+        // A range from the middle of page 3 to the middle of page 4.
+        lazy_commit::commit_range(at(3) as usize + PAGE / 2, PAGE);
+        assert_eq!((host_state(at(3)), host_state(at(4)), host_state(at(5))), (MEM_COMMIT, MEM_COMMIT, MEM_RESERVE));
+        assert_eq!(figures(), 4 * PAGE as u64);
+        // Again: nothing more, and what is committed is left as it is.
+        lazy_commit::commit_range(at(2) as usize, 3 * PAGE);
+        assert_eq!(figures(), 4 * PAGE as u64);
+        assert_eq!(XMemFreePhysicalPages(6, pages.as_ptr()), 1);
+    }
+
+    /// A section that is not asked to be lazy is committed when mapped, and
+    /// no view of it is noted.
+    #[test]
+    fn a_section_not_asked_to_be_lazy_is_committed_when_mapped() {
+        let pages = allocate(2);
+        let section = page_table().pages.get(&pages[0]).cloned().expect("known page").section.clone();
+        assert!(section.lazy.is_none());
+        let a = reserve_pages(2);
+        assert_eq!(XMemMapPhysicalPages(a, 2, pages.as_ptr()), a);
+        assert_eq!(host_state(a), MEM_COMMIT);
+        assert!(!lazy_commit::noted(a as usize));
+        assert_eq!(XMemFreePhysicalPages(2, pages.as_ptr()), 1);
     }
 }

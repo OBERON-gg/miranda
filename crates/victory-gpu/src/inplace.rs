@@ -622,6 +622,10 @@ fn stretch_in(views: &BTreeMap<usize, (usize, usize, u64)>, at: usize, len: usiz
 /// `crate::watch::title_memory_reading`: until it lets go the title sees
 /// the same pages at `at`.
 pub(crate) fn beside(at: usize, len: usize) -> Option<usize> {
+    // A pool the runtime commits on first touch (`VICTORY_POOL_LAZY_COMMIT`)
+    // has pages that are not committed yet: reads and writes through our own
+    // view would fault there, where nothing makes them real.
+    crate::watch::pool_commit(at, len);
     let known = {
         let v = views();
         let Cover::Run(section, offset) = cover_in(&v.views, at, len) else {
@@ -658,6 +662,8 @@ pub(crate) fn beside(at: usize, len: usize) -> Option<usize> {
 /// in no view of a section, or in very many. While the caller holds
 /// `crate::watch::title_memory_reading`.
 pub(crate) fn beside_page(page: usize) -> Option<(usize, [usize; 8])> {
+    // As in [`beside`]: the page is committed before our view of it is used.
+    crate::watch::pool_commit(page, K64);
     for asked in [false, true] {
         {
             let v = views();
