@@ -69,6 +69,11 @@ pub enum Cat {
     /// DirectStorage's request written through a buffer and copied in
     /// (bytes, and the time of the buffer and the copy).
     DsBuffer,
+    /// Why a DirectStorage request had no window: its pages lie in more than
+    /// one chunk of a pool (bytes: the request), or are not consecutive pages of
+    /// one section.
+    DsSpanning,
+    DsSplit,
     /// The title's `VirtualQuery` and `VirtualProtect`, as the runtime's
     /// hooks answer them.
     HookQuery,
@@ -84,7 +89,7 @@ pub enum Cat {
 }
 
 /// How many causes there are.
-pub const CATS: usize = 29;
+pub const CATS: usize = 31;
 
 const _: () = assert!(Cat::SwapClose as usize + 1 == CATS);
 

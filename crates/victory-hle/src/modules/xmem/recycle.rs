@@ -56,7 +56,7 @@ use windows_sys::Win32::System::Memory::{
 };
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
-use super::{PAGE, SECTIONS, SHOWN, Section, create_section, lazy_commit, physical, soft_view_at};
+use super::{PAGE, SECTIONS, SHOWN, Section, create_section, lazy_commit, soft_view_at};
 use victory_gpu::blame::{self, Cat};
 
 /// Whether the pool is recycled (`VICTORY_POOL_RECYCLE=1`).
@@ -265,14 +265,16 @@ pub(super) fn over(candidates: &[Arc<Section>], after: u64) -> usize {
     if candidates.is_empty() {
         return 0;
     }
-    let began = Instant::now();
     // Known to `victory_gpu::blame` from here to the end: a thread that waits
     // meanwhile is counted as waiting behind the recycler.
     let _recycling = blame::Recycling::begin();
     // As the title's mapping calls take them: what reads title memory in
     // place waits, and the views.
     let changing = victory_gpu::title_memory_remapping();
-    let mut views = physical();
+    let mut views = super::physical_at(super::Site::Recycler);
+    // The time the locks are held, and the budget of it, count from here (not
+    // from the wait for them, which is counted apart).
+    let began = Instant::now();
     let (mut swapped, mut told) = (0, Vec::new());
     for section in candidates {
         if began.elapsed() > BUDGET {
@@ -601,7 +603,8 @@ pub(super) fn blame_line() -> Option<String> {
          {} by the title's VirtualProtect, {} by DirectStorage's writes, {} by its windows, {} by other views of ours; the threads that paid most: {}; \
          views of ours made again: {} windows of chunks, {} whole views beside the title's (the search for one: {} calls, {} timed, {:.2} us each, {} such views now); \
          writes beside the title's view refused because the range lay in more than one section: {} ({} MB); \
-         DirectStorage written through a buffer: {} ({} MB, the buffer and the copy {:.1} ms); \
+         DirectStorage written through a buffer: {} ({} MB, the buffer and the copy {:.1} ms), of which no window because the pages lie in more than one chunk: {} requests ({} MB), because they are not consecutive pages of one section: {} ({} MB); \
+         waits for the views' lock by who waited and what held it: {}; \
          the title's VirtualQuery {} and VirtualProtect {} through our hooks; \
          what a swap spends with the locks held: new section {:.1} ms, views of the title mapped again {:.1} ms, our window {:.1} ms, the GPU side told {:.1} ms, old handle closed {:.1} ms (the commit goes back there); \
          the process: {kernel:.1} s in the kernel, {user:.1} s out of it, {faults} page faults",
@@ -641,6 +644,11 @@ pub(super) fn blame_line() -> Option<String> {
         blame::figures(Cat::DsBuffer)[0],
         mb(Cat::DsBuffer),
         ms(Cat::DsBuffer),
+        blame::figures(Cat::DsSpanning)[0],
+        mb(Cat::DsSpanning),
+        blame::figures(Cat::DsSplit)[0],
+        mb(Cat::DsSplit),
+        super::waits_text(),
         text(Cat::HookQuery),
         text(Cat::HookProtect),
         ms(Cat::SwapCreate),

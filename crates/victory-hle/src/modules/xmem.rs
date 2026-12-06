@@ -10,7 +10,7 @@
 use std::alloc::{Layout, alloc, dealloc};
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use windows_sys::Win32::Foundation::{
@@ -1324,27 +1324,122 @@ pub(crate) fn stream_notice() -> bool {
 /// those take (the host maps, commits and unmaps under it).
 static PHYSICAL: LazyLock<Mutex<Physical>> = LazyLock::new(Default::default);
 
+/// Who takes the views' lock ([`physical`]): for the counts of who waits
+/// behind whom ([`WAITS`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u8)]
+#[allow(
+    dead_code,
+    reason = "Nobody is a column of the line, Other is the tests'"
+)]
+pub(crate) enum Site {
+    /// Nothing holds it.
+    Nobody = 0,
+    /// The title's `XMemMapPhysicalPages`.
+    MapPages,
+    /// One page-mapping copy of the GPU side ([`alias_as`]), and a batch of
+    /// them ([`map_aliases`]).
+    Alias,
+    Aliases,
+    /// The title's `XMemMapPhysicalPagesScatter` side by side.
+    Scatter,
+    /// A view in the books made real ([`materialize_for`]) by a fault, by
+    /// the GPU side asking ahead of a touch, by a call of the title's.
+    Fault,
+    Asked,
+    TitleCall,
+    /// The recycler.
+    Recycler,
+    /// Anything else (tests).
+    Other,
+}
+
+const SITES: usize = 10;
+
+impl Site {
+    fn name(index: usize) -> &'static str {
+        [
+            "nobody",
+            "XMemMapPhysicalPages",
+            "a page-mapping copy",
+            "a batch of page-mapping copies",
+            "a scatter",
+            "a fault making a view real",
+            "the GPU side making a view real",
+            "a call of the title's making a view real",
+            "the recycler",
+            "other",
+        ][index.min(SITES - 1)]
+    }
+}
+
+/// What holds [`PHYSICAL`] now ([`Site`]), for whoever finds it taken.
+static HOLDER: AtomicU8 = AtomicU8::new(0);
+
+/// Waits for [`PHYSICAL`], by who waited (row) and who held it (column): how
+/// many and the nanoseconds.
+static WAITS: [[[AtomicU64; 2]; SITES]; SITES] =
+    [const { [const { [const { AtomicU64::new(0) }; 2] }; SITES] }; SITES];
+
+#[cfg(test)]
 fn physical() -> Held {
+    physical_at(Site::Other)
+}
+
+fn physical_at(site: Site) -> Held {
     use victory_gpu::blame::{Cat, Who, note, who};
     let guard = match PHYSICAL.try_lock() {
         Ok(guard) => guard,
         Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
         // Waited for: counted by who waits (the recycler's own wait, another
-        // thread's while a pass was under way, any other), and the thread.
+        // thread's while a pass was under way, any other), and the thread;
+        // and by what was holding it when it was found taken.
         Err(std::sync::TryLockError::WouldBlock) => {
             let cat = match who() {
                 Who::Recycler => Cat::PhysicalRecycler,
                 Who::Behind => Cat::PhysicalBehind,
                 Who::Other => Cat::PhysicalOther,
             };
+            let holder = HOLDER.load(Ordering::Relaxed) as usize;
             let began = std::time::Instant::now();
             let guard = PHYSICAL.lock().unwrap_or_else(|e| e.into_inner());
-            note(cat, began.elapsed().as_nanos() as u64);
+            let ns = began.elapsed().as_nanos() as u64;
+            note(cat, ns);
+            let by = &WAITS[site as usize][holder.min(SITES - 1)];
+            by[0].fetch_add(1, Ordering::Relaxed);
+            by[1].fetch_add(ns, Ordering::Relaxed);
             guard
         }
     };
+    HOLDER.store(site as u8, Ordering::Relaxed);
     HOLDING.set(true);
     Held(guard)
+}
+
+/// The waits for the views' lock that were counted, by who waited and who
+/// held it: "a behind b: n (ms)".
+pub(crate) fn waits_text() -> String {
+    let mut parts = Vec::new();
+    for waiter in 0..SITES {
+        for holder in 0..SITES {
+            let [n, ns] = WAITS[waiter][holder]
+                .each_ref()
+                .map(|c| c.load(Ordering::Relaxed));
+            if n > 0 {
+                parts.push(format!(
+                    "{} behind {}: {n} ({:.1} ms)",
+                    Site::name(waiter),
+                    Site::name(holder),
+                    ns as f64 / 1e6
+                ));
+            }
+        }
+    }
+    if parts.is_empty() {
+        "none".to_owned()
+    } else {
+        parts.join("; ")
+    }
 }
 
 thread_local! {
@@ -1371,6 +1466,7 @@ impl std::ops::DerefMut for Held {
 
 impl Drop for Held {
     fn drop(&mut self) {
+        HOLDER.store(0, Ordering::Relaxed);
         HOLDING.set(false);
     }
 }
@@ -1822,10 +1918,16 @@ impl PageWindow {
 pub(crate) fn page_window(pages: &[usize], offset: usize, len: usize) -> Option<PageWindow> {
     let runs = runs(pages, offset, len)?;
     let [(slice, n)] = runs.as_slice() else {
+        use victory_gpu::blame::{Cat, note, note_bytes};
         if runs.len() > 1 && runs.iter().all(|(slice, _)| slice.section.chunked) {
             // Pages of one allocation that lie in several chunks of a pool
             // are no one stretch of memory: written through a buffer.
             recycle::count(recycle::Stat::SpanningWindows, 1);
+            note(Cat::DsSpanning, 0);
+            note_bytes(Cat::DsSpanning, len as u64);
+        } else if runs.len() > 1 {
+            note(Cat::DsSplit, 0);
+            note_bytes(Cat::DsSplit, len as u64);
         }
         return None;
     };
@@ -2251,7 +2353,7 @@ fn map_pages(address: *mut c_void, n: usize, pages: *const usize, lazy: bool) ->
     // the views, as everywhere: a reader that holds it may fault into a
     // lazy view and need the views to make it real ([`materialize`]).
     let _changing = victory_gpu::title_memory_remapping();
-    let mut physical = physical();
+    let mut physical = physical_at(Site::MapPages);
     if let Some(costed) = &mut costed {
         costed.waited = costed.started.elapsed().as_nanos() as u64;
     }
@@ -2376,7 +2478,7 @@ fn alias_as(to: u64, from: u64, len: u64, runs_in_one: bool, lazy: bool) -> bool
     // As in `XMemMapPhysicalPages`: no read in place meets the gap (taken
     // before the views, as there).
     let _changing = victory_gpu::title_memory_remapping();
-    let mut physical = physical();
+    let mut physical = physical_at(Site::Alias);
     unmap(&mut physical, to, len);
     if from == 0 {
         return true;
@@ -2547,7 +2649,7 @@ pub fn map_aliases(ranges: &[(u64, u64, u64)]) -> bool {
     while at < pages.len() {
         let _busy = Busy::begin();
         let _changing = victory_gpu::title_memory_remapping();
-        let mut physical = physical();
+        let mut physical = physical_at(Site::Aliases);
         let mut ops: Vec<Op> = Vec::new();
         let mut touched = std::collections::HashSet::new();
         for &(to, from) in &pages[at..] {
@@ -2577,7 +2679,7 @@ fn scatter(wanted: &[(usize, usize)]) -> bool {
         let mut costed = Costed::begin(None);
         let mut ops: Vec<Op> = Vec::new();
         let _changing = victory_gpu::title_memory_remapping();
-        let mut physical = physical();
+        let mut physical = physical_at(Site::Scatter);
         if let Some(costed) = &mut costed {
             costed.waited = costed.started.elapsed().as_nanos() as u64;
         }
@@ -3724,7 +3826,11 @@ fn materialize_for(at: usize, len: usize, touch: Touch) -> bool {
     if HOLDING.get() {
         return false;
     }
-    let physical = physical();
+    let physical = physical_at(match touch {
+        Touch::Fault(_) => Site::Fault,
+        Touch::Asked => Site::Asked,
+        Touch::TitleCall => Site::TitleCall,
+    });
     let bases = overlapping(&LAZY.read().unwrap_or_else(|e| e.into_inner()));
     let mut all = !bases.is_empty();
     for base in bases {
@@ -5698,6 +5804,23 @@ mod tests {
         drop(held);
         waiter.join().unwrap();
         assert!(figures(Cat::PhysicalOther)[0] > other[0]);
+    }
+
+    /// A wait for the views' lock is counted by what waited and what held it.
+    #[test]
+    fn a_wait_for_the_views_lock_names_who_held_it() {
+        let held = physical_at(Site::Scatter);
+        let waiter = std::thread::spawn(|| {
+            let _views = physical_at(Site::Asked);
+        });
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        drop(held);
+        waiter.join().unwrap();
+        let text = waits_text();
+        assert!(
+            text.contains("the GPU side making a view real behind a scatter"),
+            "{text}"
+        );
     }
 
     /// The memory lines of costs name what they count, with and without recycling.
