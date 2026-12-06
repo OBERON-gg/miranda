@@ -258,11 +258,24 @@ thread_local! {
     /// Whether the pipeline this thread makes has static samplers
     /// ([`with_static_samplers`]).
     static STATIC_SAMPLERS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The places of the static samplers of the pipeline this thread makes,
+    /// where it may go to the library with them: in its name ([`name`]).
+    static PLACES: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
+
+/// Pipelines with static samplers since the start: kept from the library
+/// because their samplers' places may differ, and loaded from or made for the
+/// library with their places in their names (`VICTORY_LIBRARY_STATIC_SAMPLERS=primed`).
+pub(crate) static SAMPLERS_SKIPPED: AtomicU64 = AtomicU64::new(0);
+pub(crate) static SAMPLERS_LOADED: AtomicU64 = AtomicU64::new(0);
+pub(crate) static SAMPLERS_STORED: AtomicU64 = AtomicU64::new(0);
 
 /// The pipelines this thread makes while the guard lives have static
 /// samplers (`samplers`): they are made, never loaded from or stored in the
-/// library, unless `VICTORY_LIBRARY_STATIC_SAMPLERS=1`.
+/// library, unless `VICTORY_LIBRARY_STATIC_SAMPLERS` says otherwise: `1`, all
+/// of them go there (as before 2026-11-26); `primed`, those whose samplers
+/// all hold the same places in every process (`places`, from
+/// `samplers::primed_places`) go there with those places in their names.
 ///
 /// Why: the card's driver (NVIDIA, 4070 SUPER) keeps static samplers in a
 /// table of its own and puts their places in that table into the compiled
@@ -279,31 +292,67 @@ thread_local! {
 /// run, the image was smooth). Every loaded pipeline with static samplers
 /// may read through another one's: other filters, address modes, levels
 /// and comparisons.
-/// shortcut: they are compiled every run (the driver's own cache on disk
-/// makes that quick); a fixed order of static samplers made before any
-/// pipeline would let the library keep them again.
-pub(crate) fn with_static_samplers(samplers: bool) -> StaticSamplers {
-    StaticSamplers(STATIC_SAMPLERS.replace(samplers && !static_samplers_kept()))
+/// shortcut: they are compiled every run, and the driver's own cache on disk
+/// does not always find them: in the long runs of 2026-12-05 the waits for
+/// such pipelines were most of the frames over 250 ms.
+///
+/// The samplers `samplers::prime` makes first, in the order of the cache's
+/// list, hold their places in every process: a pipeline stored with them and
+/// loaded in another process that made the same samplers first reads through
+/// its own (`lut3d_probe` on an RTX 5090, driver 621.24, 2026-12-05: stored and
+/// loaded with the same ten samplers made first, 56 of 56 samples filtered;
+/// stored with none and loaded with ten first, 56 of 56 table entries).
+/// With `primed`, such a pipeline's places are in its name, so it is found
+/// only where they are the same.
+pub(crate) fn with_static_samplers(samplers: bool, places: Option<String>) -> StaticSamplers {
+    let kept = samplers
+        && match static_samplers_kept() {
+            KeptSamplers::None => false,
+            KeptSamplers::Primed => places.is_some(),
+            KeptSamplers::All => true,
+        };
+    if samplers && !kept {
+        SAMPLERS_SKIPPED.fetch_add(1, Ordering::Relaxed);
+    }
+    let text = places.filter(|_| kept).unwrap_or_default();
+    StaticSamplers(STATIC_SAMPLERS.replace(samplers && !kept), PLACES.replace(text))
 }
 
 /// While it lives, the pipelines this thread makes skip the library if they
-/// have static samplers ([`with_static_samplers`]); the setting before it
-/// comes back when it is dropped.
-pub(crate) struct StaticSamplers(bool);
+/// have static samplers that may not go there ([`with_static_samplers`]);
+/// the settings before it come back when it is dropped.
+pub(crate) struct StaticSamplers(bool, String);
 
 impl Drop for StaticSamplers {
     fn drop(&mut self) {
         STATIC_SAMPLERS.set(self.0);
+        PLACES.replace(std::mem::take(&mut self.1));
     }
 }
 
-/// `VICTORY_LIBRARY_STATIC_SAMPLERS=1`: pipelines with static samplers are
-/// loaded from and stored in the library too, as before.
-fn static_samplers_kept() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| {
-        std::env::var_os("VICTORY_LIBRARY_STATIC_SAMPLERS").is_some_and(|v| v == "1")
-    })
+/// Which pipelines with static samplers go to the library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum KeptSamplers {
+    /// None (unset): they are made in every run.
+    None,
+    /// `primed`: those whose samplers were all made first, in the list's order.
+    Primed,
+    /// `1`: all of them, as before 2026-11-26.
+    All,
+}
+
+/// `VICTORY_LIBRARY_STATIC_SAMPLERS`: see [`KeptSamplers`].
+fn static_samplers_kept() -> KeptSamplers {
+    static ON: OnceLock<KeptSamplers> = OnceLock::new();
+    *ON.get_or_init(|| kept_samplers(std::env::var("VICTORY_LIBRARY_STATIC_SAMPLERS").ok().as_deref()))
+}
+
+fn kept_samplers(value: Option<&str>) -> KeptSamplers {
+    match value.map(str::trim) {
+        Some("1") => KeptSamplers::All,
+        Some("primed") => KeptSamplers::Primed,
+        _ => KeptSamplers::None,
+    }
 }
 
 /// Names the pipeline this thread makes next.
@@ -577,6 +626,15 @@ pub(crate) fn name(kind: &str, root: &[u8], code: &[&[u8]], state: &str) -> Stri
         h.update(&(part.len() as u64).to_le_bytes());
         h.update(part);
     }
+    // The static samplers' places, where the pipeline goes to the library
+    // with them (nothing is added for the others: their names stay as they were).
+    PLACES.with(|p| {
+        let p = p.borrow();
+        if !p.is_empty() {
+            h.update(&(p.len() as u64).to_le_bytes());
+            h.update(p.as_bytes());
+        }
+    });
     h.finalize().to_hex()[..32].to_owned()
 }
 
@@ -605,6 +663,9 @@ pub(crate) fn pipeline(
     let refused = match loaded {
         Ok(pso) => {
             LOADED.fetch_add(1, Ordering::Relaxed);
+            if PLACES.with(|p| !p.borrow().is_empty()) {
+                SAMPLERS_LOADED.fetch_add(1, Ordering::Relaxed);
+            }
             note_live(&wide, &pso);
             crate::host::trail(|| {
                 let label = LABEL.with(|l| l.borrow().clone());
@@ -620,6 +681,9 @@ pub(crate) fn pipeline(
         create()?
     };
     MADE.fetch_add(1, Ordering::Relaxed);
+    if PLACES.with(|p| !p.borrow().is_empty()) {
+        SAMPLERS_STORED.fetch_add(1, Ordering::Relaxed);
+    }
     crate::host::trail(|| {
         let label = LABEL.with(|l| l.borrow().clone());
         format!(
@@ -808,6 +872,9 @@ pub(crate) fn save(now: bool) {
             made = MADE.load(Ordering::Relaxed),
             loaded = LOADED.load(Ordering::Relaxed),
             started_early = EARLY.load(Ordering::Relaxed),
+            static_samplers_skipped = SAMPLERS_SKIPPED.load(Ordering::Relaxed),
+            static_samplers_loaded = SAMPLERS_LOADED.load(Ordering::Relaxed),
+            static_samplers_stored = SAMPLERS_STORED.load(Ordering::Relaxed),
             "host pipeline library saved"
         ),
         Err(e) => tracing::warn!(error = %e, "host pipeline library not saved"),
@@ -1191,7 +1258,7 @@ mod tests {
     fn pipelines_with_static_samplers_skip_the_library() {
         let looked = std::cell::Cell::new(false);
         {
-            let _guard = with_static_samplers(true);
+            let _guard = with_static_samplers(true, None);
             let made = pipeline(
                 "with static samplers",
                 |_, _| {
@@ -1203,12 +1270,40 @@ mod tests {
             assert!(made.is_err());
             assert!(!looked.get(), "the library was asked");
             {
-                let _inner = with_static_samplers(false);
+                let _inner = with_static_samplers(false, None);
                 assert!(!STATIC_SAMPLERS.get());
             }
             assert!(STATIC_SAMPLERS.get());
         }
         assert!(!STATIC_SAMPLERS.get());
+    }
+
+    #[test]
+    fn the_switch_reads_its_three_settings() {
+        assert_eq!(kept_samplers(None), KeptSamplers::None);
+        assert_eq!(kept_samplers(Some("0")), KeptSamplers::None);
+        assert_eq!(kept_samplers(Some("")), KeptSamplers::None);
+        assert_eq!(kept_samplers(Some("1")), KeptSamplers::All);
+        assert_eq!(kept_samplers(Some("primed")), KeptSamplers::Primed);
+        assert_eq!(kept_samplers(Some(" primed ")), KeptSamplers::Primed);
+    }
+
+    /// The places go into the name only while the guard that kept them
+    /// lives, and other places give another name.
+    #[test]
+    fn places_name_other_pipelines() {
+        let plain = name("graphics", b"root", &[b"vs", b"ps"], "state");
+        let at = |places: &str| {
+            let _guard = StaticSamplers(STATIC_SAMPLERS.replace(false), PLACES.replace(places.to_owned()));
+            name("graphics", b"root", &[b"vs", b"ps"], "state")
+        };
+        let a = at("static samplers at [0, 3] after 00");
+        assert_ne!(a, plain);
+        assert_eq!(a, at("static samplers at [0, 3] after 00"));
+        assert_ne!(a, at("static samplers at [1, 3] after 00"));
+        assert_ne!(a, at("static samplers at [0, 3] after 01"));
+        // Given back when the guard went.
+        assert_eq!(plain, name("graphics", b"root", &[b"vs", b"ps"], "state"));
     }
 
     #[test]

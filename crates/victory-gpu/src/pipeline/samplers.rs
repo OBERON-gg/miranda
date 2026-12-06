@@ -29,7 +29,7 @@
 //!
 //! `VICTORY_SAMPLER_ORDER=0`: in the order each process makes them, as before.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock, RwLock};
@@ -93,9 +93,60 @@ pub(crate) fn order() -> Vec<u8> {
 /// made, before anything else has a static sampler.
 pub(crate) fn prime(device: &ID3D12Device) {
     if on() {
-        let made = sync(device, &[]);
+        let (made, taken) = sync(device, &[]);
+        let _ = PRIMED.set(Primed::of(&taken));
         tracing::info!(samplers = made, "static samplers made in the order of the cache's list");
     }
+}
+
+/// The samplers [`prime`] made, before anything else had a static sampler:
+/// each one's place in the driver's table (its rank among them), and, for
+/// each place, a hash of the samplers made up to it.
+struct Primed {
+    places: HashMap<Words, u32>,
+    through: Vec<blake3::Hash>,
+}
+
+impl Primed {
+    fn of(taken: &[Words]) -> Primed {
+        let mut h = blake3::Hasher::new();
+        let mut through = Vec::with_capacity(taken.len());
+        for w in taken {
+            h.update(line(w).as_bytes());
+            h.update(b"
+");
+            through.push(h.finalize());
+        }
+        Primed { places: taken.iter().copied().zip(0u32..).collect(), through }
+    }
+
+    /// For a pipeline with the samplers `words`: their places and the hash of
+    /// the samplers made up to the last of them, as text for the pipeline's
+    /// name in the library; `None` if one was not primed.
+    fn text(&self, words: &[Words]) -> Option<String> {
+        let places: Vec<u32> = words.iter().map(|w| self.places.get(w).copied()).collect::<Option<_>>()?;
+        let last = *places.iter().max()?;
+        let through = self.through.get(last as usize)?;
+        Some(format!("static samplers at {places:?} after {}", &through.to_hex()[..16]))
+    }
+}
+
+static PRIMED: OnceLock<Primed> = OnceLock::new();
+
+/// Where every one of `samplers` was made by [`prime`] in this process: a
+/// text that names their places in the driver's table, for the pipeline's
+/// name in the library (`library::with_static_samplers`). Such a sampler's
+/// place is the same in every process that primed the same samplers before
+/// it, and the text holds those too (as a hash), so a list made again in
+/// another order names other pipelines. `None` with the order off, before
+/// [`prime`], or if one of them was first met in this run (it was made after
+/// other static samplers, at a place of this process's own).
+pub(crate) fn primed_places(samplers: &[StaticSampler], aniso_point_mip_supported: bool) -> Option<String> {
+    if !on() || samplers.is_empty() {
+        return None;
+    }
+    let words: Vec<Words> = samplers.iter().map(|s| words(s, aniso_point_mip_supported)).collect();
+    PRIMED.get()?.text(&words)
 }
 
 /// A shader with these static samplers is about to get a pipeline, or was
@@ -171,8 +222,9 @@ fn open_alone() -> Option<std::fs::File> {
 
 /// Makes what the list holds and this process has not made yet, in the
 /// list's order, then `mine` where new (added to the list). How many this
-/// process has made in all.
-fn sync(device: &ID3D12Device, mine: &[Words]) -> usize {
+/// process has made in all, and those of this call the driver took, in the
+/// order made.
+fn sync(device: &ID3D12Device, mine: &[Words]) -> (usize, Vec<Words>) {
     let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
     let made = made.get_or_insert_with(|| Made { known: HashSet::new(), kept: Vec::new() });
     let mut file = open_alone();
@@ -194,9 +246,13 @@ fn sync(device: &ID3D12Device, mine: &[Words]) -> usize {
             added.push('\n');
         }
     }
+    let mut taken = Vec::with_capacity(new.len());
     for w in &new {
         match root_with(device, w) {
-            Ok(root) => made.kept.push(root),
+            Ok(root) => {
+                made.kept.push(root);
+                taken.push(*w);
+            }
             Err(e) => tracing::warn!(error = %e, sampler = line(w), "a static sampler of the list was refused"),
         }
     }
@@ -213,7 +269,7 @@ fn sync(device: &ID3D12Device, mine: &[Words]) -> usize {
     drop(file);
     let mut seen = SEEN.write().unwrap_or_else(|e| e.into_inner());
     seen.get_or_insert_default().extend(new);
-    made.known.len()
+    (made.known.len(), taken)
 }
 
 /// A root signature with the one static sampler `w`.
@@ -265,5 +321,30 @@ mod tests {
         assert_eq!(parse("15 3 3"), None);
         assert_eq!(parse("15 3 3 3 0 1 1 0 0 41400000 7"), None);
         assert_eq!(parse(""), None);
+    }
+
+    fn w(n: u32) -> Words {
+        [0x15, 3, 3, 3, 0, 1, 1, 0, 0, n]
+    }
+
+    #[test]
+    fn primed_samplers_name_their_places_and_those_before() {
+        let primed = Primed::of(&[w(0), w(1), w(2), w(3)]);
+        let a = primed.text(&[w(3), w(0)]).unwrap();
+        assert!(a.starts_with("static samplers at [3, 0] after "), "{a}");
+        // The order within the pipeline counts (its registers).
+        assert_ne!(Some(a.clone()), primed.text(&[w(0), w(3)]));
+        // One not primed: not kept.
+        assert_eq!(primed.text(&[w(0), w(9)]), None);
+        assert_eq!(primed.text(&[]), None);
+        // The same samplers primed in another order: other text.
+        let other = Primed::of(&[w(1), w(0), w(2), w(3)]);
+        assert_ne!(other.text(&[w(3), w(0)]), Some(a.clone()));
+        // More primed after the last one used: the same text.
+        let longer = Primed::of(&[w(0), w(1), w(2), w(3), w(4)]);
+        assert_eq!(longer.text(&[w(3), w(0)]), Some(a));
+        // Another sampler before it, same rank list otherwise: other text.
+        let swapped = Primed::of(&[w(0), w(7), w(2), w(3)]);
+        assert_ne!(swapped.text(&[w(3), w(0)]), primed.text(&[w(3), w(0)]));
     }
 }
