@@ -46,10 +46,14 @@ struct FilePaths {
 impl Config {
     /// Loads configuration from the environment and the config file.
     pub fn load() -> Result<Self> {
-        let explicit = explicit_config_path(|k| std::env::var_os(k));
-        let path = explicit
-            .clone()
+        let explicit = explicit_config_path(crate::legacy::env_var_os);
+        // `victory.toml`, the file's name before the rename, is read while there is no `miranda.toml`.
+        let default = ["miranda.toml", "victory.toml"]
+            .into_iter()
+            .map(PathBuf::from)
+            .find(|p| p.is_file())
             .unwrap_or_else(|| PathBuf::from("miranda.toml"));
+        let path = explicit.clone().unwrap_or(default);
         let file = if path.is_file() {
             let text = std::fs::read_to_string(&path)
                 .with_context(|| format!("reading {}", path.display()))?;
@@ -70,7 +74,7 @@ impl Config {
             }
             None => (None, FileConfig::default()),
         };
-        Self::resolve(parsed.paths, source, |k| std::env::var_os(k))
+        Self::resolve(parsed.paths, source, crate::legacy::env_var_os)
     }
 
     fn resolve(
@@ -143,24 +147,30 @@ fn subdir(root: &Path, sub: &str) -> Result<PathBuf> {
 }
 
 /// The folder for everything of ours (settings, logs, caches, saves,
-/// downloads) when `VICTORY_HOME` names one: for a full C: drive, e.g.
-/// `setx VICTORY_HOME D:\victory`. Else `%LOCALAPPDATA%\victory`.
+/// downloads) when `MIRANDA_HOME` names one (the old `VICTORY_HOME` still works): for a
+/// full C: drive, e.g. `setx MIRANDA_HOME D:\miranda`. Else `%LOCALAPPDATA%\miranda`.
 pub fn home_override() -> Option<PathBuf> {
-    std::env::var_os("VICTORY_HOME").filter(|v| !v.is_empty()).map(PathBuf::from)
+    crate::legacy::env_var_os("MIRANDA_HOME").filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
-/// `%LOCALAPPDATA%/victory/<name>` (elsewhere the XDG or home cache), or
-/// `VICTORY_HOME/<name>`.
-fn default_dir(name: &str) -> Result<PathBuf> {
+/// The folder for everything of ours: the one `MIRANDA_HOME` names, else
+/// `%LOCALAPPDATA%\miranda` (elsewhere the XDG or home cache). The one place
+/// that builds it; `legacy::migrate_home` moves the old folder here.
+pub fn home() -> Result<PathBuf> {
     if let Some(home) = home_override() {
-        return Ok(home.join(name));
+        return Ok(home);
     }
     let base = std::env::var_os("LOCALAPPDATA")
         .or_else(|| std::env::var_os("XDG_CACHE_HOME"))
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
-        .context("cannot determine a user directory; set VICTORY_CACHE_DIR and VICTORY_DATA_DIR")?;
-    Ok(base.join("victory").join(name))
+        .context("cannot determine a user directory; set MIRANDA_HOME")?;
+    Ok(base.join(crate::legacy::NEW_HOME_NAME))
+}
+
+/// `<home>/<name>`.
+fn default_dir(name: &str) -> Result<PathBuf> {
+    home().map(|home| home.join(name))
 }
 
 #[cfg(test)]

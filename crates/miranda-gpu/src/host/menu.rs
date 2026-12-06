@@ -233,9 +233,9 @@ fn get(var: &str) -> String {
 /// every start, `victory-settings.txt` in `VICTORY_HOME` or `%LOCALAPPDATA%\victory`.
 fn settings_file() -> Option<std::path::PathBuf> {
     let set = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
-    set("VICTORY_MENU_FILE")
-        .or_else(|| set("VICTORY_HOME").map(|home| home.join("victory-settings.txt")))
-        .or_else(|| set("LOCALAPPDATA").map(|base| base.join("victory").join("victory-settings.txt")))
+    set("VICTORY_MENU_FILE").or_else(|| {
+        miranda_core::config::home().ok().map(|home| home.join(miranda_core::legacy::SETTINGS_FILE))
+    })
 }
 
 /// The first start of a new miranda.exe: the seconds it plays before it starts
@@ -740,8 +740,7 @@ impl Menu {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let mut kept: Vec<(String, String)> = std::fs::read_to_string(&path)
-            .unwrap_or_default()
+        let mut kept: Vec<(String, String)> = miranda_core::legacy::read_settings(&path)
             .lines()
             .filter_map(|l| l.split_once('=').map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned())))
             .filter(|(k, _)| k.starts_with("VICTORY_"))
@@ -1324,13 +1323,13 @@ mod tests {
         // SAFETY: no other test in this crate reads these two.
         unsafe {
             std::env::remove_var("VICTORY_MENU_FILE");
-            std::env::set_var("VICTORY_HOME", &home);
+            std::env::set_var("MIRANDA_HOME", &home);
         }
         let mut menu = Menu { values: ITEMS.iter().map(|_| String::new()).collect(), started: Vec::new(), at: 0, note: String::new(), changed: false, painted: None, buffers: None, failed: false, imports: Vec::new(), import_at: 0, picking: false, binds: None };
         menu.started = menu.values.clone();
         let dlss = ITEMS.iter().position(|i| i.var == "VICTORY_MENU_DLSS").expect("in the menu");
         menu.change_and_save(dlss, 1);
-        let text = std::fs::read_to_string(home.join("victory-settings.txt")).expect("saved without a save line");
+        let text = std::fs::read_to_string(home.join("miranda-settings.txt")).expect("saved without a save line");
         assert!(text.contains("VICTORY_MENU_DLSS=quality"), "{text}");
         assert_eq!(menu.note, "SAVED. APPLIES WHEN VICTORY.EXE STARTS THE GAME");
         // Every note fits the box and has its letters.

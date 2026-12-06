@@ -6,9 +6,11 @@
 //! * [`logging`]: one tracing setup for all binaries.
 
 pub mod config;
+pub mod legacy;
 pub mod logging;
 pub mod pad;
 pub mod policy;
 
 pub use config::Config;
+pub use legacy::{env_var, env_var_os};
 pub use policy::{PolicyError, ensure_outside_repo};

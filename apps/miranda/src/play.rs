@@ -278,13 +278,16 @@ fn without_verbatim_prefix(path: &Path) -> PathBuf {
     }
 }
 
-/// `%LOCALAPPDATA%\victory`, or the folder `VICTORY_HOME` names.
+/// `%LOCALAPPDATA%\miranda`, or the folder `MIRANDA_HOME` names. The first call moves the
+/// old `%LOCALAPPDATA%\victory` here (once per start, before anything opens a file in it).
 fn home() -> Result<PathBuf> {
-    if let Some(home) = miranda_core::config::home_override() {
-        return Ok(home);
-    }
-    let base = std::env::var_os("LOCALAPPDATA").context("no %LOCALAPPDATA% to keep settings and logs in")?;
-    Ok(PathBuf::from(base).join("victory"))
+    static MOVED: std::sync::Once = std::sync::Once::new();
+    MOVED.call_once(|| {
+        if let Some(line) = miranda_core::legacy::migrate_home().describe() {
+            println!("{line}");
+        }
+    });
+    miranda_core::config::home()
 }
 
 /// Where `victory get-dlss` puts NVIDIA's files.
@@ -678,7 +681,7 @@ fn offer_mfg(card: &str, menu_file: &Path) -> bool {
         println!("Left off. F1, MFG UNLOCKER turns it on later.");
         return false;
     }
-    let mut text = std::fs::read_to_string(menu_file).unwrap_or_default();
+    let mut text = miranda_core::legacy::read_settings(menu_file);
     if !text.is_empty() && !text.ends_with('\n') {
         text.push_str("\r\n");
     }
@@ -908,8 +911,8 @@ pub(crate) fn prepare(o: &Play) -> Result<Ready> {
 
     let home = home()?;
     std::fs::create_dir_all(&home).with_context(|| format!("creating {}", home.display()))?;
-    let menu_file = home.join("victory-settings.txt");
-    let menu = parse_menu(&std::fs::read_to_string(&menu_file).unwrap_or_default());
+    let menu_file = home.join(miranda_core::legacy::SETTINGS_FILE);
+    let menu = parse_menu(&miranda_core::legacy::read_settings(&menu_file));
     let picked = menu.iter().rev().find(|(k, _)| k == "VICTORY_MENU_DLSS").map(|(_, v)| v.as_str());
     if picked.unwrap_or(o.dlss.as_str()) != "off" && streamline_dir(&here).is_none() {
         offer_dlss(picked.is_some_and(|d| DLSS_MODES.contains(&d)));

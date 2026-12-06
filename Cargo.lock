@@ -329,6 +329,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "blake3",
+ "miranda-core",
  "miranda-formats",
  "miranda-pipeline",
  "miranda-shader",
