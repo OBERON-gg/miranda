@@ -143,6 +143,10 @@ const SETTINGS: &[(&str, &str)] = &[
     // smaller, no crash; frame time equal in one set (+0.08 ms) and slower in the other
     // (+0.7 to +1.3 ms a pair, one bad run +3.4): not settled. F1 turns it off.
     ("VICTORY_POOL_RECYCLE", "1"),
+    // With it, DirectStorage's write notice leaves views kept in the books alone (no view made
+    // real under the views' lock): about 12,500 lock waits a run gone, frame time the same
+    // (3 v 3, 2026-12-06).
+    ("VICTORY_POOL_DS_NOTICE", "1"),
 ];
 
 /// Path settings a start keeps from its surroundings; every other

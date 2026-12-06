@@ -114,7 +114,7 @@ $settings = @{
     VICTORY_ALLOCATOR_TRIM = '1'
     VICTORY_BUDGET_PACK = '1'
     # The stream pool as 1 MB sections, free ones given back to Windows (about 2 GB more commit left)
-    VICTORY_POOL_RECYCLE = '1'
+    VICTORY_POOL_RECYCLE = '1'; VICTORY_POOL_DS_NOTICE = '1'
     # As `victory.exe play` sets them (apps/victory/src/play.rs): a frame's texture passes within 8 ms together,
     # helpers woken at each submission's start, the layer's threads a frame waits for above normal priority
     # (cutscene worst second 74.8 -> 63.8 ms)
