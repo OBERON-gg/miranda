@@ -1416,6 +1416,19 @@ fn physical_at(site: Site) -> Held {
     Held(guard)
 }
 
+/// [`physical_at`] if the lock is free now: `None` while another thread
+/// holds it (nothing waits, nothing is counted as a wait).
+fn physical_now(site: Site) -> Option<Held> {
+    let guard = match PHYSICAL.try_lock() {
+        Ok(guard) => guard,
+        Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => return None,
+    };
+    HOLDER.store(site as u8, Ordering::Relaxed);
+    HOLDING.set(true);
+    Some(Held(guard))
+}
+
 /// The waits for the views' lock that were counted, by who waited and who
 /// held it: "a behind b: n (ms)".
 pub(crate) fn waits_text() -> String {
@@ -5538,10 +5551,10 @@ mod tests {
             XMemMapPhysicalPages(aside, 1, pages[CHUNK..].as_ptr()),
             aside
         );
-        assert_eq!(recycle::over(&sections[1..2], 0), 0);
+        assert_eq!(recycle::over_when_free(&sections[1..2], 0), 0);
         XMemMapPhysicalPages(aside, 1, std::ptr::null());
         // Idle for less than asked: none. Never shown (chunk 0, 4): none.
-        assert_eq!(recycle::over(&sections, 60_000), 0);
+        assert_eq!(recycle::over_when_free(&sections, 60_000), 0);
         let again = recycle::get(recycle::Stat::Swapped);
         // A window of DirectStorage's on chunk 3 (and its write): not recycled under it.
         let mut window = page_window(&pages[3 * CHUNK..], 0, 2 * PAGE).expect("a window");
@@ -5549,7 +5562,7 @@ mod tests {
         let busy = recycle::get(recycle::Stat::Busy);
         // Chunks 0 and 4 were never shown, 3 is held, 1 holds one page: 2 and 1 are ripe.
         let committed = system_commit_mb();
-        assert_eq!(recycle::over(&sections, 0), 2, "chunks 1 and 2");
+        assert_eq!(recycle::over_when_free(&sections, 0), 2, "chunks 1 and 2");
         let given_back = committed.saturating_sub(system_commit_mb());
         assert!(
             recycle::get(recycle::Stat::Busy) > busy,
@@ -5610,7 +5623,7 @@ mod tests {
         assert_eq!(unsafe { page(2 * CHUNK + 40).add(3).read_volatile() }, 42);
         assert!(victory_gpu::blame::figures(victory_gpu::blame::Cat::CommitWrite)[0] >= 1);
         // The window is dropped and chunk 3 was idle: now it goes too.
-        assert_eq!(recycle::over(&sections[3..4], 0), 1);
+        assert_eq!(recycle::over_when_free(&sections[3..4], 0), 1);
         // SAFETY: reserved again; the touch commits.
         assert_eq!(unsafe { page(3 * CHUNK).read_volatile() }, 0);
         // An alias of the recycled chunk shows the same pages as the long view.
@@ -5690,7 +5703,7 @@ mod tests {
             assert_eq!(sections[chunk].short.load(Ordering::SeqCst), 2);
             // In use while it shows a page: not recycled.
             assert_eq!(
-                recycle::over(&sections[chunk..chunk + 1], 0),
+                recycle::over_when_free(&sections[chunk..chunk + 1], 0),
                 0,
                 "chunk {chunk} is shown by a copy"
             );
@@ -5701,7 +5714,7 @@ mod tests {
         let pin = sections[3].pin();
         let (busy, committed) = (recycle::get(recycle::Stat::Busy), system_commit_mb());
         // Chunk 0 was never shown, 3 is pinned: 1 and 2 go.
-        assert_eq!(recycle::over(&sections, 0), 2, "chunks 1 and 2");
+        assert_eq!(recycle::over_when_free(&sections, 0), 2, "chunks 1 and 2");
         let given_back = committed.saturating_sub(system_commit_mb());
         assert!(recycle::get(recycle::Stat::Busy) > busy, "the pin was seen");
         assert!(
@@ -5762,7 +5775,7 @@ mod tests {
         assert_eq!(out, [0, 0, 0, 42]);
         assert!(uncopy());
         // Chunk 3 is free and idle once the pin is gone.
-        assert_eq!(recycle::over(&sections[3..4], 0), 1);
+        assert_eq!(recycle::over_when_free(&sections[3..4], 0), 1);
         let line = recycle::line().expect("a line");
         assert!(line.contains("recycled"), "{line}");
         map_pages(whole, 4 * CHUNK, std::ptr::null(), soft_pool);
@@ -5850,11 +5863,153 @@ mod tests {
             "reads of title memory in place that waited",
             "and again after a recycle",
             "DirectStorage written through a buffer",
-            "what a swap spends with the locks held",
+            "what a swap spends: with the locks held",
             "page faults",
         ] {
             assert!(line.contains(wanted), "{wanted}: {line}");
         }
+    }
+
+    /// A chunk ripe to be recycled: shown by an alias for a moment, written,
+    /// then free. Returns the pages, the sections and the long view.
+    fn ripe_chunks(chunk: usize, n: usize) -> (Vec<usize>, Vec<Arc<Section>>, *mut c_void) {
+        let (pages, sections) = allocate_chunked(n * chunk, chunk);
+        assert_eq!(sections.len(), n);
+        let whole = reserve_pages(n * chunk);
+        let aside = reserve_pages(2);
+        assert_eq!(
+            XMemMapPhysicalPages(whole, n * chunk, pages.as_ptr()),
+            whole
+        );
+        for k in 0..n {
+            // SAFETY: reserved pages of the long view: the first touch commits.
+            unsafe {
+                whole
+                    .wrapping_byte_add(k * chunk * PAGE)
+                    .cast::<u8>()
+                    .write_volatile(7)
+            };
+            assert_eq!(
+                XMemMapPhysicalPages(aside, 2, pages[k * chunk..].as_ptr()),
+                aside
+            );
+            XMemMapPhysicalPages(aside, 2, std::ptr::null());
+        }
+        // Idle for a few milliseconds, as the clock of the chunks counts.
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        (pages, sections, whole)
+    }
+
+    /// The old section is let go of after the locks are dropped, in the order:
+    /// the GPU side, our window, the handle. (Before, all of it was done
+    /// with the views' lock held.)
+    #[test]
+    fn the_old_section_is_let_go_of_with_no_lock_held_in_order() {
+        const CHUNK: usize = 128; // more than a short view of 64 pages
+        let _alone = COMMIT_MEASURED.lock().unwrap_or_else(|e| e.into_inner());
+        let (pages, sections, _whole) = ripe_chunks(CHUNK, 2);
+        // DirectStorage's write makes our window on chunk 1, which is unmapped at the swap.
+        assert!(write_physical(&pages[CHUNK..], 0, &[3]));
+        assert_ne!(sections[1].window.load(Ordering::SeqCst), 0);
+        let old = sections[1].handle() as usize;
+        // (A handle's number is given out again once it is closed: only what is
+        // recorded from here on counts.)
+        let before = recycle::FINISHED
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .len();
+        assert_eq!(recycle::over_when_free(&sections[1..2], 0), 1);
+        let steps: Vec<(&str, bool)> = recycle::FINISHED
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .skip(before)
+            .filter(|(handle, ..)| *handle == old)
+            .map(|&(_, step, held)| (step, held))
+            .collect();
+        assert_eq!(
+            steps,
+            [("let go", false), ("window", false), ("close", false)],
+            "in that order, and the views' lock not held by the thread"
+        );
+        // What was done: the section has the new handle and no window.
+        assert_ne!(sections[1].handle() as usize, old);
+        assert_eq!(sections[1].window.load(Ordering::SeqCst), 0);
+        // Written again after the swap: into the new section, through a new window.
+        assert!(write_physical(&pages[CHUNK..], 1, &[4]));
+        assert_ne!(sections[1].window.load(Ordering::SeqCst), 0);
+    }
+
+    /// A pass that cannot take the mapping lock at once is left for the
+    /// next: it does not wait (a waiting writer keeps every reader out), and
+    /// counts it. It goes through when the lock is free.
+    #[test]
+    fn a_pass_does_not_wait_for_the_mapping_lock() {
+        const CHUNK: usize = 128; // more than a short view of 64 pages
+        let _alone = COMMIT_MEASURED.lock().unwrap_or_else(|e| e.into_inner());
+        let (_pages, sections, _whole) = ripe_chunks(CHUNK, 2);
+        /// A thread that reads title memory in place until it is dropped.
+        struct Reader(
+            Arc<std::sync::atomic::AtomicBool>,
+            Option<std::thread::JoinHandle<()>>,
+        );
+        impl Drop for Reader {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+                if let Some(thread) = self.1.take() {
+                    thread.join().unwrap();
+                }
+            }
+        }
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (told, ready) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn({
+            let stop = stop.clone();
+            move || {
+                let _reading = victory_gpu::title_memory_reading();
+                told.send(()).unwrap();
+                // (At most 400 ms, so that a pass that waits is seen to, not hung.)
+                let until = std::time::Instant::now() + std::time::Duration::from_millis(400);
+                while !stop.load(Ordering::SeqCst) && std::time::Instant::now() < until {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+            }
+        });
+        let reader = Reader(stop, Some(thread));
+        ready.recv().unwrap();
+        let mapping = recycle::get(recycle::Stat::MappingBusy);
+        let began = std::time::Instant::now();
+        assert_eq!(recycle::over(&sections[1..2], 0), 0);
+        // (A few tries a fraction of a millisecond apart, no more.)
+        assert!(
+            began.elapsed() < std::time::Duration::from_millis(100),
+            "it did not wait: {:?}",
+            began.elapsed()
+        );
+        assert!(recycle::get(recycle::Stat::MappingBusy) > mapping);
+        drop(reader);
+        assert_eq!(recycle::over_when_free(&sections[1..2], 0), 1);
+    }
+
+    /// The views' lock is not waited for either: `physical_now` finds it
+    /// taken, and the pass that finds it so lets go of the mapping lock it
+    /// took first.
+    #[test]
+    fn the_views_lock_can_be_tried() {
+        // In the order of the title's calls: the mapping lock, then the views'.
+        let changing = victory_gpu::title_memory_remapping();
+        let views = physical();
+        assert!(
+            std::thread::spawn(|| physical_now(Site::Other).is_none())
+                .join()
+                .unwrap()
+        );
+        drop(views);
+        let free = std::thread::spawn(|| physical_now(Site::Recycler).is_some())
+            .join()
+            .unwrap();
+        assert!(free);
+        drop(changing);
     }
 
     /// `VICTORY_SOFT_VIEWS=copies`: the title's views are the host's, the

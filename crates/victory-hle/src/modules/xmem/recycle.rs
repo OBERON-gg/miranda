@@ -147,9 +147,13 @@ pub(super) enum Stat {
     /// Windows of DirectStorage's refused because the pages lie in several
     /// chunks (written through a buffer instead).
     SpanningWindows,
+    /// Passes left for the next one because the title's mapping lock, or the
+    /// views' lock, was not free at once.
+    MappingBusy,
+    ViewsBusy,
 }
 
-const STATS: usize = Stat::SpanningWindows as usize + 1;
+const STATS: usize = Stat::ViewsBusy as usize + 1;
 static COUNTS: [AtomicU64; STATS] = [const { AtomicU64::new(0) }; STATS];
 
 pub(super) fn count(what: Stat, n: u64) {
@@ -257,34 +261,47 @@ pub(super) fn pass(after: u64) -> usize {
 
 /// [`pass`] over these sections (those of them that are ripe).
 pub(super) fn over(candidates: &[Arc<Section>], after: u64) -> usize {
+    over_if_free(candidates, after).unwrap_or(0)
+}
+
+/// [`over`], but `None` when a pass was left for the next because a lock was
+/// not free.
+fn over_if_free(candidates: &[Arc<Section>], after: u64) -> Option<usize> {
     let now = now_ms();
     let candidates: Vec<&Arc<Section>> = candidates
         .iter()
         .filter(|s| ripe_section(s, now, after, false))
         .collect();
     if candidates.is_empty() {
-        return 0;
+        return Some(0);
     }
     // Known to `victory_gpu::blame` from here to the end: a thread that waits
     // meanwhile is counted as waiting behind the recycler.
     let _recycling = blame::Recycling::begin();
-    // As the title's mapping calls take them: what reads title memory in
-    // place waits, and the views.
-    let changing = victory_gpu::title_memory_remapping();
-    let mut views = super::physical_at(super::Site::Recycler);
-    // The time the locks are held, and the budget of it, count from here (not
-    // from the wait for them, which is counted apart).
+    // Neither is waited for: a thread that waits for a write lock keeps every
+    // reader out meanwhile, so a pass that cannot have both at once is left
+    // for the next one.
+    let Some(changing) = mapping_now() else {
+        count(Stat::MappingBusy, 1);
+        return None;
+    };
+    let Some(mut views) = super::physical_now(super::Site::Recycler) else {
+        count(Stat::ViewsBusy, 1);
+        return None;
+    };
+    // The time the locks are held, and the budget of it, count from here.
     let began = Instant::now();
-    let (mut swapped, mut told) = (0, Vec::new());
+    let (mut swapped, mut told, mut left) = (0, Vec::new(), Vec::new());
     for section in candidates {
         if began.elapsed() > BUDGET {
             break;
         }
         let started = Instant::now();
         match swap(&mut views, section, after) {
-            Ok(pieces) => {
+            Ok((pieces, rest)) => {
                 swapped += 1;
                 told.extend(pieces);
+                left.push(rest);
                 COUNTS[Stat::Longest as usize]
                     .fetch_max(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
             }
@@ -297,12 +314,30 @@ pub(super) fn over(candidates: &[Arc<Section>], after: u64) -> usize {
     count(Stat::Nanos, began.elapsed().as_nanos() as u64);
     drop(views);
     drop(changing);
+    // What the swaps left to do, with no lock held ([`Left::finish`]).
+    for rest in left {
+        rest.finish();
+    }
     // What the pieces show is zeros now: told to the GPU side without the
     // views' lock (it must not be called under it).
     for (base, len) in told {
         victory_gpu::title_memory_written(base, len, true);
     }
-    swapped
+    Some(swapped)
+}
+
+/// [`over`] for the tests, which run beside others that hold the locks: tries
+/// again until a pass is not left for the next.
+#[cfg(test)]
+pub(super) fn over_when_free(candidates: &[Arc<Section>], after: u64) -> usize {
+    let until = Instant::now() + Duration::from_secs(20);
+    loop {
+        if let Some(swapped) = over_if_free(candidates, after) {
+            return swapped;
+        }
+        assert!(Instant::now() < until, "the locks were never free");
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 /// `what` took `time`: counted for the line of costs ([`blame_line`]).
@@ -330,7 +365,7 @@ fn swap(
     views: &mut super::Held,
     section: &Arc<Section>,
     after: u64,
-) -> Result<Vec<(usize, usize)>, Skip> {
+) -> Result<(Vec<(usize, usize)>, Left), Skip> {
     // The long views that show it ([`super::Shown::long`]) and what the views'
     // books say they are: all of it must agree.
     let id = Arc::as_ptr(section) as usize;
@@ -404,22 +439,12 @@ fn swap(
         tell_again(&pieces, old);
         return Err(Skip::Refused);
     }
-    // Our own whole-chunk view of the old section goes (made again from the
-    // new when something asks).
-    let began = Instant::now();
+    // Our own whole-chunk view of the old section is taken off the section
+    // (made again from the new when something asks). It is unmapped later,
+    // with no lock held ([`Left::finish`]): a pin of the section is what
+    // reads or writes through it, and none is held (checked above) nor taken
+    // for the old handle (the handle is the new from here).
     let window = section.window.swap(0, Ordering::AcqRel);
-    if window != 0 && window != super::NO_WINDOW {
-        if section.lazy.is_some() {
-            lazy_commit::unregister(window, section.pages * PAGE);
-        }
-        // SAFETY: our view; no pin holds it, and none is taken now.
-        unsafe {
-            UnmapViewOfFile(MEMORY_MAPPED_VIEW_ADDRESS {
-                Value: window as *mut std::ffi::c_void,
-            })
-        };
-    }
-    note(Cat::SwapWindow, began.elapsed());
     section.handle.store(new as usize, Ordering::Release);
     // The books forget the commit, with the handle new: a page committed by
     // a handler that began before is undone by the epoch
@@ -431,24 +456,107 @@ fn swap(
         .fetch_add(gone, Ordering::Relaxed);
     section.recycled.store(true, Ordering::Relaxed);
     section.retiring.store(false, Ordering::SeqCst);
-    // The GPU side lets go of the old section (its own whole view of it, the
-    // heaps it made of it) before the handle is closed, and knows the new.
-    // Its calls are made with no pin refused any more.
+    // The GPU side knows the new section. The old is let go of, with its
+    // window and its handle, by [`Left::finish`] once the locks are dropped:
+    // what the GPU side reads in place is of the new from here (the views
+    // above), and the old handle stays open until then.
     let began = Instant::now();
-    victory_gpu::title_memory_section_gone(old as usize);
     victory_gpu::title_memory_section(new as usize, (section.pages * PAGE) as u64, false);
     for &(base, len, index) in &pieces {
         victory_gpu::title_memory_remapped(base, len);
         victory_gpu::title_memory_view(base, len, new as usize, (index * PAGE) as u64);
     }
     note(Cat::SwapGpu, told_first + began.elapsed());
-    let began = Instant::now();
-    // SAFETY: our handle; every view of the old section is unmapped.
-    unsafe { CloseHandle(old) };
-    note(Cat::SwapClose, began.elapsed());
     count(Stat::Swapped, 1);
     count(Stat::Pages, gone);
-    Ok(pieces.iter().map(|&(base, len, _)| (base, len)).collect())
+    let left = Left {
+        old,
+        window,
+        bytes: section.pages * PAGE,
+        lazy: section.lazy.is_some(),
+    };
+    Ok((
+        pieces.iter().map(|&(base, len, _)| (base, len)).collect(),
+        left,
+    ))
+}
+
+/// What a swap leaves to do once the locks are dropped: the old section is
+/// let go of. Nothing reaches it any more (the title's views, the GPU side's
+/// views and the books show the new section, and our window was taken off the
+/// section), so none of this needs a lock, and none of it holds anyone up.
+struct Left {
+    old: HANDLE,
+    /// Our view of the whole old section, or 0 or [`super::NO_WINDOW`].
+    window: usize,
+    bytes: usize,
+    /// The window was entered in the registry of lazily committed views.
+    lazy: bool,
+}
+
+/// Test only: what [`Left::finish`] did, by old handle: the step, and whether
+/// the thread held the views' lock then.
+#[cfg(test)]
+pub(super) static FINISHED: std::sync::Mutex<Vec<(usize, &'static str, bool)>> =
+    std::sync::Mutex::new(Vec::new());
+
+impl Left {
+    /// In this order: the GPU side lets go of the old section (its own whole
+    /// view of it, the heaps it made of it), our window is unmapped, and the
+    /// handle is closed, which gives the commit back (the last view of it
+    /// went before).
+    fn finish(self) {
+        let step = |what: &'static str| {
+            #[cfg(test)]
+            FINISHED.lock().unwrap_or_else(|e| e.into_inner()).push((
+                self.old as usize,
+                what,
+                super::HOLDING.get(),
+            ));
+            #[cfg(not(test))]
+            let _ = what;
+        };
+        let began = Instant::now();
+        step("let go");
+        victory_gpu::title_memory_section_gone(self.old as usize);
+        note(Cat::SwapGone, began.elapsed());
+        step("window");
+        let began = Instant::now();
+        if self.window != 0 && self.window != super::NO_WINDOW {
+            if self.lazy {
+                lazy_commit::unregister(self.window, self.bytes);
+            }
+            // SAFETY: our view, taken off the section by the swap; no pin
+            // holds it and none can be taken of it.
+            unsafe {
+                UnmapViewOfFile(MEMORY_MAPPED_VIEW_ADDRESS {
+                    Value: self.window as *mut std::ffi::c_void,
+                })
+            };
+        }
+        note(Cat::SwapWindow, began.elapsed());
+        let began = Instant::now();
+        step("close");
+        // SAFETY: our handle; every view of the old section is unmapped.
+        unsafe { CloseHandle(self.old) };
+        note(Cat::SwapClose, began.elapsed());
+    }
+}
+
+/// [`victory_gpu::title_memory_remapping`] if it is had at once, or in a few
+/// tries a fraction of a millisecond apart (a read in place of a frame ends
+/// within that, mostly): not waited for as a writer, which keeps the readers
+/// out while it waits.
+fn mapping_now() -> Option<victory_gpu::Remapping> {
+    for attempt in 0..4 {
+        if attempt > 0 {
+            std::thread::sleep(Duration::from_micros(200));
+        }
+        if let Some(changing) = victory_gpu::title_memory_remapping_now() {
+            return Some(changing);
+        }
+    }
+    None
 }
 
 /// The GPU side is told the pieces are views of `handle` again, as they were
@@ -606,7 +714,7 @@ pub(super) fn blame_line() -> Option<String> {
          DirectStorage written through a buffer: {} ({} MB, the buffer and the copy {:.1} ms), of which no window because the pages lie in more than one chunk: {} requests ({} MB), because they are not consecutive pages of one section: {} ({} MB); \
          waits for the views' lock by who waited and what held it: {}; \
          the title's VirtualQuery {} and VirtualProtect {} through our hooks; \
-         what a swap spends with the locks held: new section {:.1} ms, views of the title mapped again {:.1} ms, our window {:.1} ms, the GPU side told {:.1} ms, old handle closed {:.1} ms (the commit goes back there); \
+         what a swap spends: with the locks held, new section {:.1} ms, views of the title mapped again {:.1} ms, the GPU side told {:.1} ms; with none held, the GPU side let go of the old section {:.1} ms, our window {:.1} ms, old handle closed {:.1} ms (the commit goes back there); \
          the process: {kernel:.1} s in the kernel, {user:.1} s out of it, {faults} page faults",
         text(Cat::PhysicalRecycler),
         text(Cat::PhysicalBehind),
@@ -653,8 +761,9 @@ pub(super) fn blame_line() -> Option<String> {
         text(Cat::HookProtect),
         ms(Cat::SwapCreate),
         ms(Cat::SwapRemap),
-        ms(Cat::SwapWindow),
         ms(Cat::SwapGpu),
+        ms(Cat::SwapGone),
+        ms(Cat::SwapWindow),
         ms(Cat::SwapClose),
     ))
 }
@@ -681,7 +790,8 @@ pub(super) fn line() -> Option<String> {
          {:.1} ms in {} passes with the mapping locks held, the longest swap {:.2} ms; \
          pages committed again after a recycle: {} ({} MB): {} by faults through the title's long view, {} by faults through an alias view, \
          {} ahead of kernel writes and reads of the GPU side, {} by the title's VirtualProtect, {} by DirectStorage writes, {} by DirectStorage windows, {} by other views of ours; \
-         DirectStorage windows refused for pages in more than one chunk (written through a buffer): {}",
+         DirectStorage windows refused for pages in more than one chunk (written through a buffer): {}; \
+         passes left for the next because the mapping lock was not free in a few tries: {}, because the views' lock was not free: {}",
         chunk_mb(),
         after_ms(),
         get(Stat::Chunks),
@@ -704,6 +814,8 @@ pub(super) fn line() -> Option<String> {
         get(Stat::AgainPage),
         get(Stat::AgainOther),
         get(Stat::SpanningWindows),
+        get(Stat::MappingBusy),
+        get(Stat::ViewsBusy),
     ))
 }
 

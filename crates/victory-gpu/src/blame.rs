@@ -78,20 +78,22 @@ pub enum Cat {
     /// hooks answer them.
     HookQuery,
     HookProtect,
-    /// The parts of a swap, with the locks held: a new section made, the
-    /// views of the title remapped, our window unmapped, the GPU side told,
-    /// the old handle closed (the commit goes back there).
+    /// The parts of a swap: a new section made, the views of the title
+    /// remapped and the GPU side told (these with the locks held); then, with
+    /// none held, our window unmapped, the GPU side let go of the old
+    /// section, the old handle closed (the commit goes back there).
     SwapCreate,
     SwapRemap,
     SwapWindow,
     SwapGpu,
     SwapClose,
+    SwapGone,
 }
 
 /// How many causes there are.
-pub const CATS: usize = 31;
+pub const CATS: usize = 32;
 
-const _: () = assert!(Cat::SwapClose as usize + 1 == CATS);
+const _: () = assert!(Cat::SwapGone as usize + 1 == CATS);
 
 /// Count, nanoseconds, the longest, bytes: since the start.
 static TOTAL: [[AtomicU64; 4]; CATS] = [const { [const { AtomicU64::new(0) }; 4] }; CATS];
