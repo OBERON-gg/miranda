@@ -119,9 +119,10 @@ static TABLE: Table = Table {
 /// An entry that holds something.
 const LIVE: u64 = 1 << 63;
 
-/// An entry: the section's slot ([`CORES`]) and which page of it.
+/// An entry: the section's slot ([`CORES`], 16 bits) and which page of it
+/// (40 bits).
 fn encode(slot: usize, index: usize) -> u64 {
-    LIVE | (slot as u64) << 40 | index as u64
+    LIVE | (slot as u64 & 0xffff) << 40 | index as u64
 }
 
 /// `(slot, page of the section)`, if the entry holds something.
@@ -130,7 +131,7 @@ fn decode(entry: u64) -> Option<(usize, usize)> {
         return None;
     }
     Some((
-        (entry >> 40 & 0xff) as usize,
+        (entry >> 40 & 0xffff) as usize,
         (entry & ((1 << 40) - 1)) as usize,
     ))
 }
@@ -256,30 +257,97 @@ struct Core {
     pages: usize,
     /// Pages the handler and [`commit_range`] committed.
     committed: AtomicU64,
+    /// Counts the times the section's pages were given back
+    /// ([`forget_committed`]): a commit that began before one is not noted
+    /// after it (see [`take_page`]).
+    epoch: AtomicU64,
+    /// The section's pages were given back once or more ([`forget_committed`]).
+    again: AtomicBool,
+    /// Pages of the section that a short view shows now (the books of
+    /// [`super::Section::short`]): a fault of a recycled section's page with
+    /// none is a touch through the title's one long view.
+    short: AtomicUsize,
 }
 
-/// The most sections committed on first touch in one run.
-const SLOTS: usize = 32;
+/// The most whole sections committed on first touch in one run.
+const WHOLE_SLOTS: usize = 32;
+
+/// The most chunks of pools ([`take_chunk_slots`]) in one run: 16 GiB of
+/// chunks of 1 MB.
+pub(super) const CHUNK_SLOTS: usize = 1 << 14;
+
+/// All the slots: the whole sections' first, then the chunks'.
+const SLOTS: usize = WHOLE_SLOTS + CHUNK_SLOTS;
 
 static CORES: [OnceLock<Core>; SLOTS] = [const { OnceLock::new() }; SLOTS];
 static NEXT: AtomicUsize = AtomicUsize::new(0);
+static NEXT_CHUNK: AtomicUsize = AtomicUsize::new(WHOLE_SLOTS);
 
 /// A slot for a section of `pages` pages; none once all are given out.
 pub(super) fn take_slot(pages: usize) -> Option<usize> {
     let Ok(slot) = NEXT.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-        (n < SLOTS).then_some(n + 1)
+        (n < WHOLE_SLOTS).then_some(n + 1)
     }) else {
         static SAID: Once = Once::new();
-        SAID.call_once(|| tracing::warn!(slots = SLOTS, "pools committed on first touch: no slot left, this section is committed when mapped"));
+        SAID.call_once(|| tracing::warn!(slots = WHOLE_SLOTS, "pools committed on first touch: no slot left, this section is committed when mapped"));
         return None;
     };
+    set_core(slot, pages);
+    Some(slot)
+}
+
+fn set_core(slot: usize, pages: usize) {
     let core = Core {
         bits: (0..pages.div_ceil(64)).map(|_| AtomicU64::new(0)).collect(),
         pages,
         committed: AtomicU64::new(0),
+        epoch: AtomicU64::new(0),
+        again: AtomicBool::new(false),
+        short: AtomicUsize::new(0),
     };
     let _ = CORES[slot].set(core);
-    Some(slot)
+}
+
+/// Slots for `chunks` sections of a pool cut into chunks, `pages(k)` pages
+/// the `k`th: all or none (`None` when too few are left), consecutive from
+/// the returned one.
+pub(super) fn take_chunk_slots(chunks: usize, pages: impl Fn(usize) -> usize) -> Option<usize> {
+    let first = NEXT_CHUNK
+        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+            (n + chunks <= SLOTS).then_some(n + chunks)
+        })
+        .ok()?;
+    for k in 0..chunks {
+        set_core(first + k, pages(k));
+    }
+    Some(first)
+}
+
+/// The pages of the section in `slot` are given back to the system, all of
+/// them, and its books say none is committed: returns how many were. The
+/// caller has put new pages (a new section's view) in place of the old
+/// before this; a commit of the handler that began before is undone when it
+/// ends ([`take_page`]).
+pub(super) fn forget_committed(slot: usize) -> u64 {
+    let Some(core) = CORES.get(slot).and_then(|c| c.get()) else {
+        return 0;
+    };
+    let was = core
+        .bits
+        .iter()
+        .map(|w| u64::from(w.swap(0, Ordering::AcqRel).count_ones()))
+        .sum();
+    core.again.store(true, Ordering::Relaxed);
+    core.epoch.fetch_add(1, Ordering::SeqCst);
+    was
+}
+
+/// The section in `slot` has `n` pages that a short view shows
+/// ([`Core::short`]).
+pub(super) fn set_short(slot: usize, n: usize) {
+    if let Some(core) = CORES.get(slot).and_then(|c| c.get()) {
+        core.short.store(n, Ordering::Relaxed);
+    }
 }
 
 /// What [`bits`] says of a slot that was never given out.
@@ -447,10 +515,27 @@ fn take_page(core: &Core, index: usize, page: usize, asked: Asked) -> Outcome {
     if word.load(Ordering::Acquire) & bit != 0 {
         return Outcome::Already(true);
     }
+    let epoch = core.epoch.load(Ordering::SeqCst);
     let outcome = commit_reserved(page);
     if matches!(outcome, Outcome::Committed | Outcome::Already(_)) {
         let was = word.fetch_or(bit, Ordering::AcqRel);
-        if outcome == Outcome::Committed && was & bit == 0 {
+        if core.epoch.load(Ordering::SeqCst) != epoch {
+            // The section's pages were given back while this one was
+            // committed: what was committed is gone, and the bit is no truth.
+            word.fetch_and(!bit, Ordering::AcqRel);
+        } else if outcome == Outcome::Committed && was & bit == 0 {
+            if core.again.load(Ordering::Relaxed) {
+                use super::recycle::{Stat, count};
+                count(
+                    match (asked, core.short.load(Ordering::Relaxed) == 0) {
+                        (Asked::Fault, true) => Stat::AgainFaultPiece,
+                        (Asked::Fault, false) => Stat::AgainFaultAlias,
+                        (Asked::Range, _) => Stat::AgainRange,
+                        (Asked::Protect, _) => Stat::AgainProtect,
+                    },
+                    1,
+                );
+            }
             core.committed.fetch_add(1, Ordering::Relaxed);
             add(
                 match asked {
@@ -820,5 +905,46 @@ mod tests {
         ] {
             assert!(line.contains(part), "{part}: {line}");
         }
+    }
+
+    #[test]
+    fn chunk_slots_are_taken_together_and_given_back_all_at_once() {
+        let first = take_chunk_slots(3, |k| [64, 130, 1][k]).expect("slots");
+        assert!(first >= WHOLE_SLOTS);
+        assert_eq!(
+            (
+                bits(first).len(),
+                bits(first + 1).len(),
+                bits(first + 2).len()
+            ),
+            (1, 3, 1)
+        );
+        bits(first + 1)[2].fetch_or(0b101, Ordering::AcqRel);
+        bits(first + 1)[0].fetch_or(1, Ordering::AcqRel);
+        set_short(first + 1, 4);
+        assert!(CORES[first + 1].get().is_some_and(
+            |c| !c.again.load(Ordering::Relaxed) && c.short.load(Ordering::Relaxed) == 4
+        ));
+        // Given back: the books say none is committed, how many were is told, and a
+        // commit that began before it is no truth after it (the epoch).
+        let epoch = CORES[first + 1]
+            .get()
+            .map(|c| c.epoch.load(Ordering::SeqCst))
+            .unwrap_or(0);
+        assert_eq!(forget_committed(first + 1), 3);
+        assert!(
+            bits(first + 1)
+                .iter()
+                .all(|w| w.load(Ordering::Acquire) == 0)
+        );
+        assert!(CORES[first + 1].get().is_some_and(
+            |c| c.again.load(Ordering::Relaxed) && c.epoch.load(Ordering::SeqCst) == epoch + 1
+        ));
+        assert_eq!(forget_committed(first + 1), 0, "nothing left to give back");
+        assert_eq!(forget_committed(SLOTS), 0, "no such slot");
+        // Too many at once: none are taken.
+        assert!(take_chunk_slots(CHUNK_SLOTS + 1, |_| 1).is_none());
+        // An entry holds a chunk's slot, above the whole sections'.
+        assert_eq!(decode(encode(first + 2, 7)), Some((first + 2, 7)));
     }
 }

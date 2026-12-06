@@ -17,7 +17,8 @@
 //! a page given back (and so zeroed) would have lost. DirectStorage writes
 //! into pool pages are counted by what showed the page then.
 //!
-//! Only sections of 1 GiB and more (the pool). The fingerprints are taken
+//! Only allocations of 1 GiB and more (the pool; cut into chunks, the books
+//! are the pool's, not a chunk's). The fingerprints are taken
 //! under the lock of the views' books, about 5 microseconds a page; the
 //! time is counted and logged.
 
@@ -46,7 +47,7 @@ pub(super) fn zeroing() -> bool {
 
 /// Whether a section is checked: the switch is on and it is the pool's size.
 pub(super) fn checks(section: &Section) -> bool {
-    on() && section.pages * PAGE >= 1 << 30
+    on() && section.is_pool()
 }
 
 /// A page's 64 KiB, as a fingerprint and whether all of it is zero.
@@ -208,7 +209,7 @@ fn get(c: C) -> u64 {
 }
 
 fn timed_print(section: &Section, index: usize) -> Option<Print> {
-    SECTION_PAGES.fetch_max(section.pages, Relaxed);
+    SECTION_PAGES.fetch_max(section.group_pages, Relaxed);
     let t = Instant::now();
     let p = page_print(section, index);
     add(C::Nanos, t.elapsed().as_nanos() as u64);
@@ -221,7 +222,8 @@ fn timed_print(section: &Section, index: usize) -> Option<Print> {
 ///
 /// `shown_at`: the addresses that still show it (the title's whole-pool
 /// view), told of the write when pages are zeroed.
-pub(super) fn freed(section: &Section, id: usize, index: usize, shown_at: &[usize]) {
+pub(super) fn freed(section: &Section, index: usize, shown_at: &[usize]) {
+    let key = section.pool_key(index);
     let Some(mut print) = timed_print(section, index) else {
         return;
     };
@@ -231,7 +233,7 @@ pub(super) fn freed(section: &Section, id: usize, index: usize, shown_at: &[usiz
         kept,
         changed,
         ds,
-    }) = book.pages.get(&(id, index))
+    }) = book.pages.get(&key)
     {
         if *then == print && *kept {
             add(if *ds { C::Reused } else { C::ReusedNoDs }, 1);
@@ -250,7 +252,7 @@ pub(super) fn freed(section: &Section, id: usize, index: usize, shown_at: &[usiz
             .extend_from_slice(shown_at);
     }
     book.pages.insert(
-        (id, index),
+        key,
         State::Free {
             print,
             at: Instant::now(),
@@ -280,12 +282,13 @@ fn zero_page(section: &Section, index: usize) -> bool {
 /// An alias shows page `index` of `section` and none did just before.
 /// Called under the lock of the views' books, before the title can write
 /// through the new alias.
-pub(super) fn shown(section: &Section, id: usize, index: usize) {
+pub(super) fn shown(section: &Section, index: usize) {
+    let key = section.pool_key(index);
     let Some(print) = timed_print(section, index) else {
         return;
     };
     let mut book = BOOK.lock().unwrap_or_else(|e| e.into_inner());
-    let (kept, changed) = match book.pages.get(&(id, index)) {
+    let (kept, changed) = match book.pages.get(&key) {
         Some(State::Free { print: then, at }) => {
             add(C::Again, 1);
             let gap = gap_class(at.elapsed().as_millis());
@@ -311,7 +314,7 @@ pub(super) fn shown(section: &Section, id: usize, index: usize) {
         }
     };
     book.pages.insert(
-        (id, index),
+        key,
         State::Shown {
             print,
             kept,
@@ -322,13 +325,13 @@ pub(super) fn shown(section: &Section, id: usize, index: usize) {
 }
 
 /// DirectStorage writes pages `index..index + n` of `section`.
-pub(super) fn written(section: &Section, id: usize, index: usize, n: usize) {
+pub(super) fn written(section: &Section, index: usize, n: usize) {
     if !checks(section) {
         return;
     }
     let mut book = BOOK.lock().unwrap_or_else(|e| e.into_inner());
     for p in index..index + n {
-        match book.pages.get_mut(&(id, p)) {
+        match book.pages.get_mut(&section.pool_key(p)) {
             Some(State::Free { .. }) => add(C::DsFree, 1),
             Some(State::Shown { ds, .. }) => {
                 *ds = true;

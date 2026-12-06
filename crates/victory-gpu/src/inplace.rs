@@ -325,6 +325,9 @@ pub fn title_memory_section_gone(section: usize) {
     crate::alias_rt::section_gone(section);
     let whole = {
         let mut v = views_mut();
+        // (A section the runtime recycles, a chunk of its pool, is let go of
+        // again and again: its record goes, or they add up.)
+        v.sections.retain(|s| s.0 != section);
         let at = v.whole.iter().position(|w| w.0 == section);
         at.map(|i| v.whole.swap_remove(i).1)
     };
