@@ -61,6 +61,9 @@ pub static SETTINGS_MENU_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic
 /// Set when the world is drawn (`bench.rs`, `VICTORY_WORLD_MOMENT` and the switches that need the
 /// moment): the input module stops the keys of `VICTORY_KEYS_UNTIL_WORLD` then.
 pub static WORLD_DRAWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// What ends the title the clean way, as a closed window does (`VICTORY_EXIT_AFTER_WORLD_S`): the
+/// lifecycle module sets it when it starts; it is given the switch that asked.
+pub static EXIT_HOOK: std::sync::OnceLock<fn(&'static str)> = std::sync::OnceLock::new();
 /// Counts the times F1's KEY BINDINGS wrote the mouse and keyboard bindings file: the input
 /// module reads the file again when it changes.
 pub static MNK_BINDINGS_CHANGED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);

@@ -9,6 +9,9 @@
 //!
 //! - `VICTORY_WORLD_MOMENT=1`: finds the moment the world is drawn and logs it once. The
 //!   other switches below set this too.
+//! - `VICTORY_EXIT_AFTER_WORLD_S=<seconds>`: the title ends cleanly that long after that
+//!   moment (the way a closed window ends it: the suspend routines run, the pipeline cache
+//!   is saved, logs are flushed), so that a run needs nobody to close it.
 //! - `VICTORY_WORLD_DRAWS=<n>`: draws a frame needs to count as the world (500 unless set).
 //!   Measured by the warm-up start (`host/menu.rs`): the title screen and menus draw about
 //!   10 a frame, loading into the world about 300, the world thousands.
@@ -18,7 +21,7 @@
 
 use std::sync::atomic::Ordering;
 use std::sync::{Mutex, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Frames in a row with enough draws that count as the world.
 pub(crate) const RUN: usize = 10;
@@ -33,6 +36,8 @@ pub(crate) struct Config {
     pub world: bool,
     /// Draws a frame needs to count as the world.
     pub draws: u64,
+    /// End the title this long after the world is drawn.
+    pub exit_after: Option<Duration>,
 }
 
 impl Config {
@@ -41,7 +46,7 @@ impl Config {
     fn parse(get: impl Fn(&str) -> Option<String>) -> (Config, Vec<String>) {
         let mut notes = Vec::new();
         let set = |name: &str| get(name).filter(|v| !v.trim().is_empty());
-        let world = set("VICTORY_WORLD_MOMENT").is_some_and(|v| v.trim() != "0");
+        let mut world = set("VICTORY_WORLD_MOMENT").is_some_and(|v| v.trim() != "0");
         let draws = match set("VICTORY_WORLD_DRAWS") {
             None => WORLD_DRAWS,
             Some(v) => v.trim().parse::<u64>().ok().filter(|n| *n > 0).unwrap_or_else(|| {
@@ -49,12 +54,21 @@ impl Config {
                 WORLD_DRAWS
             }),
         };
-        (Config { world, draws }, notes)
+        let exit_after = set("VICTORY_EXIT_AFTER_WORLD_S").and_then(|v| {
+            let seconds = v.trim().parse::<f64>().ok().filter(|s| s.is_finite() && *s > 0.0);
+            seconds.and_then(|s| Duration::try_from_secs_f64(s).ok()).or_else(|| {
+                notes.push(format!("VICTORY_EXIT_AFTER_WORLD_S={v}: expected seconds above 0; the run is not ended"));
+                None
+            })
+        });
+        // What counts from the moment needs it found.
+        world |= exit_after.is_some();
+        (Config { world, draws, exit_after }, notes)
     }
 
     /// Whether any switch here is set: when not, a frame does nothing more than read this.
     fn active(&self) -> bool {
-        self.world
+        self.world || self.exit_after.is_some()
     }
 }
 
@@ -116,6 +130,8 @@ struct State {
     last_draws: u64,
     /// The first frame of the world, once found.
     world: Option<Instant>,
+    /// The title was asked to end (`VICTORY_EXIT_AFTER_WORLD_S`).
+    exit_sent: bool,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -132,6 +148,7 @@ pub(crate) fn frame(now: Instant, interval_ms: f32, draws_ever: u64) {
         frames: 0,
         last_draws: draws_ever,
         world: None,
+        exit_sent: false,
     });
     state.frames += 1;
     let draws = draws_ever.saturating_sub(std::mem::replace(&mut state.last_draws, draws_ever));
@@ -148,6 +165,29 @@ pub(crate) fn frame(now: Instant, interval_ms: f32, draws_ever: u64) {
             at.duration_since(state.first).as_secs_f64(),
             config.draws
         );
+    }
+    let due = match (state.world, config.exit_after) {
+        (Some(world), Some(after)) => !state.exit_sent && now.saturating_duration_since(world) >= after,
+        _ => false,
+    };
+    state.exit_sent |= due;
+    drop(guard);
+    if due {
+        end_the_run(config.exit_after.unwrap_or_default());
+    }
+}
+
+/// Ends the title the clean way: the hook the input and lifecycle module set, which is what a
+/// closed window runs.
+fn end_the_run(after: Duration) {
+    tracing::info!(
+        target: "victory_gpu::bench",
+        "ending the run {:.1} s after the world was drawn (VICTORY_EXIT_AFTER_WORLD_S)",
+        after.as_secs_f64()
+    );
+    match crate::EXIT_HOOK.get() {
+        Some(end) => end("VICTORY_EXIT_AFTER_WORLD_S"),
+        None => tracing::warn!(target: "victory_gpu::bench", "nothing to end the title with (no exit hook set); the run goes on"),
     }
 }
 
@@ -176,7 +216,8 @@ mod tests {
             config,
             Config {
                 world: false,
-                draws: 500
+                draws: 500,
+                exit_after: None
             }
         );
         assert!(!config.active());
@@ -198,7 +239,8 @@ mod tests {
             config,
             Config {
                 world: true,
-                draws: 800
+                draws: 800,
+                exit_after: None
             }
         );
         assert!(notes.is_empty());
@@ -210,6 +252,20 @@ mod tests {
         assert_eq!(notes.len(), 1);
         let (config, notes) = Config::parse(table(&[("VICTORY_WORLD_DRAWS", "0")]));
         assert_eq!((config.draws, notes.len()), (500, 1));
+    }
+
+    #[test]
+    fn exit_after_turns_the_moment_on() {
+        let (config, notes) = Config::parse(table(&[("VICTORY_EXIT_AFTER_WORLD_S", "150")]));
+        assert_eq!(config.exit_after, Some(Duration::from_secs(150)));
+        assert!(config.world && config.active() && notes.is_empty());
+        let (config, _) = Config::parse(table(&[("VICTORY_EXIT_AFTER_WORLD_S", "0.5")]));
+        assert_eq!(config.exit_after, Some(Duration::from_millis(500)));
+        // Nonsense is said and ignored; it does not turn anything on.
+        for bad in ["0", "-3", "soon", "inf", "NaN"] {
+            let (config, notes) = Config::parse(table(&[("VICTORY_EXIT_AFTER_WORLD_S", bad)]));
+            assert_eq!((config.exit_after, config.active(), notes.len()), (None, false, 1), "{bad}");
+        }
     }
 
     /// Frames 33 ms apart from `base`, with the draws given: the draws that follow the world
