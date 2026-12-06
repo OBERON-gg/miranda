@@ -61,8 +61,8 @@ impl Config {
                 None
             })
         });
-        // What counts from the moment needs it found.
-        world |= exit_after.is_some();
+        // What counts from the moment, or stops at it, needs it found.
+        world |= exit_after.is_some() || set("VICTORY_KEYS_UNTIL_WORLD").is_some();
         (Config { world, draws, exit_after }, notes)
     }
 
@@ -252,6 +252,12 @@ mod tests {
         assert_eq!(notes.len(), 1);
         let (config, notes) = Config::parse(table(&[("VICTORY_WORLD_DRAWS", "0")]));
         assert_eq!((config.draws, notes.len()), (500, 1));
+    }
+
+    #[test]
+    fn keys_until_the_world_turn_the_moment_on() {
+        let (config, _) = Config::parse(table(&[("VICTORY_KEYS_UNTIL_WORLD", "enter:3000")]));
+        assert!(config.world && config.active());
     }
 
     #[test]
