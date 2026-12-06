@@ -1721,10 +1721,12 @@ fn allocator_refresh(allocator: &mut ID3D12CommandAllocator, made: &mut u64, cou
         return false;
     };
     // SAFETY: plain object creation.
-    let fresh: windows::core::Result<ID3D12CommandAllocator> =
-        unsafe { host.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT) };
+    let fresh: windows::core::Result<ID3D12CommandAllocator> = crate::memacct::measured(|| unsafe {
+        host.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)
+    });
     match fresh {
         Ok(fresh) => {
+            crate::memacct::allocator(&fresh);
             retire(std::mem::replace(allocator, fresh));
             *made = now;
             count.fetch_add(1, Ordering::Relaxed);
@@ -5007,17 +5009,19 @@ impl Host {
     /// An allocator and a closed list for a prelude.
     fn make_prelude(&self) -> Option<Prelude> {
         // SAFETY: plain object creation.
-        let made: windows::core::Result<Prelude> = unsafe {
+        let made: windows::core::Result<Prelude> = crate::memacct::measured(|| unsafe {
             (|| {
                 let allocator: ID3D12CommandAllocator =
                     self.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
+                crate::memacct::allocator(&allocator);
                 let list: ID3D12GraphicsCommandList =
                     self.device
                         .CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None)?;
+                crate::memacct::list(&list);
                 list.Close()?;
                 Ok((allocator, list))
             })()
-        };
+        });
         LISTS[1].fetch_add(1, Ordering::Relaxed);
         match made {
             Ok(prelude) => {
@@ -5034,15 +5038,20 @@ impl Host {
     fn make_list(&self) -> windows::core::Result<HostList> {
         // SAFETY: plain object creation.
         unsafe {
-            let allocator: ID3D12CommandAllocator = self
-                .device
-                .CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
-            let list: ID3D12GraphicsCommandList = self.device.CreateCommandList(
-                0,
-                D3D12_COMMAND_LIST_TYPE_DIRECT,
-                &allocator,
-                None,
-            )?;
+            let (allocator, list) = crate::memacct::measured(|| -> windows::core::Result<_> {
+                let allocator: ID3D12CommandAllocator = self
+                    .device
+                    .CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
+                crate::memacct::allocator(&allocator);
+                let list: ID3D12GraphicsCommandList = self.device.CreateCommandList(
+                    0,
+                    D3D12_COMMAND_LIST_TYPE_DIRECT,
+                    &allocator,
+                    None,
+                )?;
+                crate::memacct::list(&list);
+                Ok((allocator, list))
+            })?;
             let prelude = Mutex::new(None);
             if !lazy_prelude() {
                 *prelude.lock().unwrap_or_else(|e| e.into_inner()) = self.make_prelude().map(|p| (p, now_ms()));

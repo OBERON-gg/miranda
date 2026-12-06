@@ -18,6 +18,10 @@
 //! - A heap ([`heap`]): its size. Resources placed in it take nothing more
 //!   (the pieces of `crate::pool`'s blocks, of `crate::tiles`' heaps), so
 //!   what a block holds beyond its pieces shows as the pool's size.
+//! - Command allocators and lists ([`allocator`], [`list`]): counted alive
+//!   and made. The host tells no allocator's size; [`measured`] sums how
+//!   much the process's commit grew while some were made (at creation only:
+//!   what recording grows them by is not seen).
 //! - A descriptor heap ([`descriptors`]): its descriptors times the
 //!   increment size of its kind. Shader-visible heaps are counted as the
 //!   card's, the others as the PC's (a guess: the host places them).
@@ -235,6 +239,9 @@ pub(crate) struct Cell {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Snapshot {
     pub(crate) cells: [[Cell; 2]; N],
+    /// Allocators and lists: alive, made.
+    pub(crate) allocators: [u64; 2],
+    pub(crate) lists: [u64; 2],
 }
 
 impl Snapshot {
@@ -254,6 +261,9 @@ pub(crate) struct Account {
     made_bytes: [[AtomicU64; 2]; N],
     /// Bytes alive by the place that asked ([`site`]).
     sites: [AtomicU64; SITES],
+    /// Allocators, lists: alive, made.
+    allocators: [AtomicU64; 2],
+    lists: [AtomicU64; 2],
 }
 
 impl Account {
@@ -265,6 +275,8 @@ impl Account {
             made: [const { [const { AtomicU64::new(0) }; 2] }; N],
             made_bytes: [const { [const { AtomicU64::new(0) }; 2] }; N],
             sites: [const { AtomicU64::new(0) }; SITES],
+            allocators: [const { AtomicU64::new(0) }; 2],
+            lists: [const { AtomicU64::new(0) }; 2],
         }
     }
 
@@ -291,6 +303,17 @@ impl Account {
         }
     }
 
+    /// A command allocator (`list` false) or list was made, or is gone.
+    pub(crate) fn command(&self, list: bool, made: bool) {
+        let counts = if list { &self.lists } else { &self.allocators };
+        if made {
+            counts[0].fetch_add(1, Relaxed);
+            counts[1].fetch_add(1, Relaxed);
+        } else {
+            counts[0].fetch_sub(1, Relaxed);
+        }
+    }
+
     pub(crate) fn snapshot(&self) -> Snapshot {
         let mut s = Snapshot::default();
         for p in 0..N {
@@ -304,6 +327,11 @@ impl Account {
                 };
             }
         }
+        s.allocators = [
+            self.allocators[0].load(Relaxed),
+            self.allocators[1].load(Relaxed),
+        ];
+        s.lists = [self.lists[0].load(Relaxed), self.lists[1].load(Relaxed)];
         s
     }
 
@@ -334,6 +362,8 @@ enum What {
         bytes: u64,
         site: u16,
     },
+    Allocator,
+    List,
 }
 
 /// The private-data object of a resource, heap or allocator: when the host
@@ -396,6 +426,8 @@ unsafe extern "system" fn release(this: *mut c_void) -> u32 {
                     bytes,
                     site,
                 } => gone.account.gone(pool, place, bytes, site),
+                What::Allocator => gone.account.command(false, false),
+                What::List => gone.account.command(true, false),
             }
         }
         left
@@ -414,6 +446,8 @@ fn attach(object: &ID3D12Object, account: &'static Account, what: What) {
             bytes,
             site,
         } => account.made(pool, place, bytes, site),
+        What::Allocator => account.command(false, true),
+        What::List => account.command(true, true),
     }
     let made = Box::into_raw(Box::new(Tag {
         methods: &TAG_METHODS.0,
@@ -531,6 +565,41 @@ pub(crate) fn descriptors_place(flags: D3D12_DESCRIPTOR_HEAP_FLAGS) -> Place {
     } else {
         Place::Pc
     }
+}
+
+/// A command allocator was made: counted alive and made.
+pub(crate) fn allocator(allocator: &ID3D12CommandAllocator) {
+    if on() {
+        attach(allocator, &ACCOUNT, What::Allocator);
+    }
+}
+
+/// A command list was made: counted alive and made.
+pub(crate) fn list(list: &ID3D12GraphicsCommandList) {
+    if on() {
+        attach(list, &ACCOUNT, What::List);
+    }
+}
+
+/// How much the process's commit grew while allocators and lists were made
+/// (summed, signed), and how many times that was measured: the host tells
+/// no allocator's size. Another thread's allocation in between counts too,
+/// so it is an estimate.
+static MEASURED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+/// Runs `make`, which makes command allocators and lists, and with the
+/// switch on adds the growth of the process's commit across it to
+/// [`MEASURED`] (a system call each side).
+pub(crate) fn measured<R>(make: impl FnOnce() -> R) -> R {
+    if !on() {
+        return make();
+    }
+    let before = process_private();
+    let made = make();
+    let after = process_private();
+    MEASURED[0].fetch_add(after.wrapping_sub(before), Relaxed);
+    MEASURED[1].fetch_add(1, Relaxed);
+    made
 }
 
 /// The process's commit (private bytes), in bytes.
@@ -688,6 +757,23 @@ pub(crate) fn totals_text(p: &Process, s: &Snapshot, watch: &Watch) -> String {
     )
 }
 
+/// The line about command allocators and lists.
+pub(crate) fn commands_text(s: &Snapshot, grew: i64, measured: u64) -> String {
+    let per = if measured == 0 {
+        0.0
+    } else {
+        grew as f64 / measured as f64 / f64::from(1 << 20)
+    };
+    format!(
+        "memory pools, command allocators: {} alive of {} made, {} lists alive of {} made; the process's commit grew {:.0} MB over {measured} makings of an allocator with its list ({per:.2} MB each, an estimate: it counts other threads' allocations in between, and not what recording adds later)",
+        s.allocators[0],
+        s.allocators[1],
+        s.lists[0],
+        s.lists[1],
+        grew as f64 / f64::from(1 << 20),
+    )
+}
+
 /// What other code adds to the lines, each called as the lines are made:
 /// the title's page pool (`victory-hle`), the Rust heap.
 static EXTRA: Mutex<Vec<fn() -> Option<String>>> = Mutex::new(Vec::new());
@@ -762,6 +848,8 @@ fn log(private: u64, left: u64, watch: &mut Watch) {
         "memory pools, the places that asked for most now: {}",
         sites_text(&top)
     );
+    let [grew, count] = [MEASURED[0].load(Relaxed), MEASURED[1].load(Relaxed)];
+    tracing::info!("{}", commands_text(&snapshot, grew as i64, count));
     let kept = crate::pipeline::kept();
     tracing::info!(
         "memory pools, the pipeline library: its file {} MB mapped (its last save wrote {} MB), {} shader containers {} MB and {} translations {} MB kept in memory",
@@ -780,9 +868,11 @@ fn log(private: u64, left: u64, watch: &mut Watch) {
     }
     if let Some((at, private, left, s)) = watch.news() {
         tracing::info!(
-            "memory pools at the process's highest commit so far ({} MB at {at} s, the PC had {} MB left then): {}",
+            "memory pools at the process's highest commit so far ({} MB at {at} s, the PC had {} MB left then), with {} command allocators and {} lists alive: {}",
             mb(*private),
             mb(*left),
+            s.allocators[0],
+            s.lists[0],
             pools_text(s)
         );
     }
@@ -1024,6 +1114,71 @@ mod tests {
             "the last reference took it off"
         );
         assert_eq!(live().made_bytes, 4096, "what was made stays in the count");
+    }
+
+    /// Allocators and lists are counted alive and made.
+    #[test]
+    fn commands_are_counted_alive_and_made() {
+        let account = Account::new();
+        account.command(false, true);
+        account.command(false, true);
+        account.command(true, true);
+        account.command(false, false);
+        let s = account.snapshot();
+        assert_eq!((s.allocators, s.lists), ([1, 2], [1, 1]));
+    }
+
+    /// The allocator line divides the growth by the makings, and is safe
+    /// when there are none.
+    #[test]
+    fn the_allocator_line_divides_by_the_makings() {
+        let s = Snapshot {
+            allocators: [3, 4],
+            lists: [2, 4],
+            ..Default::default()
+        };
+        let line = commands_text(&s, 4 << 20, 2);
+        assert!(
+            line.contains("3 alive of 4 made, 2 lists alive of 4 made"),
+            "{line}"
+        );
+        assert!(line.contains("grew 4 MB over 2 makings"), "{line}");
+        assert!(line.contains("(2.00 MB each"), "{line}");
+        assert!(commands_text(&s, 0, 0).contains("(0.00 MB each"));
+    }
+
+    /// On the host's device: allocators and lists made are counted alive
+    /// until the host destroys them. Skipped without a device.
+    #[test]
+    fn allocators_and_lists_of_the_device_are_counted_while_they_live() {
+        let Some(host) = crate::host::host() else {
+            return;
+        };
+        let account: &'static Account = Box::leak(Box::new(Account::new()));
+        // SAFETY: plain creation of objects of our own.
+        let (a, l) = unsafe {
+            let a: ID3D12CommandAllocator = host
+                .device
+                .CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)
+                .expect("an allocator");
+            let l: ID3D12GraphicsCommandList = host
+                .device
+                .CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &a, None)
+                .expect("a list");
+            (a, l)
+        };
+        attach(&a, account, What::Allocator);
+        attach(&l, account, What::List);
+        let s = account.snapshot();
+        assert_eq!((s.allocators, s.lists), ([1, 1], [1, 1]));
+        drop(l);
+        drop(a);
+        let s = account.snapshot();
+        assert_eq!(
+            (s.allocators, s.lists),
+            ([0, 1], [0, 1]),
+            "gone: none alive, one made"
+        );
     }
 
     /// The watch keeps the highest commit with the account of that moment
