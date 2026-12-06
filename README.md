@@ -223,12 +223,31 @@ mouse is let go while the game is paused or before a player exists (read from
 the game's own pause flags), so the window's X and other windows can be
 reached; it is taken back when play goes on, however the pause ended. Checked
 in the game on 2026-12-05: prompts, pause by Esc, unpause by Esc and by
-Backspace, the phone, the map (M), closing by X. The default keys: Space
-jumps, Shift runs (one tap) or sprints (tapping on; `Tap = Shift` in
-`bindings.ini` makes each press one click), Tab opens the weapon wheel and Q
-turns its pages, the middle mouse button is focus, M opens the map. While the
-game runs, Windows' Sticky Keys, Toggle Keys and Filter Keys shortcuts are off
-(Shift five times opens nothing); they come back as the game ends.
+Backspace, the phone, the map (M), closing by X. While the game runs,
+Windows' Sticky Keys, Toggle Keys and Filter Keys shortcuts are off (Shift
+five times opens nothing); they come back as the game ends.
+
+The default keys (`%LOCALAPPDATA%ictoryindings.ini`, written at the first
+start with MOUSE AND KEYBOARD on; delete it to get these defaults again;
+rebind in F1 > KEY BINDINGS). "Checked" means tried in the game:
+
+| Key | Does | |
+|---|---|---|
+| W A S D | move | checked |
+| Mouse | camera | checked |
+| Space | jump (Enter selects in menus) | checked |
+| Shift | run with one tap, sprint by tapping on | checked |
+| Left / right mouse button | fire / aim | not checked |
+| Tab (held) | weapon wheel; Q turns its pages | checked |
+| Middle mouse button | focus (both stick clicks) | checked |
+| M (or V) | map | checked |
+| Esc (or P) | pause; Backspace also unpauses | checked |
+| Up arrow | phone | opened in the game |
+| R | reload or melee (Backspace: back in menus) | not checked |
+| F | enter or leave a vehicle | not checked |
+| C | look behind | not checked |
+| G | a short arm move, not known yet | |
+| Down / Z, Left, Right / E | the other D-pad directions | not checked |
 
 ## Known problems
 
