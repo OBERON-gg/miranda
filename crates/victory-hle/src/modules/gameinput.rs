@@ -1583,8 +1583,9 @@ mod host {
     /// time), with or without focus. Keys as [`key_code`] names them (the
     /// stand-in pad's table maps them to buttons). Also the keys of
     /// [`live`] (`VICTORY_KEYS_FILE`) and of [`parse_repeats`]
-    /// (`VICTORY_KEYS_UNTIL_WORLD`).
-    fn scripted() -> Vec<u8> {
+    /// (`VICTORY_KEYS_UNTIL_WORLD`). MOUSE AND KEYBOARD counts them as held
+    /// too (`mnk::sample`), as if the player held them.
+    pub(super) fn scripted() -> Vec<u8> {
         static UNTIL_WORLD: LazyLock<Vec<Repeat>> = LazyLock::new(|| {
             let list = std::env::var("VICTORY_KEYS_UNTIL_WORLD").unwrap_or_default();
             let repeats = parse_repeats(&list);

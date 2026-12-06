@@ -454,7 +454,11 @@ pub(super) fn sample() -> Option<PadState> {
     let b = config()?;
     shortcuts_off();
     static RELEASE: Mutex<Release> = Mutex::new(Release { free: false, esc: false, click: false, swallow: false });
-    let held = |vk: u8| (unsafe { GetAsyncKeyState(vk.into()) }) < 0;
+    // The scripted keys (`VICTORY_KEYS`, `VICTORY_KEYS_UNTIL_WORLD`) are held as the
+    // player's own are: while MOUSE AND KEYBOARD is on, this pad is the keyboard's only way
+    // into the game, and a scripted Enter would otherwise press nothing.
+    let scripted = super::host::scripted();
+    let held = |vk: u8| scripted.contains(&vk) || (unsafe { GetAsyncKeyState(vk.into()) }) < 0;
     let menu_open = victory_gpu::SETTINGS_MENU_OPEN.load(Relaxed);
     let game = crate::modules::pause::log_changes();
     let release = {
