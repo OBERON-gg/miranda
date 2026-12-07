@@ -54,8 +54,8 @@ struct DriveKeys {
     brake: Vec<u8>,
     /// The horn: the left stick's click (`Horn`, default E).
     horn: Vec<u8>,
-    /// The handbrake: the right shoulder button (`Handbrake`, default Space). A GUESS that
-    /// RB is the title's handbrake: not checked in the game.
+    /// The handbrake: the A button (`Handbrake`, default Space). RB is not it (in the game it
+    /// played a gesture); A is A GUESS (another fork's choice), not yet checked in the game.
     handbrake: Vec<u8>,
     /// Turns the layout off or on again while in a driver's seat (`DriveToggle`, default F5).
     toggle: Vec<u8>,
@@ -657,9 +657,9 @@ struct Mapped {
 ///
 /// With `driving` (the driving layout, [`Layout`]): the accelerate keys press the right
 /// trigger and the brake keys the left one, fully, and the keys no longer push the left
-/// stick's Y; the horn keys click the left stick and the handbrake keys press RB (a guess
-/// that RB is the title's handbrake: not checked). Their on-foot buttons (E's D-pad right,
-/// Space's A) and the keyboard's run (Shift's left-stick click and its tap) are not pressed,
+/// stick's Y; the horn keys click the left stick and the handbrake keys press A (a guess:
+/// RB was checked and is a gesture, A is not checked yet). Their on-foot buttons (E's D-pad
+/// right, Space's A) and the keyboard's run (Shift's left-stick click and its tap) are not pressed,
 /// or the horn would sound with every run. The mouse's buttons and everything else are as
 /// on foot (Ctrl's B ducks in a vehicle: checked).
 fn map(
@@ -704,7 +704,7 @@ fn map(
             out.buttons |= LEFT_STICK;
         }
         if any(&d.handbrake) {
-            out.buttons |= RIGHT_SHOULDER;
+            out.buttons |= A;
         }
     }
     out
@@ -1076,7 +1076,7 @@ MoveUp = W",
         let e = pad(SHIPPED, true, &["E"]);
         assert_eq!(e.buttons, LEFT_STICK, "the horn: LS, not the D-pad's right");
         let space = pad(SHIPPED, true, &["Space"]);
-        assert_eq!(space.buttons, RIGHT_SHOULDER, "RB, not A (jump)");
+        assert_eq!(space.buttons, A, "A (RB played a gesture in the game)");
         // Enter is still A; Q is still RB.
         assert_eq!(pad(SHIPPED, true, &["Enter"]).buttons, A);
         assert_eq!(pad(SHIPPED, true, &["Q"]).buttons, RIGHT_SHOULDER);

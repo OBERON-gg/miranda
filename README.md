@@ -135,7 +135,7 @@ game allows). On foot, in an aircraft and as a passenger the keys above stay.
 | W / S | accelerate / brake and reverse (the triggers, fully) | not checked |
 | A D | steer | not checked |
 | E | horn (left stick click) | not checked |
-| Space | handbrake (RB, a guess that this is the handbrake) | not checked |
+| Space | handbrake (A, a guess that this is the handbrake; RB plays a gesture) | not checked |
 | Shift | does nothing (no run, so no horn) | |
 | Ctrl | duck | checked |
 | F | leave the vehicle | not checked |
