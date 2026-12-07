@@ -557,6 +557,8 @@ impl Hub {
 
     /// Reads the host once; device callbacks run on the calling thread.
     fn poll(&self) {
+        // The seat log (`MIRANDA_KEYBOARD_DRIVING=1`): a return at once when off or not due.
+        super::seat::poll();
         let (pads, keys, mouse) = {
             let mut source = lock(&self.source);
             let pads: [_; PADS] = std::array::from_fn(|slot| source.pad(slot));

@@ -382,6 +382,10 @@ pub fn run(
     if execute && let Some(build) = build {
         read_pause_flags(&image, build.pause);
     }
+    #[cfg(windows)]
+    if execute && miranda_hle::modules::seat::wanted() {
+        read_seat(&image, build);
+    }
     if execute {
         let size = image.info().size_of_image as usize;
         // SAFETY: the image stays mapped, and nothing of it has run yet.
@@ -493,6 +497,47 @@ fn read_pause_flags(image: &miranda_loader::LoadedImage, at: miranda_game::Pause
     // to lie in one of the mapped image's data sections.
     unsafe { miranda_hle::modules::pause::install(image.base(), offsets) };
     println!("pause flags    read: the mouse is let go while the title is paused");
+}
+
+/// Starts the log-only seat check (`MIRANDA_KEYBOARD_DRIVING=1`) for a known build, after
+/// checking each table lies in a data section of the image. Anything else leaves it off, and
+/// says so in the log.
+#[cfg(windows)]
+fn read_seat(image: &miranda_loader::LoadedImage, build: Option<&miranda_game::KnownBuild>) {
+    use miranda_hle::modules::seat;
+    let Some(build) = build else {
+        seat::not_installed("this build is not known, so there are no offsets for it");
+        println!("seat check     off: this build is not known (MIRANDA_KEYBOARD_DRIVING=1)");
+        return;
+    };
+    let at = build.seat;
+    let tables = [
+        (at.local_player, 8),
+        (at.ped_comp_stride, 4),
+        (at.ped_comp_map, 8),
+        (at.ped_comp_pools, 8),
+        (at.ped_pool, 8),
+        (at.entity_pool_ped, 8),
+        (at.comp_registry, at.comp_registry_len),
+    ];
+    if let Some((rva, _)) = tables.iter().find(|&&(rva, len)| !image.is_data(rva, len)) {
+        seat::not_installed(&format!("{rva:#x} is not in a data section of build {}", build.label));
+        println!("seat check     off: {rva:#x} is not in a data section (MIRANDA_KEYBOARD_DRIVING=1)");
+        return;
+    }
+    let offsets = seat::Offsets {
+        local_player: at.local_player,
+        ped_comp_stride: at.ped_comp_stride,
+        ped_comp_map: at.ped_comp_map,
+        ped_comp_pools: at.ped_comp_pools,
+        ped_pool: at.ped_pool,
+        entity_pool_ped: at.entity_pool_ped,
+        comp_registry: at.comp_registry,
+    };
+    // SAFETY: the build's hash matched and the image is mapped at its base; the reads are made
+    // through the kernel and fail on an unmapped page.
+    unsafe { seat::install(image.base(), offsets, build.label) };
+    println!("seat check     on for {}: logs 'seat: ...' on each change, nothing else changes (MIRANDA_KEYBOARD_DRIVING=1)", build.label);
 }
 
 /// The debugging aids (README): scheduled stack dumps, watched values and

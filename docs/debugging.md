@@ -31,6 +31,7 @@ The on/off switches below (`...=1`) are off when unset or set to `0`.
 | `MIRANDA_AUDIO_CAPTURE=<file.wav>` | records what the title plays (our process only) |
 | `MIRANDA_XMA_DUMP=<dir>` | saves the first 32 XMA voices' context and input |
 | `MIRANDA_PIX=1` | lets PIX take GPU captures |
+| `MIRANDA_KEYBOARD_DRIVING=1` | logs where the player sits (`seat: on foot`, `seat: driver (car)`, `seat: passenger (boat)`, `seat: pilot (aircraft)`, ...) on each change, with the count of reads that failed; known build only, log only (no key is changed yet) |
 
 Every build appends crashes and host GPU failures to `crashes.log` in the
 title's data folder.

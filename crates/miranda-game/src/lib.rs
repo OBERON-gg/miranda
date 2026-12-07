@@ -6,6 +6,9 @@
 pub mod prompts;
 pub mod sgd5;
 
+/// The local player pointer, shared by the pause flags and the seat read.
+const LOCAL_PLAYER: u32 = 0x0ab5_6e38;
+
 /// A specific build of the title executable we know how to run.
 #[derive(Debug, Clone, Copy)]
 pub struct KnownBuild {
@@ -20,6 +23,9 @@ pub struct KnownBuild {
     pub key_prompts: prompts::HookOffsets,
     /// Where the title keeps its pause flags (read only, for MOUSE AND KEYBOARD).
     pub pause: PauseOffsets,
+    /// Where the title keeps the tables the player's seat in a vehicle is read from (read only,
+    /// `MIRANDA_KEYBOARD_DRIVING=1`, which only logs it for now).
+    pub seat: SeatOffsets,
     /// Where the title keeps its own count of its stream pool, if known
     /// (read for the memory line `MIRANDA_MEMORY_POOLS=1` logs).
     pub stream_pool: Option<StreamPoolCounts>,
@@ -59,6 +65,25 @@ pub struct PauseOffsets {
     pub system_pause: u32,
     pub extra_pause: u32,
     pub local_player: u32,
+}
+
+/// Offsets from the image's base of the globals the player's seat is read from: the local
+/// player pointer, the peds' component table (a u32 stride, a u16 map and the pools, as
+/// three words), the ped pool (and a second place the same pool is kept), and the registry of
+/// per-entity-type component tables (0x238 bytes an entry). Taken from another review of this
+/// build, not yet checked here: `MIRANDA_KEYBOARD_DRIVING=1` logs what they give so that it
+/// can be compared with what the player sits in.
+#[derive(Debug, Clone, Copy)]
+pub struct SeatOffsets {
+    pub local_player: u32,
+    pub ped_comp_stride: u32,
+    pub ped_comp_map: u32,
+    pub ped_comp_pools: u32,
+    pub ped_pool: u32,
+    pub entity_pool_ped: u32,
+    pub comp_registry: u32,
+    /// Bytes of the registry to check as data: its entries up to the vehicles' (type 2).
+    pub comp_registry_len: u32,
 }
 
 /// Offsets from the image base of three 8-byte counters of the title's
@@ -132,7 +157,18 @@ pub const KNOWN_BUILDS: &[KnownBuild] = &[KnownBuild {
         menu_pause: 0x0abb_e2e1,
         system_pause: 0x0744_6278,
         extra_pause: 0x0745_3ed0,
-        local_player: 0x0ab5_6e38,
+        local_player: LOCAL_PLAYER,
+    },
+    seat: SeatOffsets {
+        local_player: LOCAL_PLAYER,
+        ped_comp_stride: 0x0abb_eecc,
+        ped_comp_map: 0x0abb_eed8,
+        ped_comp_pools: 0x0abb_eee8,
+        ped_pool: 0x0abb_6918,
+        entity_pool_ped: 0x0abb_e7d8,
+        comp_registry: 0x0abb_f3b0,
+        // Entries 0 to 2: the seat read takes the vehicles' (type 2), at 2 * 0x238.
+        comp_registry_len: 3 * 0x238,
     },
 }];
 
@@ -156,6 +192,19 @@ mod tests {
                 identify(&build.blake3.to_uppercase()).map(|b| b.label),
                 Some(build.label)
             );
+            let seat = build.seat;
+            assert_eq!(seat.ped_comp_stride % 4, 0, "a u32 lies on 4");
+            for at in [
+                seat.ped_comp_map,
+                seat.ped_comp_pools,
+                seat.ped_pool,
+                seat.entity_pool_ped,
+                seat.comp_registry,
+            ] {
+                assert_eq!(at % 8, 0, "the seat tables lie on 8 ({at:#x})");
+            }
+            assert_eq!(seat.local_player, build.pause.local_player);
+            assert!(seat.comp_registry_len >= 3 * 0x238);
             if let Some(pool) = build.stream_pool {
                 for at in [pool.used, pool.budget, pool.peak] {
                     assert_eq!(at % 8, 0, "a counter of 8 bytes lies on 8");
