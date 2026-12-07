@@ -660,8 +660,8 @@ struct Mapped {
 /// stick's Y; the horn keys click the left stick and the handbrake keys press RB (a guess
 /// that RB is the title's handbrake: not checked). Their on-foot buttons (E's D-pad right,
 /// Space's A) and the keyboard's run (Shift's left-stick click and its tap) are not pressed,
-/// or the horn would sound with every run. The mouse's buttons and everything else are as on
-/// foot.
+/// or the horn would sound with every run. The mouse's buttons and everything else are as
+/// on foot (Ctrl's B ducks in a vehicle: checked).
 fn map(
     b: &Bindings,
     driving: bool,
@@ -996,6 +996,8 @@ MoveUp = W",
         let first = |control| keys.iter().find(|(c, _)| *c == control).map(|(_, k)| k[0]);
         assert_eq!(first(PadControl::RightStick), Some(b'C'));
         assert_eq!(first(PadControl::Menu), Some(27));
+        assert_eq!(first(PadControl::X), Some(b'R'), "punch");
+        assert_eq!(first(PadControl::B), Some(17), "crouch: Ctrl");
     }
     #[test]
     fn continuous_motion_and_release() {
@@ -1047,6 +1049,11 @@ MoveUp = W",
         assert_eq!(on_foot(&["Space"]).buttons, A);
         assert_eq!(on_foot(&["Shift"]).buttons, LEFT_STICK);
         assert_eq!(on_foot(&["Mouse1"]).right_trigger, 1.0);
+        // Punch on R (G too) and crouch on Ctrl (Backspace too), as checked in the game.
+        assert_eq!(on_foot(&["R"]).buttons, X);
+        assert_eq!(on_foot(&["G"]).buttons, X);
+        assert_eq!(on_foot(&["Ctrl"]).buttons, B);
+        assert_eq!(on_foot(&["Backspace"]).buttons, B);
     }
 
     #[test]
@@ -1078,6 +1085,9 @@ MoveUp = W",
     #[test]
     fn driving_shift_runs_no_more_and_the_rest_is_as_on_foot() {
         assert_eq!(pad(SHIPPED, true, &["Shift"]).buttons, 0);
+        // Ctrl still ducks in a vehicle (B, checked in the game); the punch stays too.
+        assert_eq!(pad(SHIPPED, true, &["Ctrl"]).buttons, B);
+        assert_eq!(pad(SHIPPED, true, &["Backspace"]).buttons, B);
         // Y (leave the vehicle), the mouse buttons and the others are unchanged.
         assert_eq!(pad(SHIPPED, true, &["F"]).buttons, Y);
         assert_eq!(pad(SHIPPED, true, &["Mouse1"]).right_trigger, 1.0);
@@ -1086,7 +1096,8 @@ MoveUp = W",
             pad(SHIPPED, true, &["Mouse3"]).buttons,
             LEFT_STICK | RIGHT_STICK
         );
-        assert_eq!(pad(SHIPPED, true, &["R"]).buttons, B);
+        assert_eq!(pad(SHIPPED, true, &["R"]).buttons, X);
+        assert_eq!(pad(SHIPPED, true, &["G"]).buttons, X);
         assert_eq!(pad(SHIPPED, true, &["Tab"]).buttons, LEFT_SHOULDER);
         assert_eq!(pad(SHIPPED, true, &["Esc"]).buttons, MENU);
         // Shift's tap press is not used: a held Shift (a tap that ended) still presses nothing.

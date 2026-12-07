@@ -114,16 +114,16 @@ that file to get the defaults again, or rebind in F1 > KEY BINDINGS.
 | Mouse | camera | checked |
 | Space | jump (Enter selects in menus) | checked |
 | Shift | run with one tap, sprint by tapping on | checked |
-| Left / right mouse button | fire / aim | not checked |
+| Left / right mouse button | fire with a weapon (unarmed, it grapples: checked) / aim | fire not checked |
 | Tab (held) | weapon wheel; Q turns its pages | checked |
 | Middle mouse button | focus (both stick clicks) | checked |
 | M (or V) | map | checked |
 | Esc (or P) | pause; Backspace also unpauses | checked |
 | Up arrow | phone | checked |
-| R | reload or melee (Backspace: back in menus) | not checked |
+| R (or G) | punch | checked |
+| Ctrl | crouch, or duck in a vehicle (Backspace: back in menus and unpause) | checked |
 | F | enter or leave a vehicle | not checked |
 | C | look behind | not checked |
-| G | a short arm move, not known yet | |
 | Down / Z, Left, Right / E | the other D-pad directions | not checked |
 
 In the driver's seat of a car, a bike or a boat the keys change (the "driving
@@ -137,6 +137,7 @@ game allows). On foot, in an aircraft and as a passenger the keys above stay.
 | E | horn (left stick click) | not checked |
 | Space | handbrake (RB, a guess that this is the handbrake) | not checked |
 | Shift | does nothing (no run, so no horn) | |
+| Ctrl | duck | checked |
 | F | leave the vehicle | not checked |
 | F5 | turns the driving layout off, or on again, while in a driver's seat; it goes back to automatic when the seat changes | not checked |
 
