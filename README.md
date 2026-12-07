@@ -31,25 +31,22 @@ Ask questions and report problems on [Discord](https://discord.gg/PAx54BuRSd).
 
 ## Current status
 
-**Status as of 2026-12-06, 22:30 UTC.** The title's 6.2 GB stream pool now
-gives memory back. It is kept as 1 MB pieces, and a piece the title has not used
-for 2 seconds goes back to Windows (`MIRANDA_POOL_RECYCLE`, on by default; F1
-GIVE BACK FREE STREAM MEMORY turns it off). In 3 v 3 runs on an i9-13900K, an
-RTX 5090 and 32 GB, the pool held about 4.4 GB instead of 6.2 GB, and about
-2.1 to 2.3 GB more commit was left at the tightest point. There were no crashes.
-Frame time was the same in two of three sets. The third set was 0.7 to 1.3 ms
-slower per pair, which looks like run-to-run noise but is not proven.
+**Status as of 2026-12-07, 03:00 UTC.** The project is Miranda everywhere now:
+`miranda.exe`, `MIRANDA_` switches and the `%LOCALAPPDATA%\miranda` folder. The
+first start moves your old folder there (saves, settings, key bindings and
+caches); if a file in it is in use, a dialog lets you try again, copy it or stop.
+Old switch names still work for now. In one played run after updating, shaders
+were translated again for about 2 minutes (stutter), then frame time was as
+before.
 
-Status as of 2026-12-05: Seven frame-cost changes are on by default:
-unchanged CPU-written planes aren't uploaded again; retired objects are dropped
-on their own thread; a new table's descriptors are copied together; shorter
-float forms in shaders on NVIDIA cards; the frame-generation compositor is made
-on its own thread; the last frame stays shown while a first start makes its
-pipelines; and the helper thread count is worked out once. In two runs each
-against main on an i9-13900K and an RTX 5090: median frame 40.1 → 37.7 ms,
-frames over 50 ms 14.3% → 7.7%, p99 61.4 → 53.4 ms. Each change can be turned
-off with its `MIRANDA_` switch (see docs or the log at start). The first run
-after updating translates shaders again and stutters.
+Status as of 2026-12-06: The title's 6.2 GB stream pool now gives memory back.
+It is kept as 1 MB pieces, and a piece the title has not used for 2 seconds goes
+back to Windows (`MIRANDA_POOL_RECYCLE`, on by default; F1 GIVE BACK FREE STREAM
+MEMORY turns it off). In 3 v 3 runs on an i9-13900K, an RTX 5090 and 32 GB, the
+pool held about 4.4 GB instead of 6.2 GB, and about 2.1 to 2.3 GB more commit was
+left at the tightest point. There were no crashes. Frame time was the same in two
+of three sets. The third set was 0.7 to 1.3 ms slower per pair, which looks like
+run-to-run noise but is not proven.
 
 Tested on an Intel Core i9-13900K, an RTX 5090 32 GB (driver 621.24), 32 GB of
 DDR5 and Windows 11. The full history of these notes is in the git log of this
