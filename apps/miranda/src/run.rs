@@ -537,7 +537,7 @@ fn read_seat(image: &miranda_loader::LoadedImage, build: Option<&miranda_game::K
     // SAFETY: the build's hash matched and the image is mapped at its base; the reads are made
     // through the kernel and fail on an unmapped page.
     unsafe { seat::install(image.base(), offsets, build.label) };
-    println!("seat check     on for {}: logs 'seat: ...' on each change, nothing else changes (MIRANDA_KEYBOARD_DRIVING=1)", build.label);
+    println!("seat check     on for {}: logs 'seat: ...' on each change; with mouse and keyboard on, a driver of a car, bike or boat gets the driving key layout (MIRANDA_KEYBOARD_DRIVING=1)", build.label);
 }
 
 /// The debugging aids (README): scheduled stack dumps, watched values and

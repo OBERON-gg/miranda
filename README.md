@@ -126,10 +126,32 @@ that file to get the defaults again, or rebind in F1 > KEY BINDINGS.
 | G | a short arm move, not known yet | |
 | Down / Z, Left, Right / E | the other D-pad directions | not checked |
 
+In the driver's seat of a car, a bike or a boat the keys change (the "driving
+layout"; it needs the game's seat to be read, which only a known build of the
+game allows). On foot, in an aircraft and as a passenger the keys above stay.
+
+| Key, driving | Does | |
+|---|---|---|
+| W / S | accelerate / brake and reverse (the triggers, fully) | not checked |
+| A D | steer | not checked |
+| E | horn (left stick click) | not checked |
+| Space | handbrake (RB, a guess that this is the handbrake) | not checked |
+| Shift | does nothing (no run, so no horn) | |
+| F | leave the vehicle | not checked |
+| F5 | turns the driving layout off, or on again, while in a driver's seat; it goes back to automatic when the seat changes | not checked |
+
+Only the seat read was checked in the game, for a car and a bike; a boat,
+other vehicles and passenger seats were not seen yet. The mouse, the camera and
+the other keys stay as above. The keys are the `DriveAccelerate`, `DriveBrake`,
+`Horn`, `Handbrake` and `DriveToggle` lines of `bindings.ini` (also in F1 > KEY
+BINDINGS); a file without them uses W, S, E, Space and F5.
+
 - Button prompts show the bound keys as key caps in place of the gamepad
   pictures. They are drawn at the start, so a key bound while playing shows
   after a restart; animated hold prompts keep their gamepad pictures.
   `MIRANDA_PROMPTS=gamepad` keeps the gamepad pictures.
+- Known limit: the key caps are drawn once, so in a vehicle the prompts still
+  show the on-foot keys (accelerate shows the left mouse button, for example).
 - The mouse is let go while the game is paused or before a player exists, so
   the window's X and other windows can be reached, and taken back when play
   goes on.

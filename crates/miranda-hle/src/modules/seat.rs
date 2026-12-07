@@ -1,8 +1,9 @@
 //! Where the local player sits: on foot, driving, a passenger, or at the controls of an
-//! aircraft, read from the title's own entity tables. LOG ONLY: with
+//! aircraft, read from the title's own entity tables. With
 //! `MIRANDA_KEYBOARD_DRIVING=1` (on by itself with mouse and keyboard, `MIRANDA_MNK=1`;
-//! `=0` turns it off) one line is logged for each change, and
-//! nothing else in the layer reads or acts on it yet.
+//! `=0` turns it off) one line is logged for each change, and the latest reading is kept
+//! for the keyboard's driving layout ([`current`], [`driving_layout_wanted`], used by `mnk`);
+//! nothing else in the layer reads or acts on it.
 //!
 //! The tables, their offsets and the layout of what they point to are those of one known
 //! build, handed over by the runner (`miranda_game::KnownBuild::seat`) only after the
@@ -17,7 +18,7 @@
 //! or waited for in a poll (the line is formatted when the seat changed, which is rare).
 
 use std::fmt;
-use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -638,6 +639,95 @@ fn take_reading(m: &impl Mem, base: u64, o: Offsets, flags: Option<pause::Flags>
     }
 }
 
+/// The latest reading, for [`current`]: the seat in the high byte and the vehicle kind in the
+/// low one (codes of [`pack`]).
+static LATEST: AtomicU32 = AtomicU32::new(0);
+/// When [`LATEST`] was read, in milliseconds since the first poll plus one; 0 before any.
+static LATEST_AT_MS: AtomicU64 = AtomicU64::new(0);
+static EPOCH: OnceLock<Instant> = OnceLock::new();
+
+/// A reading older than this is not trusted ([`current_at`]): the poll stopped (a hang, the
+/// check gone), so the player is taken as on foot.
+const STALE_MS: u64 = 500;
+
+fn pack(seat: Seat, kind: VehicleKind) -> u32 {
+    let seat = match seat {
+        Seat::None => 0,
+        Seat::Driver => 1,
+        Seat::AircraftPilot => 2,
+        Seat::Passenger => 3,
+    };
+    let kind = match kind {
+        VehicleKind::Car => 0,
+        VehicleKind::Bike => 1,
+        VehicleKind::Boat => 2,
+        VehicleKind::Aircraft => 3,
+        VehicleKind::Other => 4,
+        VehicleKind::Unknown => 5,
+    };
+    seat << 8 | kind
+}
+
+fn unpack(v: u32) -> (Seat, VehicleKind) {
+    let seat = match v >> 8 {
+        1 => Seat::Driver,
+        2 => Seat::AircraftPilot,
+        3 => Seat::Passenger,
+        _ => Seat::None,
+    };
+    let kind = match v & 0xff {
+        0 => VehicleKind::Car,
+        1 => VehicleKind::Bike,
+        2 => VehicleKind::Boat,
+        3 => VehicleKind::Aircraft,
+        4 => VehicleKind::Other,
+        _ => VehicleKind::Unknown,
+    };
+    (seat, kind)
+}
+
+/// Keeps `reading` as the latest one (the kind is `Unknown` when not in a vehicle).
+fn publish(reading: Reading) {
+    let epoch = *EPOCH.get_or_init(Instant::now);
+    let (seat, kind) = match reading {
+        Reading::InVehicle { seat, kind, .. } => (seat, kind),
+        _ => (Seat::None, VehicleKind::Unknown),
+    };
+    LATEST.store(pack(seat, kind), Ordering::Relaxed);
+    LATEST_AT_MS.store(epoch.elapsed().as_millis() as u64 + 1, Ordering::Relaxed);
+}
+
+/// Where the player sits now, with the vehicle's kind: `None` when the check is off (the
+/// switch, an unknown build) or has not read for [`STALE_MS`], which is on foot; paused,
+/// unreadable and no-player readings are on foot too (`Seat::None`).
+pub fn current() -> Option<(Seat, VehicleKind)> {
+    if !wanted() {
+        return None;
+    }
+    let at = LATEST_AT_MS.load(Ordering::Relaxed);
+    let now = EPOCH.get()?.elapsed().as_millis() as u64 + 1;
+    current_at(LATEST.load(Ordering::Relaxed), at, now)
+}
+
+/// [`current`] from the stored reading, when it was read and the time now (both in the same
+/// milliseconds).
+fn current_at(latest: u32, at_ms: u64, now_ms: u64) -> Option<(Seat, VehicleKind)> {
+    (at_ms != 0 && now_ms.saturating_sub(at_ms) <= STALE_MS).then(|| unpack(latest))
+}
+
+/// Whether a seat takes the driving key layout: the driver's seat of a vehicle that is not an
+/// aircraft, and not one whose kind could not be read. A passenger, an aircraft's pilot and
+/// on foot keep the normal keys.
+pub fn layout_for(seat: Seat, kind: VehicleKind) -> bool {
+    seat == Seat::Driver && !matches!(kind, VehicleKind::Aircraft | VehicleKind::Unknown)
+}
+
+/// Whether the keyboard's driving layout (`mnk`) applies by the seat read alone: the switch
+/// is on, the reading is fresh and [`layout_for`] it. (The manual override is `mnk`'s.)
+pub fn driving_layout_wanted() -> bool {
+    current().is_some_and(|(seat, kind)| layout_for(seat, kind))
+}
+
 struct Active {
     base: u64,
     offsets: Offsets,
@@ -666,7 +756,7 @@ pub unsafe fn install(base: usize, offsets: Offsets, label: &str) {
     };
     if ACTIVE.set(active).is_ok() {
         tracing::info!(
-            "seat: the check is on (MIRANDA_KEYBOARD_DRIVING=1) for build {label}: read every {} ms from the title's tables, logged on each change, nothing else changes",
+            "seat: the check is on (MIRANDA_KEYBOARD_DRIVING=1) for build {label}: read every {} ms from the title's tables, logged on each change; with mouse and keyboard on, a driver of a car, bike or boat gets the driving key layout",
             EVERY.as_millis()
         );
     }
@@ -690,6 +780,7 @@ pub fn poll() {
         .next_ms
         .store(ms + EVERY.as_millis() as u64, Ordering::Relaxed);
     let reading = take_reading(&Process, active.base, active.offsets, pause::flags());
+    publish(reading);
     // (Not waited for: a poll on another thread at the same moment skips its note.)
     let Ok(mut tracker) = active.tracker.try_lock() else {
         return;
@@ -1109,5 +1200,60 @@ mod tests {
         assert!(!decide(None, zero));
         assert!(decide(one, None));
         assert!(!decide(zero, one));
+    }
+
+    #[test]
+    fn the_driving_layout_is_for_a_driver_of_a_ground_or_water_vehicle() {
+        use VehicleKind::*;
+        for kind in [Car, Bike, Boat, Other] {
+            assert!(layout_for(Seat::Driver, kind), "{kind:?}");
+        }
+        // Aircraft, a kind that could not be read, passengers, pilots and on foot: no.
+        assert!(!layout_for(Seat::Driver, Aircraft));
+        assert!(!layout_for(Seat::Driver, Unknown));
+        assert!(!layout_for(Seat::AircraftPilot, Aircraft));
+        assert!(!layout_for(Seat::AircraftPilot, Other));
+        assert!(!layout_for(Seat::Passenger, Car));
+        assert!(!layout_for(Seat::None, Car));
+    }
+
+    #[test]
+    fn a_stored_reading_comes_back_and_goes_stale() {
+        use VehicleKind::*;
+        for seat in [
+            Seat::None,
+            Seat::Driver,
+            Seat::AircraftPilot,
+            Seat::Passenger,
+        ] {
+            for kind in [Car, Bike, Boat, Aircraft, Other, Unknown] {
+                assert_eq!(unpack(pack(seat, kind)), (seat, kind));
+            }
+        }
+        let driving = pack(Seat::Driver, Car);
+        // Fresh: as read. At the limit still fresh; past it, not trusted.
+        assert_eq!(current_at(driving, 1000, 1000), Some((Seat::Driver, Car)));
+        assert_eq!(
+            current_at(driving, 1000, 1000 + STALE_MS),
+            Some((Seat::Driver, Car))
+        );
+        assert_eq!(current_at(driving, 1000, 1001 + STALE_MS), None);
+        // Never read.
+        assert_eq!(current_at(driving, 0, 10), None);
+    }
+
+    #[test]
+    fn a_reading_is_kept_by_seat_and_kind() {
+        publish(vehicle(Seat::Driver, VehicleKind::Bike, 8));
+        assert_eq!(
+            unpack(LATEST.load(Ordering::Relaxed)),
+            (Seat::Driver, VehicleKind::Bike)
+        );
+        publish(Reading::Paused);
+        assert_eq!(unpack(LATEST.load(Ordering::Relaxed)).0, Seat::None);
+        publish(Reading::Unreadable);
+        assert_eq!(unpack(LATEST.load(Ordering::Relaxed)).0, Seat::None);
+        publish(Reading::OnFoot);
+        assert_eq!(unpack(LATEST.load(Ordering::Relaxed)).0, Seat::None);
     }
 }
