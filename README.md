@@ -122,7 +122,7 @@ that file to get the defaults again, or rebind in F1 > KEY BINDINGS.
 | Up arrow | phone | checked |
 | R (or G) | punch | checked |
 | Ctrl | crouch, or duck in a vehicle (Backspace: back in menus and unpause) | checked |
-| F | enter or leave a vehicle | not checked |
+| F | enter or leave a vehicle | checked |
 | C | look behind | not checked |
 | Down / Z, Left, Right / E | the other D-pad directions | not checked |
 
@@ -132,17 +132,17 @@ game allows). On foot, in an aircraft and as a passenger the keys above stay.
 
 | Key, driving | Does | |
 |---|---|---|
-| W / S | accelerate / brake and reverse (the triggers, fully) | not checked |
-| A D | steer | not checked |
-| E | horn (left stick click) | not checked |
-| Space | handbrake (A, a guess that this is the handbrake; RB plays a gesture) | not checked |
+| W / S | accelerate / brake and reverse (the triggers, fully) | checked |
+| A D | steer | checked |
+| E | horn (left stick click) | checked |
+| Space | handbrake (A; RB plays a gesture) | checked |
 | Shift | does nothing (no run, so no horn) | |
 | Ctrl | duck | checked |
-| F | leave the vehicle | not checked |
-| F5 | turns the driving layout off, or on again, while in a driver's seat; it goes back to automatic when the seat changes | not checked |
+| F | leave the vehicle | checked |
+| F5 | turns the driving layout off, or on again, while in a driver's seat; it goes back to automatic when the seat changes | checked |
 
-Only the seat read was checked in the game, for a car and a bike; a boat,
-other vehicles and passenger seats were not seen yet. The mouse, the camera and
+Checked in the game in a car (the keys) and a car and a bike (the seat read); a
+boat, other vehicles and passenger seats were not seen yet. The mouse, the camera and
 the other keys stay as above. The keys are the `DriveAccelerate`, `DriveBrake`,
 `Horn`, `Handbrake` and `DriveToggle` lines of `bindings.ini` (also in F1 > KEY
 BINDINGS); a file without them uses W, S, E, Space and F5.
