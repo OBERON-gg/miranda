@@ -1,6 +1,7 @@
 //! Where the local player sits: on foot, driving, a passenger, or at the controls of an
 //! aircraft, read from the title's own entity tables. LOG ONLY: with
-//! `MIRANDA_KEYBOARD_DRIVING=1` (off by default) one line is logged for each change, and
+//! `MIRANDA_KEYBOARD_DRIVING=1` (on by itself with mouse and keyboard, `MIRANDA_MNK=1`;
+//! `=0` turns it off) one line is logged for each change, and
 //! nothing else in the layer reads or acts on it yet.
 //!
 //! The tables, their offsets and the layout of what they point to are those of one known
@@ -16,7 +17,7 @@
 //! or waited for in a poll (the line is formatted when the seat changed, which is rare).
 
 use std::fmt;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -26,10 +27,68 @@ use super::pause;
 /// of its calls return at once). A guess: about as often as a player can change seats.
 const EVERY: Duration = Duration::from_millis(50);
 
-/// Whether the seat is logged (`MIRANDA_KEYBOARD_DRIVING=1`; off by default).
+/// Checks inside the ped's vehicle lookup that failed and were taken as "on foot", as the
+/// other fork does (on foot is also the safe answer for anything that acts on the seat): the
+/// ped's vehicle component, its second (fallback) component, and an "in a vehicle" mark with
+/// no vehicle that checks out. Counted, and shown on each logged change.
+static SOFT_MISSES: [AtomicU64; 3] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+const MISS_VEHICLE_COMP: usize = 0;
+const MISS_ALT_COMP: usize = 1;
+const MISS_MARK_WITHOUT_VEHICLE: usize = 2;
+
+/// The step of the last read that gave up (`Reading::Unreadable`), for its log line.
+static FAILED_AT: AtomicU8 = AtomicU8::new(0);
+const STEPS: [&str; 5] = [
+    "the local player pointer",
+    "the player's handle",
+    "the player's entity type",
+    "the vehicle's seat table",
+    "the driver seat's ped",
+];
+
+fn soft_miss(which: usize) {
+    SOFT_MISSES[which].fetch_add(1, Ordering::Relaxed);
+}
+
+fn failed_at(step: u8) {
+    FAILED_AT.store(step, Ordering::Relaxed);
+}
+
+/// What to add to a logged change: where the last failure was, and the soft misses so far.
+fn diagnostics(reading: Reading) -> String {
+    let n = |i: usize| SOFT_MISSES[i].load(Ordering::Relaxed);
+    let at = if reading == Reading::Unreadable {
+        let step = usize::from(FAILED_AT.load(Ordering::Relaxed)).min(STEPS.len() - 1);
+        format!("; gave up at {}", STEPS[step])
+    } else {
+        String::new()
+    };
+    format!(
+        "{at}; taken as on foot so far: vehicle component {}, fallback component {}, in-vehicle mark without a vehicle {}",
+        n(MISS_VEHICLE_COMP),
+        n(MISS_ALT_COMP),
+        n(MISS_MARK_WITHOUT_VEHICLE)
+    )
+}
+
+/// Whether the seat is logged: `MIRANDA_KEYBOARD_DRIVING=1` turns it on and any other value
+/// off; unset, it follows mouse and keyboard (`MIRANDA_MNK=1`), whose vehicle keys need it.
 pub fn wanted() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("MIRANDA_KEYBOARD_DRIVING").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| {
+        decide(
+            std::env::var_os("MIRANDA_KEYBOARD_DRIVING").as_deref(),
+            std::env::var_os("MIRANDA_MNK").as_deref(),
+        )
+    })
+}
+
+/// [`wanted`] from the two switches' values.
+fn decide(driving: Option<&std::ffi::OsStr>, mnk: Option<&std::ffi::OsStr>) -> bool {
+    match driving {
+        Some(value) => value == "1",
+        None => mnk.is_some_and(|v| v == "1"),
+    }
 }
 
 /// Offsets from the image's base of the title's globals (`miranda_game::SeatOffsets`).
@@ -387,37 +446,55 @@ impl<M: Mem> Reader<'_, M> {
         self.component(handle & HANDLE_INDEX, stride, map, pools, comp)
     }
 
-    /// The vehicle the ped is in, `None` on foot.
+    /// The vehicle the ped is in, `None` on foot. Only a player that is not a ped fails; a
+    /// check inside the lookup that fails is taken as on foot and counted (`SOFT_MISSES`).
     fn vehicle_of(&self, player: u64, handle: u32) -> R<Option<u64>> {
+        failed_at(2);
         if u8_at(self.m, plus(player, ENTITY_TYPE_AT)?)? != ENTITY_TYPE_PED {
             return Err(Fail);
         }
-        let mut entered_but_unseen = false;
-        if let Some(comp) = self.ped_component(handle, PED_COMP_VEHICLE)? {
-            let flags = u32_at(self.m, plus(comp, PED_COMP_VEHICLE_FLAGS)?)?;
-            if flags & PED_IN_VEHICLE_BIT != 0 {
-                let vehicle = u64_at(self.m, plus(comp, PED_COMP_VEHICLE_AT)?)?;
-                if self.is_vehicle(vehicle)? {
-                    return Ok(Some(vehicle));
-                }
-                entered_but_unseen = true;
-            }
+        let mut marked = false;
+        match self.in_vehicle_comp(handle) {
+            Ok((true, Some(vehicle))) => return Ok(Some(vehicle)),
+            Ok((mark, None)) => marked |= mark,
+            Ok((false, Some(_))) => {}
+            Err(Fail) => soft_miss(MISS_VEHICLE_COMP),
         }
-        if let Some(comp) = self.ped_component(handle, PED_COMP_ALT)?
-            && u8_at(self.m, plus(comp, PED_ALT_FLAG_AT)?)? & 1 != 0
-        {
-            let vehicle = u64_at(self.m, plus(comp, PED_ALT_VEHICLE_AT)?)?;
-            if self.is_vehicle(vehicle)? {
-                return Ok(Some(vehicle));
-            }
-            entered_but_unseen = true;
+        match self.in_vehicle_alt(handle) {
+            Ok((true, Some(vehicle))) => return Ok(Some(vehicle)),
+            Ok((mark, None)) => marked |= mark,
+            Ok((false, Some(_))) => {}
+            Err(Fail) => soft_miss(MISS_ALT_COMP),
         }
-        // The title says the ped is in a vehicle (the bit) but gives none that checks out.
-        if entered_but_unseen {
-            Err(Fail)
-        } else {
-            Ok(None)
+        if marked {
+            soft_miss(MISS_MARK_WITHOUT_VEHICLE);
         }
+        Ok(None)
+    }
+
+    /// The ped's vehicle component: (its in-vehicle bit, the vehicle when it checks out).
+    fn in_vehicle_comp(&self, handle: u32) -> R<(bool, Option<u64>)> {
+        let Some(comp) = self.ped_component(handle, PED_COMP_VEHICLE)? else {
+            return Ok((false, None));
+        };
+        let flags = u32_at(self.m, plus(comp, PED_COMP_VEHICLE_FLAGS)?)?;
+        if flags & PED_IN_VEHICLE_BIT == 0 {
+            return Ok((false, None));
+        }
+        let vehicle = u64_at(self.m, plus(comp, PED_COMP_VEHICLE_AT)?)?;
+        Ok((true, self.is_vehicle(vehicle)?.then_some(vehicle)))
+    }
+
+    /// The ped's fallback component: (its flag, the vehicle when it checks out).
+    fn in_vehicle_alt(&self, handle: u32) -> R<(bool, Option<u64>)> {
+        let Some(comp) = self.ped_component(handle, PED_COMP_ALT)? else {
+            return Ok((false, None));
+        };
+        if u8_at(self.m, plus(comp, PED_ALT_FLAG_AT)?)? & 1 == 0 {
+            return Ok((false, None));
+        }
+        let vehicle = u64_at(self.m, plus(comp, PED_ALT_VEHICLE_AT)?)?;
+        Ok((true, self.is_vehicle(vehicle)?.then_some(vehicle)))
     }
 
     /// Whether `at` is a vehicle (by shape, then by its type byte).
@@ -496,6 +573,7 @@ impl<M: Mem> Reader<'_, M> {
             self.m,
             plus(table, SEAT_REFS_AT + u64::from(driver_seat) * 4)?,
         )?;
+        failed_at(4);
         Ok(self.ped_of_ref(reference)? == Some(player))
     }
 
@@ -512,11 +590,13 @@ impl<M: Mem> Reader<'_, M> {
     }
 
     fn player(&self, player: u64) -> R<Reading> {
+        failed_at(1);
         let player = checked_ptr(player)?;
         let handle = u32_at(self.m, plus(player, ENTITY_HANDLE_AT)?)?;
         let Some(vehicle) = self.vehicle_of(player, handle)? else {
             return Ok(Reading::OnFoot);
         };
+        failed_at(3);
         let driver = self.drives(vehicle, player)?;
         // A model that cannot be read leaves the kind unknown (and counted): the seat is still
         // known, and is taken as a driver's, not a pilot's.
@@ -549,6 +629,7 @@ fn take_reading(m: &impl Mem, base: u64, o: Offsets, flags: Option<pause::Flags>
         }
     }
     let reader = Reader { m, base, o };
+    failed_at(0);
     let player = reader.global(o.local_player).and_then(|at| u64_at(m, at));
     match player {
         Ok(0) => Reading::NoPlayer,
@@ -614,7 +695,7 @@ pub fn poll() {
         return;
     };
     if let Some(line) = tracker.note(reading) {
-        tracing::info!("{line}");
+        tracing::info!("{line}{}", diagnostics(reading));
     }
 }
 
@@ -836,15 +917,19 @@ mod tests {
     }
 
     #[test]
-    fn a_vehicle_that_does_not_check_out_is_a_failure_not_a_guess() {
-        // The bit says entered, but the pointer is not a vehicle.
+    fn a_vehicle_that_does_not_check_out_is_on_foot_and_a_broken_seat_table_a_failure() {
+        // Inside the ped's vehicle lookup a failed check is taken as on foot (and counted):
+        // the bit says entered, but the pointer is not a vehicle.
         let mut m = world(DRIVING);
         m.u8(VEHICLE + ENTITY_TYPE_AT, 9);
-        assert_eq!(read(&m), Reading::Unreadable);
-        // A pointer of the wrong shape.
+        let marks = SOFT_MISSES[MISS_MARK_WITHOUT_VEHICLE].load(Ordering::Relaxed);
+        assert_eq!(read(&m), Reading::OnFoot);
+        assert!(SOFT_MISSES[MISS_MARK_WITHOUT_VEHICLE].load(Ordering::Relaxed) > marks);
+        // The ped component table's pointer of the wrong shape.
         let mut m = world(DRIVING);
         m.u64(BASE + u64::from(O.ped_comp_map), 0x1);
-        assert_eq!(read(&m), Reading::Unreadable);
+        assert_eq!(read(&m), Reading::OnFoot);
+        // Past the lookup, a failed check gives up instead of guessing:
         // A page that is not there (the seat table).
         let mut m = world(DRIVING);
         for at in 0x5200_0440..0x5200_0450 {
@@ -862,10 +947,10 @@ mod tests {
         let mut m = world(DRIVING);
         m.u8(PLAYER + ENTITY_TYPE_AT, 2);
         assert_eq!(read(&m), Reading::Unreadable);
-        // A stride out of range.
+        // A ped component stride out of range: inside the lookup, so on foot.
         let mut m = world(DRIVING);
         m.u32(BASE + u64::from(O.ped_comp_stride), 0);
-        assert_eq!(read(&m), Reading::Unreadable);
+        assert_eq!(read(&m), Reading::OnFoot);
         // Nothing mapped at all.
         assert_eq!(read(&Fake::default()), Reading::Unreadable);
     }
@@ -1013,5 +1098,16 @@ mod tests {
             "seat: passenger (car), vehicle type 0"
         );
         assert_eq!(Reading::NoPlayer.to_string(), "seat: no player yet");
+    }
+
+    #[test]
+    fn driving_follows_mouse_and_keyboard_unless_set() {
+        use std::ffi::OsStr;
+        let (one, zero) = (Some(OsStr::new("1")), Some(OsStr::new("0")));
+        assert!(decide(None, one));
+        assert!(!decide(None, None));
+        assert!(!decide(None, zero));
+        assert!(decide(one, None));
+        assert!(!decide(zero, one));
     }
 }
