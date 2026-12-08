@@ -11,7 +11,7 @@
 use std::cell::OnceCell;
 use std::ffi::{CString, c_char, c_void};
 use std::mem::offset_of;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use miranda_formats::gfx;
@@ -89,9 +89,12 @@ static TITLE: OnceLock<Title> = OnceLock::new();
 /// until then.
 static STYLE: OnceLock<Style> = OnceLock::new();
 
-/// Whether a movie has been answered with a copy yet, so that the first
-/// answer is logged.
-static SERVED: AtomicBool = AtomicBool::new(false);
+/// How many times a movie has been answered with a copy. The first answer
+/// is logged, and the next ones up to [`MOST_LOGGED_LOADS`]: whether the
+/// title loads the icon movie again (in a vehicle, say) decides whether a
+/// vehicle's prompts can get caps of their own.
+static SERVED: AtomicU32 = AtomicU32::new(0);
+const MOST_LOGGED_LOADS: u32 = 100;
 
 /// Warnings logged once each, however often their cause comes back.
 #[derive(Clone, Copy, Debug)]
@@ -413,12 +416,15 @@ fn serve(title: &Title, out: *mut UiString, name: UiString, memory: &InMemory) {
     // SAFETY: the title's own string assignment on the answer string, the
     // way the title's function has just assigned it; the text is copied.
     unsafe { (title.assign_string)(out, text.as_ptr()) };
-    if !SERVED.swap(true, Ordering::Relaxed) {
+    let loads = SERVED.fetch_add(1, Ordering::Relaxed) + 1;
+    if loads == 1 {
         match STYLE.get().copied().unwrap_or(Style::KeyCaps) {
             Style::KeyCaps => {
                 tracing::info!("prompts: the title loads the icon movie with key caps");
             }
         }
+    } else if loads <= MOST_LOGGED_LOADS {
+        tracing::info!(loads, "prompts: the title loads the icon movie again");
     }
 }
 
