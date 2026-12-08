@@ -12,6 +12,13 @@ use crate::resource::PAGEABLE_IIDS;
 #[cfg(windows)]
 mod behind;
 
+/// The submitting thread's work and the title's waits at presents so far, in microseconds, read
+/// only (`slow_frames`).
+#[cfg(windows)]
+pub(crate) fn slow_frame_parts() -> [u64; 2] {
+    behind::slow_frame_parts()
+}
+
 const QUEUE_IIDS: [Iid; 4] = [
     guid(
         0x0ec870a6,

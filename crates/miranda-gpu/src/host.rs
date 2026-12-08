@@ -786,6 +786,17 @@ static COPY_BACK: [std::sync::atomic::AtomicU64; 2] =
 /// newer sent; the next send ends that idle stretch.
 static CARD_CLOCK_US: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
 
+/// Of [`SUBMISSION_US`] and [`CARD_CLOCK_US`], what `slow_frames` reads: preparing submissions
+/// and the card's time with nothing of ours queued, in microseconds so far.
+pub(crate) fn submission_us() -> u64 {
+    SUBMISSION_US[0].load(Ordering::Relaxed)
+}
+
+/// See [`submission_us`].
+pub(crate) fn card_idle_us() -> u64 {
+    CARD_CLOCK_US[0].load(Ordering::Relaxed)
+}
+
 /// Of the thread that holds the submission lock: the microseconds it has
 /// worked so far (preparing, copying back; not its waits for the card), and
 /// since when it works now ([`now_us`] plus one; 0: it does not).
@@ -9139,6 +9150,11 @@ impl std::hash::Hasher for AddressHash {
 /// ([`submit_split_line`]).
 static SPLIT: [std::sync::atomic::AtomicU64; 16] = [const { std::sync::atomic::AtomicU64::new(0) }; 16];
 
+/// Part `i` of [`SPLIT`] so far, read only (`slow_frames`).
+pub(crate) fn submit_split(i: usize) -> u64 {
+    SPLIT[i].load(Ordering::Relaxed)
+}
+
 /// Since the last frame-rate line: flushes of refreshes, their refreshes,
 /// those known to copy nothing, and those done on several threads.
 static FLUSHES: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
@@ -10802,6 +10818,9 @@ impl Meter {
         let interval_ms = (now - self.last).as_secs_f32() * 1000.0;
         self.intervals.push(interval_ms);
         self.last = now;
+        if crate::slow_frames::on() {
+            crate::slow_frames::frame(interval_ms);
+        }
         // The repeatable-run switches (bench.rs): nothing more than a flag read when none is set.
         if crate::bench::enabled() {
             crate::bench::frame(now, interval_ms, crate::list::draws_ever());
@@ -11269,6 +11288,9 @@ impl Meter {
                     );
                 }
             }
+        }
+        if crate::slow_frames::on() {
+            crate::slow_frames::line_done();
         }
         if self.caption.is_none() {
             // The window's own text, read without a message.

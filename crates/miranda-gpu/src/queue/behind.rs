@@ -755,6 +755,11 @@ const POLL_FOUND: usize = 12;
 const POLL_STOOD: usize = 13;
 const POLL_EMPTY: usize = 14;
 
+/// [`BUSY`] and [`AT_PRESENT`] so far, read only (`slow_frames`).
+pub(super) fn slow_frame_parts() -> [u64; 2] {
+    [STATS[BUSY].load(Relaxed), STATS[AT_PRESENT].load(Relaxed)]
+}
+
 /// How many submissions may be in the line when a submit call returns
 /// (`MIRANDA_SUBMIT_DEPTH`; 64: about two frames of the title's).
 fn runs_most() -> usize {
