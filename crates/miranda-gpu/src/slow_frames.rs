@@ -81,6 +81,10 @@ pub(crate) const R_HOT: u8 = 2;
 pub(crate) const R_TURN: u8 = 3;
 pub(crate) const R_EXACT: u8 = 4;
 
+/// Refreshes that read at their turn ([`R_TURN`]) by the frame's number
+/// modulo eight: how many, then bytes. Emptied by each line.
+static TURNS: [AtomicU64; 16] = [const { AtomicU64::new(0) }; 16];
+
 /// Bytes read so far by each way and reason ([`bucket`]).
 const BUCKETS: usize = 20;
 static READ_BY: [AtomicU64; BUCKETS] = [const { AtomicU64::new(0) }; BUCKETS];
@@ -137,6 +141,11 @@ pub(crate) fn texture_refreshed(took: std::time::Duration, read: usize) {
         TEXTURES[4].fetch_add(1, Relaxed);
         TEXTURES[5].fetch_add(read as u64, Relaxed);
         READ_BY[bucket(PATH.get(), REASON.get())].fetch_add(read as u64, Relaxed);
+        if REASON.get() == R_TURN {
+            let at = (crate::frame::current() % 8) as usize;
+            TURNS[at].fetch_add(1, Relaxed);
+            TURNS[8 + at].fetch_add(read as u64, Relaxed);
+        }
     }
     if FIRST.take() {
         TEXTURES[6].fetch_add(1, Relaxed);
@@ -247,4 +256,12 @@ fn line(frames: &mut Vec<(f32, [u64; N])>) {
          fifth {middle}; the slowest tenth {slowest}; over 50 ms {over50}"
     );
     frames.clear();
+    let turns: [u64; 16] = std::array::from_fn(|i| TURNS[i].swap(0, Relaxed));
+    let by: Vec<String> = (0..8).map(|i| format!("{} {:.0} MB", turns[i], turns[8 + i] as f64 / 1e6)).collect();
+    tracing::info!(
+        target: "miranda_gpu::slow_frames",
+        "textures read at their turn, by the frame's number modulo 8 (MIRANDA_TURN_SPREAD={}): {}",
+        if std::env::var("MIRANDA_TURN_SPREAD").is_ok_and(|v| v == "1") { "1" } else { "unset" },
+        by.join(", ")
+    );
 }

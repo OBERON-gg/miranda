@@ -342,6 +342,25 @@ fn partial_written() -> bool {
 /// the start (the six-star screen of the first seconds, which the hash
 /// never caught changing). `MIRANDA_TEXTURE_HOT=0`: every eighth frame
 /// only, as before.
+/// Which of the frames a guarded texture at `start` is hashed in (the frame
+/// plus this, a multiple of eight). By the address's 64 KiB blocks, as
+/// before; `MIRANDA_TURN_SPREAD=1` (off): by a mix of all its 4 KiB pages,
+/// so that textures aligned alike do not all take their turn in one frame.
+///
+/// Guess (not proven): big textures sit on addresses aligned to 512 KiB or
+/// more, so `(start >> 16) % 8` is one value for most, and their hashes
+/// fall in one frame of eight. Measured 2026-12-07 (`MIRANDA_SLOW_FRAMES`):
+/// the slowest tenth of frames read 147 MB through the copy at their turn,
+/// the middle fifth 12.
+fn turn_phase(start: usize) -> u64 {
+    static SPREAD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *SPREAD.get_or_init(|| std::env::var("MIRANDA_TURN_SPREAD").is_ok_and(|v| v == "1")) {
+        ((start as u64) >> 12).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 61
+    } else {
+        (start >> 16) as u64
+    }
+}
+
 fn hot_textures() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("MIRANDA_TEXTURE_HOT").is_none_or(|v| v != "0"))
@@ -2310,9 +2329,7 @@ impl Staging {
             let unwritten = last.asked != 0 && written.iter().all(|&(_, w)| w <= last.asked);
             last.asked = now;
             let frame = crate::frame::current();
-            let turn = frame
-                .wrapping_add((start >> 16) as u64)
-                .is_multiple_of(HASH_EVERY);
+            let turn = frame.wrapping_add(turn_phase(start)).is_multiple_of(HASH_EVERY);
             // A texture starts hot: one written that way from its first
             // frames on changes before the hash has ever caught it.
             if last.hot_until == 0 {
