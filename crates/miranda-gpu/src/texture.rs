@@ -2250,6 +2250,9 @@ impl Staging {
         let whole = std::time::Instant::now();
         let read = self.refresh_timed();
         REFRESH_WAITS[3].fetch_add(whole.elapsed().as_micros() as u64, std::sync::atomic::Ordering::Relaxed);
+        if crate::slow_frames::on() {
+            crate::slow_frames::texture_refreshed(whole.elapsed(), read);
+        }
         read
     }
 
@@ -2258,6 +2261,10 @@ impl Staging {
         let start = self.memory as usize;
         let mut last = waited(0, || self.last.lock().unwrap_or_else(|e| e.into_inner()));
         let last = &mut *last;
+        if crate::slow_frames::on() {
+            crate::slow_frames::FIRST
+                .set(last.asked == 0 && last.hash.is_none() && last.partial.is_none() && last.hot_until == 0);
+        }
         let exact = self.exact.swap(false, std::sync::atomic::Ordering::Relaxed);
         let alone = self.once.load(std::sync::atomic::Ordering::Relaxed);
         if alone && !exact && last.hash.is_some() {
@@ -2589,6 +2596,15 @@ impl Staging {
 
     /// Detiles `tiled` (the texture's memory) into the staging buffer.
     fn detile(&self, tiled: &[u8]) {
+        if !crate::slow_frames::on() {
+            return self.detile_timed(tiled);
+        }
+        let began = std::time::Instant::now();
+        self.detile_timed(tiled);
+        crate::slow_frames::texture_detiled(began.elapsed());
+    }
+
+    fn detile_timed(&self, tiled: &[u8]) {
         self.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
         // Levels on demand: which levels are the title's is judged here,
         // once, for what the staging buffer holds from now on. The step
