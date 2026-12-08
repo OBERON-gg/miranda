@@ -13,7 +13,7 @@
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 /// How many parts.
-const N: usize = 22;
+const N: usize = 22 + BUCKETS;
 
 /// The parts, as `sample` reads them, and what turns a part's total into
 /// what is logged (microseconds and bytes to ms and MB, counts as they are).
@@ -40,7 +40,71 @@ const PARTS: [(&str, f64); N] = [
     ("MB read", 1e-6),
     ("first refreshes of a texture (count)", 1.0),
     ("MB read by those", 1e-6),
+    ("MB watched and written", 1e-6),
+    ("MB read without the lock", 1e-6),
+    ("MB read through the kernel", 1e-6),
+    ("MB exact, through the kernel", 1e-6),
+    ("MB another way", 1e-6),
+    ("MB partly mapped, unguarded", 1e-6),
+    ("MB partly mapped, written", 1e-6),
+    ("MB partly mapped, hot", 1e-6),
+    ("MB partly mapped, its turn", 1e-6),
+    ("MB partly mapped, exact", 1e-6),
+    ("MB through our copy, unguarded", 1e-6),
+    ("MB through our copy, written", 1e-6),
+    ("MB through our copy, hot", 1e-6),
+    ("MB through our copy, its turn", 1e-6),
+    ("MB through our copy, exact", 1e-6),
+    ("MB whole in place, unguarded", 1e-6),
+    ("MB whole in place, written", 1e-6),
+    ("MB whole in place, hot", 1e-6),
+    ("MB whole in place, its turn", 1e-6),
+    ("MB whole in place, exact", 1e-6),
 ];
+
+/// Ways a refresh reads a texture ([`path`]); the last three go by the
+/// [`reason`] too.
+pub(crate) const P_WATCHED: u8 = 0;
+pub(crate) const P_LOCKLESS: u8 = 1;
+pub(crate) const P_UNLOCKED: u8 = 2;
+pub(crate) const P_EXACT_UNLOCKED: u8 = 3;
+pub(crate) const P_OTHER: u8 = 4;
+pub(crate) const P_PARTIAL: u8 = 5;
+pub(crate) const P_SOFT: u8 = 6;
+pub(crate) const P_WHOLE: u8 = 7;
+
+/// Why the guards let a refresh read: they do not watch the texture, saw a
+/// write, it is hot, its turn to be hashed, or an exact refresh.
+pub(crate) const R_UNGUARDED: u8 = 0;
+pub(crate) const R_WRITTEN: u8 = 1;
+pub(crate) const R_HOT: u8 = 2;
+pub(crate) const R_TURN: u8 = 3;
+pub(crate) const R_EXACT: u8 = 4;
+
+/// Bytes read so far by each way and reason ([`bucket`]).
+const BUCKETS: usize = 20;
+static READ_BY: [AtomicU64; BUCKETS] = [const { AtomicU64::new(0) }; BUCKETS];
+
+fn bucket(path: u8, reason: u8) -> usize {
+    match path {
+        P_PARTIAL | P_SOFT | P_WHOLE => 5 + usize::from(path - P_PARTIAL) * 5 + usize::from(reason.min(4)),
+        _ => usize::from(path.min(P_OTHER)),
+    }
+}
+
+/// The refresh under way on this thread reads its texture this way.
+pub(crate) fn path(way: u8) {
+    if on() {
+        PATH.set(way);
+    }
+}
+
+/// The guards let the refresh under way on this thread read for `why`; the
+/// way is unknown yet.
+pub(crate) fn reason(why: u8) {
+    REASON.set(why);
+    PATH.set(P_OTHER);
+}
 
 /// Running totals of texture refreshes, never emptied: microseconds on the
 /// submitting thread, in refreshes that read, detiling; refreshes, those
@@ -51,6 +115,8 @@ thread_local! {
     /// The refresh under way on this thread is its texture's first (nothing
     /// asked, hashed or read for it before): set by the refresh.
     pub(crate) static FIRST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static PATH: std::cell::Cell<u8> = const { std::cell::Cell::new(P_OTHER) };
+    static REASON: std::cell::Cell<u8> = const { std::cell::Cell::new(R_UNGUARDED) };
 }
 
 /// Whether this is on.
@@ -70,6 +136,7 @@ pub(crate) fn texture_refreshed(took: std::time::Duration, read: usize) {
         TEXTURES[1].fetch_add(us, Relaxed);
         TEXTURES[4].fetch_add(1, Relaxed);
         TEXTURES[5].fetch_add(read as u64, Relaxed);
+        READ_BY[bucket(PATH.get(), REASON.get())].fetch_add(read as u64, Relaxed);
     }
     if FIRST.take() {
         TEXTURES[6].fetch_add(1, Relaxed);
@@ -88,7 +155,8 @@ fn sample() -> [u64; N] {
     let [busy, at_present] = crate::queue::slow_frame_parts();
     let waits = |i: usize| crate::texture::REFRESH_WAITS[i].load(Relaxed);
     let t = |i: usize| TEXTURES[i].load(Relaxed);
-    [
+    let mut all = [0; N];
+    let first = [
         crate::host::submission_us(),
         crate::host::PREPARING[0].load(Relaxed),
         split(2),
@@ -111,7 +179,12 @@ fn sample() -> [u64; N] {
         t(5),
         t(6),
         t(7),
-    ]
+    ];
+    all[..22].copy_from_slice(&first);
+    for (to, from) in all[22..].iter_mut().zip(&READ_BY) {
+        *to = from.load(Relaxed);
+    }
+    all
 }
 
 struct Book {

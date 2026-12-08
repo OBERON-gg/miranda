@@ -2264,6 +2264,7 @@ impl Staging {
         if crate::slow_frames::on() {
             crate::slow_frames::FIRST
                 .set(last.asked == 0 && last.hash.is_none() && last.partial.is_none() && last.hot_until == 0);
+            crate::slow_frames::reason(crate::slow_frames::R_UNGUARDED);
         }
         let exact = self.exact.swap(false, std::sync::atomic::Ordering::Relaxed);
         let alone = self.once.load(std::sync::atomic::Ordering::Relaxed);
@@ -2275,6 +2276,7 @@ impl Staging {
                 return 0;
             }
             last.asked = now;
+            crate::slow_frames::path(crate::slow_frames::P_WATCHED);
             // Read through the copy, which stands unmapped pages: memory of
             // big pools is too slow to ask page by page.
             with_read(size, |read| {
@@ -2320,6 +2322,18 @@ impl Staging {
             if !exact && unwritten && !turn && !hot {
                 return 0;
             }
+            if crate::slow_frames::on() {
+                use crate::slow_frames::{R_EXACT, R_HOT, R_TURN, R_WRITTEN};
+                crate::slow_frames::reason(if exact {
+                    R_EXACT
+                } else if !unwritten {
+                    R_WRITTEN
+                } else if hot {
+                    R_HOT
+                } else {
+                    R_TURN
+                });
+            }
             blind = unwritten;
             seen = !unwritten && partial_written();
         }
@@ -2341,6 +2355,7 @@ impl Staging {
             std::env::var_os("MIRANDA_REFRESH_LOCKLESS").is_some_and(|v| v == "1")
         });
         if *LOCKLESS {
+            crate::slow_frames::path(crate::slow_frames::P_LOCKLESS);
             let epoch = crate::watch::changes();
             if epoch.is_multiple_of(2) && with_read(size, |bytes| {
                 if !crate::host::read_into(self.memory, bytes) || epoch != crate::watch::changes() {
@@ -2366,10 +2381,12 @@ impl Staging {
             // texture is read through the kernel instead, whole or not at
             // all (`no_wait`).
             let Some(mapped) = crate::watch::title_memory_reading_now() else {
+                crate::slow_frames::path(crate::slow_frames::P_UNLOCKED);
                 return self.refresh_unlocked(last, size);
             };
             mapped
         } else if exact && exact_unlocked() {
+            crate::slow_frames::path(crate::slow_frames::P_EXACT_UNLOCKED);
             match crate::watch::title_memory_reading_now() {
                 Some(mapped) => mapped,
                 None => match self.refresh_exact_unlocked(last, size) {
@@ -2386,6 +2403,7 @@ impl Staging {
             waited(2, crate::watch::title_memory_reading)
         };
         if !committed(self.memory, size) {
+            crate::slow_frames::path(crate::slow_frames::P_PARTIAL);
             // Partly mapped: a streamed texture with only some mips' pages
             // there, the usual state while it streams in. Read through the
             // copy, which stands unmapped pages (zeros), and upload what
@@ -2431,6 +2449,7 @@ impl Staging {
         // bytes come from the pages, through the copy. `_mapped` is held: no
         // view becomes one of those before the read in place below is done.)
         if through_copy() || !crate::watch::soft_runs(start, size).is_empty() {
+            crate::slow_frames::path(crate::slow_frames::P_SOFT);
             return with_title(self.memory, size, |tiled| {
                 let hash = digest(tiled);
                 #[cfg(feature = "diagnostics")]
@@ -2446,6 +2465,7 @@ impl Staging {
                 size
             });
         }
+        crate::slow_frames::path(crate::slow_frames::P_WHOLE);
         // SAFETY: committed memory of the texture's layout size, and it
         // stays committed while `_mapped` is held.
         let tiled = unsafe { std::slice::from_raw_parts(self.memory, size) };
