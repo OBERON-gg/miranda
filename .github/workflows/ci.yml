@@ -31,3 +31,7 @@ jobs:
       # Includes xtask's repository_passes_policy, the asset-policy check.
       - name: Tests
         run: cargo test --workspace --locked
+        # The runner has no graphics card: the card tests run on its software
+        # adapter, as they did before they became opt-in.
+        env:
+          MIRANDA_CARD_TESTS: "1"

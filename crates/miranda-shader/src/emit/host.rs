@@ -74,6 +74,16 @@ fn err(e: windows::core::Error) -> String {
 /// outputs of its own is still taken over the integrated GPU. The warm-up,
 /// the game's device and DLSS take the same card, so the driver's saved
 /// pipelines are the card's that plays.
+/// Whether tests may use the graphics card: `MIRANDA_CARD_TESTS=1`. Without
+/// it the tests that would take the card skip it, or use the software adapter
+/// (WARP), which runs on the processor. A run of the card tests was going when
+/// the NVIDIA driver crashed the PC (2026-12-06), so they run only when asked
+/// for. CI sets it: its runner has no card, so there they use the software
+/// adapter as before.
+pub fn card_tests_on() -> bool {
+    std::env::var("MIRANDA_CARD_TESTS").is_ok_and(|v| v == "1")
+}
+
 /// None: no hardware adapter (the default device is made then).
 pub fn hardware_adapter() -> Option<(IDXGIAdapter1, String, u64)> {
     // SAFETY: plain DXGI queries.
@@ -173,6 +183,12 @@ impl Host {
     /// with `warp` (or `MIRANDA_WARP=1`).
     pub fn new(warp: bool) -> Result<Self, String> {
         let warp = warp || std::env::var("MIRANDA_WARP").is_ok_and(|v| v == "1");
+        #[cfg(test)]
+        if !warp && !card_tests_on() {
+            return Err(
+                "card tests are off (MIRANDA_CARD_TESTS=1 runs them on the card)".to_owned()
+            );
+        }
         // SAFETY: plain D3D12/DXGI calls with valid out pointers.
         unsafe {
             // `MIRANDA_D3D12_DEBUG`: the debug layer, whose messages a

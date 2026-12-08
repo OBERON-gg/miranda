@@ -325,6 +325,10 @@ impl Big {
 #[test]
 #[ignore = "takes gigabytes of the card's memory and the disk"]
 fn a_frame_of_a_titles_size() {
+    if !std::env::var("MIRANDA_CARD_TESTS").is_ok_and(|v| v == "1") {
+        eprintln!("card tests are off (MIRANDA_CARD_TESTS=1): skipped");
+        return;
+    }
     let mut device: Option<ID3D12Device> = None;
     // SAFETY: plain creation.
     unsafe { D3D12CreateDevice(None, D3D_FEATURE_LEVEL_12_0, &mut device).unwrap() };

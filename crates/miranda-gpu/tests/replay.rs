@@ -1675,6 +1675,10 @@ fn check(player: &mut Player, options: &Options, expected: &Outcome, what: &str)
 
 #[test]
 fn a_frame_is_recorded_and_replayed() {
+    if !std::env::var("MIRANDA_CARD_TESTS").is_ok_and(|v| v == "1") {
+        eprintln!("card tests are off (MIRANDA_CARD_TESTS=1): skipped");
+        return;
+    }
     let debug = std::env::var_os("MIRANDA_TEST_D3D_DEBUG").is_some();
     let mut device: Option<ID3D12Device> = None;
     // SAFETY: plain creation.

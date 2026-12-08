@@ -1108,7 +1108,12 @@ fn create() -> anyhow::Result<Host> {
         // Diagnostics: the software adapter, on which a shader's wild access
         // is an access violation in this process (a crash report with the
         // address and instruction) instead of a GPU fault and driver reset.
-        if cfg!(feature = "diagnostics") && crate::switch::on("MIRANDA_D3D12_WARP") {
+        // Tests take the software adapter too, unless MIRANDA_CARD_TESTS=1
+        // (a run of them was going when the NVIDIA driver crashed the PC).
+        let tests_off_the_card = cfg!(test) && !miranda_shader::emit::host::card_tests_on();
+        if (cfg!(feature = "diagnostics") && crate::switch::on("MIRANDA_D3D12_WARP"))
+            || tests_off_the_card
+        {
             let adapter = warp_adapter().context("selecting the WARP adapter")?;
             D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device)
                 .context("D3D12CreateDevice(WARP, FL 12_0, ID3D12Device)")?;

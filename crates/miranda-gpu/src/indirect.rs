@@ -654,6 +654,10 @@ void main() {
 
         /// On the software adapter, or the first one (for measurements).
         pub(crate) fn on(software: bool) -> Option<Self> {
+            if !software && !miranda_shader::emit::host::card_tests_on() {
+                eprintln!("card tests are off (MIRANDA_CARD_TESTS=1): skipped");
+                return None;
+            }
             let turn = warp_turn();
             // SAFETY: plain DXGI query and D3D12 test harness setup.
             unsafe {
@@ -3655,6 +3659,10 @@ void work() {
         /// The default adapter, as the layer takes it; `None` without one
         /// or on a software adapter.
         fn new() -> Option<Self> {
+            if !miranda_shader::emit::host::card_tests_on() {
+                eprintln!("card tests are off (MIRANDA_CARD_TESTS=1): skipped");
+                return None;
+            }
             let vs = compile(DRAW, s!("corner"), s!("vs_5_1")).ok()?;
             let ps = [
                 compile(DRAW, s!("first"), s!("ps_5_1")).ok()?,

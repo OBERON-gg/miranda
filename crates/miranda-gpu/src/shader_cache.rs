@@ -692,6 +692,7 @@ mod tests {
             "MIRANDA_SHADER_SOURCE_HASH",
             "MIRANDA_SHADER_SWITCHES",
             "MIRANDA_REQUIRE_HW_GPU",
+            "MIRANDA_CARD_TESTS",
         ];
         let read: Vec<&str> = miranda_shader::emit::SWITCHES.split(',').filter(|s| !s.is_empty()).collect();
         assert!(read.contains(&"MIRANDA_WAVE_WIDE"), "the translator's switches are listed: {read:?}");
