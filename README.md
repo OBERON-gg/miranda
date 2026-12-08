@@ -149,8 +149,12 @@ BINDINGS); a file without them uses W, S, E, Space and F5.
   pictures. They are drawn at the start, so a key bound while playing shows
   after a restart; animated hold prompts keep their gamepad pictures.
   `MIRANDA_PROMPTS=gamepad` keeps the gamepad pictures.
-- Known limit: the key caps are drawn once, so in a vehicle the prompts still
-  show the on-foot keys (accelerate shows the left mouse button, for example).
+- Known limit: in a vehicle the prompts show the on-foot keys. Three of them
+  differ while driving: accelerate shows the left mouse button (drive: W),
+  brake the right mouse button (S) and the horn Shift (E); leave (F),
+  handbrake (Space) and duck (Ctrl) are the same keys. The game loads its
+  button pictures when it starts and when the pause menu opens, not on getting
+  into a vehicle (checked in the game), so they can't follow the seat.
 - The mouse is let go while the game is paused or before a player exists, so
   the window's X and other windows can be reached, and taken back when play
   goes on.
