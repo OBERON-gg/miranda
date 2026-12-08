@@ -449,6 +449,7 @@ pub struct GroupAffinity {
 /// The title pins its threads as on the console: told to the GPU side
 /// (`miranda_gpu::title_affinity`), which can keep our own threads off those
 /// processors (`MIRANDA_PLACE_APART`, `MIRANDA_PLACE_LANE`); the call itself
+/// (all it asked for, shared: `MIRANDA_TITLE_CORES=union`, off)
 /// is the host's. Another fork's (commit d923220,
 /// GPL-3.0-or-later, as this).
 pub extern "system" fn SetThreadGroupAffinity(
@@ -472,9 +473,89 @@ pub extern "system" fn SetThreadGroupAffinity(
         #[cfg(windows)]
         if let Some(asked) = affinity.as_ref() {
             miranda_gpu::title_affinity(asked.mask, asked.group);
+            if asked.group == 0
+                && cores_union()
+                && let Some(done) = union_place(thread, asked.mask as u64, previous)
+            {
+                return done;
+            }
         }
         host::SetThreadGroupAffinity(thread, affinity, previous)
     }
+}
+
+/// Whether the title's threads share every processor it has asked for
+/// (`MIRANDA_TITLE_CORES=union`), not each its own mask. Off by default: for
+/// an A/B of the title's placement. Our own threads are placed as without it,
+/// since the title is still told what it asked for.
+#[cfg(windows)]
+fn cores_union() -> bool {
+    static AT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *AT.get_or_init(|| std::env::var("MIRANDA_TITLE_CORES").is_ok_and(|v| v == "union"))
+}
+
+/// Gives `thread` every processor of group 0 the title has asked for so far
+/// (`mask` added), and moves its threads asked about before when that grows.
+/// `None` for a mask of every processor: that pins nothing, and the host's
+/// call does as asked. Threads are found again by id, so one that has ended
+/// and whose id a new thread took is moved too (the A/B accepts that).
+#[cfg(windows)]
+fn union_place(thread: *mut c_void, mask: u64, previous: *mut GroupAffinity) -> Option<i32> {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    mod place {
+        pub const THREAD_SET_INFORMATION: u32 = 0x0020;
+        pub const THREAD_QUERY_INFORMATION: u32 = 0x0040;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            pub fn SetThreadGroupAffinity(
+                thread: *mut std::ffi::c_void,
+                affinity: *const super::GroupAffinity,
+                previous: *mut super::GroupAffinity,
+            ) -> i32;
+            pub fn GetThreadId(thread: *mut std::ffi::c_void) -> u32;
+            pub fn OpenThread(access: u32, inherit: i32, id: u32) -> *mut std::ffi::c_void;
+            pub fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
+        }
+    }
+    static UNION: AtomicU64 = AtomicU64::new(0);
+    static THREADS: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+    let count = std::thread::available_parallelism().map_or(64, |n| n.get());
+    let all = if count >= 64 { u64::MAX } else { (1u64 << count) - 1 };
+    if mask & all == all {
+        return None;
+    }
+    // SAFETY: `thread` is the title's handle (or the pseudo-handle) for the
+    // real call.
+    let id = unsafe { place::GetThreadId(thread) };
+    let mut threads = THREADS.lock().unwrap_or_else(|e| e.into_inner());
+    if id != 0 && !threads.contains(&id) {
+        threads.push(id);
+    }
+    let was = UNION.fetch_or(mask, Relaxed);
+    let union = was | mask;
+    if union != was {
+        tracing::info!(
+            union = format_args!("{union:#x}"),
+            threads = threads.len(),
+            "the title's threads share the processors it asked for (MIRANDA_TITLE_CORES=union), now these"
+        );
+        let wide = GroupAffinity { mask: union as usize, group: 0, reserved: [0; 3] };
+        for &other in threads.iter().filter(|&&t| t != id) {
+            // SAFETY: a handle opened here, used for the one call and closed.
+            unsafe {
+                let handle =
+                    place::OpenThread(place::THREAD_SET_INFORMATION | place::THREAD_QUERY_INFORMATION, 0, other);
+                if !handle.is_null() {
+                    place::SetThreadGroupAffinity(handle, &wide, std::ptr::null_mut());
+                    place::CloseHandle(handle);
+                }
+            }
+        }
+    }
+    drop(threads);
+    let wide = GroupAffinity { mask: union as usize, group: 0, reserved: [0; 3] };
+    // SAFETY: as for the title's own call, with the shared mask.
+    Some(unsafe { place::SetThreadGroupAffinity(thread, &wide, previous) })
 }
 
 pub(crate) fn module() -> HleModule {
