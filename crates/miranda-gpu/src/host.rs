@@ -3969,6 +3969,87 @@ fn free_cut(runs: &[&HostList]) -> Option<usize> {
     Some(cut)
 }
 
+/// Count only (`MIRANDA_HALVES_CENSUS=1`; off by default): whether
+/// submissions sent ahead could be sent as two groups near half their
+/// weight each, so that the card starts on the first while the second is
+/// prepared. Nothing is cut; [`late_line`] logs the counts.
+fn halves_census() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| crate::switch::on("MIRANDA_HALVES_CENSUS"))
+}
+
+/// Since the last frame-rate line ([`halves_census`]): submissions, those of
+/// two lists or more, those with a cut; the frame's first submissions (the
+/// first after the present's own list), those with a cut, their preparing
+/// in microseconds, the first group's share of the weight in thousandths
+/// (summed over those cut) and their lists.
+static HALVES: [std::sync::atomic::AtomicU64; 8] = [const { std::sync::atomic::AtomicU64::new(0) }; 8];
+
+/// The next submission sent ahead is the frame's first ([`halves_census`]).
+static NEXT_IS_FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// What a list costs to prepare, roughly: one, and one a step, and one a
+/// 64 KiB of the bytes its steps move.
+fn census_weight(list: &HostList) -> u64 {
+    let deferred = list.deferred();
+    let bytes: usize = deferred
+        .copies
+        .iter()
+        .map(|step| match step {
+            &Step::Copy(_, _, n) | &Step::Fill(_, _, n, _) | &Step::Refresh(_, _, n) | &Step::GpuWrite(_, _, n) => n,
+            &Step::Host(_, (from, to)) => to.saturating_sub(from),
+            &Step::Plane((_, n), _) => n,
+            Step::Placed(placed) => placed.len,
+            Step::Run(_) | Step::Texture(_) => 0,
+        })
+        .sum();
+    1 + deferred.copies.len() as u64 + (bytes as u64 >> 16)
+}
+
+/// The host copies and staging buffers `lists` bring up to date.
+fn census_refreshed(lists: &[&HostList]) -> Vec<usize> {
+    let mut out = Vec::new();
+    for list in lists {
+        for step in &list.deferred().copies {
+            match step {
+                Step::Refresh(shadow, ..) => out.push(std::sync::Arc::as_ptr(shadow) as usize),
+                Step::Texture(staging) => out.push(std::sync::Arc::as_ptr(staging) as usize),
+                _ => {}
+            }
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// With [`halves_census`]: the share (thousandths) of the first group's
+/// weight at a cut of `runs` between 30 % and 70 % of it, nearest half
+/// first (four tries), where the second group could be prepared while the
+/// first runs: it changes no title memory ([`joinable`]: no `Copy` or
+/// `Run`), reads nothing the first writes, and refreshes no host copy the
+/// first does too.
+fn census_cut(runs: &[&HostList]) -> Option<u64> {
+    if runs.len() < 2 {
+        return None;
+    }
+    let weights: Vec<u64> = runs.iter().map(|l| census_weight(l)).collect();
+    let total: u64 = weights.iter().sum();
+    let mut cuts: Vec<(u64, usize)> = (1..runs.len())
+        .map(|c| (weights[..c].iter().sum::<u64>() * 1000 / total.max(1), c))
+        .filter(|&(share, _)| (300..=700).contains(&share))
+        .collect();
+    cuts.sort_by_key(|&(share, _)| share.abs_diff(500));
+    cuts.into_iter().take(4).find_map(|(share, c)| {
+        let (front, back) = runs.split_at(c);
+        let shared = {
+            let a = census_refreshed(front);
+            census_refreshed(back).iter().any(|p| a.binary_search(p).is_ok())
+        };
+        (!shared && joinable(front.iter().copied(), back)).then_some(share)
+    })
+}
+
 /// Lists and the order they run in.
 type Run<T> = (Vec<T>, Vec<usize>);
 
@@ -4563,6 +4644,20 @@ fn late_line(frames: f64) {
         s[13],
         s[14],
     );
+    if halves_census() {
+        let h: Vec<f64> = HALVES.iter().map(|h| h.swap(0, Ordering::Relaxed) as f64).collect();
+        tracing::info!(
+            "submissions sent ahead that could go as two groups near half their weight, per frame (MIRANDA_HALVES_CENSUS=1,              count only): {:.1} of {:.1} ({:.1} of two lists or more); the frame's first: {:.2} of {:.2} could,              {:.1} lists each, prepared in {:.2} ms each; the first group's share where they could {:.0} %",
+            h[2] / frames,
+            h[0] / frames,
+            h[1] / frames,
+            h[4] / frames,
+            h[3] / frames,
+            h[7] / h[3].max(1.0),
+            h[5] / 1000.0 / h[3].max(1.0),
+            h[6] / 10.0 / h[4].max(1.0),
+        );
+    }
     if send_free_first() {
         let f: Vec<f64> = FREE_FIRST.iter().map(|f| f.swap(0, Ordering::Relaxed) as f64 / frames).collect();
         tracing::info!(
@@ -6183,7 +6278,26 @@ impl Host {
     fn send_late(&self, lists: Vec<crate::list::Detached>, order: Vec<usize>, parts: &[usize]) {
         let sent = {
             let runs: Vec<&HostList> = order.iter().map(|&i| lists[i].host()).collect();
-            self.submit(&runs, parts, true)
+            if halves_census() {
+                use std::sync::atomic::Ordering::Relaxed;
+                let first = NEXT_IS_FIRST.swap(false, Relaxed);
+                let cut = census_cut(&runs);
+                HALVES[0].fetch_add(1, Relaxed);
+                HALVES[1].fetch_add(u64::from(runs.len() > 1), Relaxed);
+                HALVES[2].fetch_add(u64::from(cut.is_some()), Relaxed);
+                let began = std::time::Instant::now();
+                let sent = self.submit(&runs, parts, true);
+                if first {
+                    HALVES[3].fetch_add(1, Relaxed);
+                    HALVES[4].fetch_add(u64::from(cut.is_some()), Relaxed);
+                    HALVES[5].fetch_add(began.elapsed().as_micros() as u64, Relaxed);
+                    HALVES[6].fetch_add(cut.unwrap_or(0), Relaxed);
+                    HALVES[7].fetch_add(runs.len() as u64, Relaxed);
+                }
+                sent
+            } else {
+                self.submit(&runs, parts, true)
+            }
         };
         let Some((mut submitted, sent)) = sent else {
             // (Not reached: a submission sent ahead always comes back.)
@@ -6245,6 +6359,7 @@ impl Host {
     /// it ran and was waited for after all.
     fn execute_own(&self, list: &HostList) -> u64 {
         late_threads();
+        NEXT_IS_FIRST.store(true, Ordering::Relaxed);
         let Some((submitted, sent)) = self.submit(&[list], &[], true) else {
             return 0;
         };

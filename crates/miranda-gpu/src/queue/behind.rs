@@ -265,26 +265,41 @@ impl<W: Work> Lane<W> {
 
     /// Looks at the line for as long as the process runs.
     fn serve(&self) -> ! {
+        // Since when the line has stood at something only the poll below
+        // can see move (count only: POLL_FOUND, POLL_STOOD, POLL_EMPTY).
+        let mut stood: Option<Instant> = None;
         loop {
+            let mut polled = false;
             let (asked, limit) = {
                 let mut state = self.lock();
                 while state.asked == state.served {
                     if state.items.is_empty() {
+                        stood = None;
                         state = self.work.wait(state).unwrap_or_else(|e| e.into_inner());
                     } else {
                         // It stands at something the CPU may write without
                         // a call of ours.
+                        stood.get_or_insert_with(Instant::now);
                         let (back, out) =
                             self.work.wait_timeout(state, Duration::from_millis(1)).unwrap_or_else(|e| e.into_inner());
                         state = back;
                         if out.timed_out() {
+                            polled = true;
                             break;
                         }
                     }
                 }
                 (state.asked, state.next)
             };
-            self.look(limit);
+            if self.look(limit) {
+                if polled && let Some(since) = stood {
+                    STATS[POLL_FOUND].fetch_add(1, Relaxed);
+                    STATS[POLL_STOOD].fetch_add(since.elapsed().as_micros() as u64, Relaxed);
+                }
+                stood = None;
+            } else if polled {
+                STATS[POLL_EMPTY].fetch_add(1, Relaxed);
+            }
             let mut state = self.lock();
             state.served = state.served.max(asked);
             drop(state);
@@ -292,9 +307,14 @@ impl<W: Work> Lane<W> {
         }
     }
 
-    /// Does what is free to run of the entries before number `limit`.
-    pub(super) fn look(&self, limit: u64) {
-        while self.step(limit) {}
+    /// Does what is free to run of the entries before number `limit`;
+    /// whether anything was.
+    pub(super) fn look(&self, limit: u64) -> bool {
+        let mut moved = false;
+        while self.step(limit) {
+            moved = true;
+        }
+        moved
     }
 
     /// The parts of `entry`, which stands for them, in place `at`.
@@ -710,8 +730,9 @@ static QUEUED: AtomicU64 = AtomicU64::new(0);
 /// threads of the title waited, in microseconds, for room in the line, at a
 /// present, and for a drain, and the drains; what our thread worked; waits
 /// not met at a present; parts joined; what our thread spent taking the
-/// lists of submissions whose translation was done out of the line.
-static STATS: [AtomicU64; 12] = [const { AtomicU64::new(0) }; 12];
+/// lists of submissions whose translation was done out of the line; what
+/// only the line's 1 ms poll saw move.
+static STATS: [AtomicU64; 15] = [const { AtomicU64::new(0) }; 15];
 const RUNS: usize = 0;
 const PRESENTS: usize = 1;
 const DEPTH: usize = 2;
@@ -727,6 +748,12 @@ const JOINED: usize = 10;
 /// Microseconds of [`Lane::unfold`] (the lists detached, new host lists
 /// given to the title's lists), under the line's lock and not in [`BUSY`].
 const UNFOLDING: usize = 11;
+/// Times the 1 ms poll found something free to run (a gate the CPU opened
+/// with no call of ours), and the microseconds the line had stood before
+/// it; polls that found nothing.
+const POLL_FOUND: usize = 12;
+const POLL_STOOD: usize = 13;
+const POLL_EMPTY: usize = 14;
 
 /// How many submissions may be in the line when a submit call returns
 /// (`MIRANDA_SUBMIT_DEPTH`; 64: about two frames of the title's).
@@ -954,7 +981,7 @@ pub(super) fn line(frames: f64) {
          when one was added (at most {:.0}); that thread worked {:.1} ms, and {:.2} ms more taking translated lists out of the \
          line (under its lock); threads of the title waited {:.1} ms for room in the \
          line, {:.1} ms at presents, {:.1} ms in {:.1} drains; waits not met at a present {:.2}; {:.1} of the \
-         submissions were prepared together with the one before them (MIRANDA_JOIN_PARTS)",
+         submissions were prepared together with the one before them (MIRANDA_JOIN_PARTS); its 1 ms poll found          something free {:.2} times, after the line stood {:.2} ms in all, and found nothing {:.1} times",
         s[RUNS] / frames,
         s[PRESENTS] / frames,
         s[DEPTH] / s[RUNS].max(1.0),
@@ -966,7 +993,10 @@ pub(super) fn line(frames: f64) {
         ms(DRAINING),
         s[DRAINS] / frames,
         s[FORCED] / frames,
-        s[JOINED] / frames
+        s[JOINED] / frames,
+        s[POLL_FOUND] / frames,
+        ms(POLL_STOOD),
+        s[POLL_EMPTY] / frames
     );
 }
 
