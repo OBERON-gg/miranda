@@ -31,7 +31,14 @@ Ask questions and report problems on [Discord](https://discord.gg/PAx54BuRSd).
 
 ## Current status
 
-**Status as of 2026-12-07, 04:00 UTC.** Mouse and keyboard can drive: in the
+**Status as of 2026-12-09, 02:55 UTC.** Fewer stutters: the frames over 50 ms fell from
+about 5 % to under 1 % in two benches of three runs each way (the slowest 5 % of
+frames about 5 ms faster; the middle frame time did not change, about 39 ms). The
+layer checks some of the game's textures for changes every eighth frame, and about
+60 % of the bytes checked were checked in the same frame of the eight; the checks
+are now spread over all eight. `MIRANDA_TURN_SPREAD=0` puts them back as before.
+
+Status as of 2026-12-07, 04:00 UTC: Mouse and keyboard can drive: in the
 driver's seat of a car, a bike or a boat, W and S accelerate and brake, A and D
 steer, E sounds the horn, Space is the handbrake and Ctrl ducks; on foot the keys
 stay as they were, and F5 turns the driving keys off or on if the seat is read
