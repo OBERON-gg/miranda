@@ -261,7 +261,7 @@ fn line(frames: &mut Vec<(f32, [u64; N])>) {
     tracing::info!(
         target: "miranda_gpu::slow_frames",
         "textures read at their turn, by the frame's number modulo 8 (MIRANDA_TURN_SPREAD={}): {}",
-        if std::env::var("MIRANDA_TURN_SPREAD").is_ok_and(|v| v == "1") { "1" } else { "unset" },
+        if crate::texture::turn_spread() { "on" } else { "0" },
         by.join(", ")
     );
 }

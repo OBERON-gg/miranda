@@ -343,22 +343,31 @@ fn partial_written() -> bool {
 /// never caught changing). `MIRANDA_TEXTURE_HOT=0`: every eighth frame
 /// only, as before.
 /// Which of the frames a guarded texture at `start` is hashed in (the frame
-/// plus this, a multiple of eight). By the address's 64 KiB blocks, as
-/// before; `MIRANDA_TURN_SPREAD=1` (off): by a mix of all its 4 KiB pages,
-/// so that textures aligned alike do not all take their turn in one frame.
+/// plus this, a multiple of eight). By a mix of all its 4 KiB pages, so
+/// that textures aligned alike do not all take their turn in one frame;
+/// `MIRANDA_TURN_SPREAD=0`: by the address's 64 KiB blocks, as before.
 ///
-/// Guess (not proven): big textures sit on addresses aligned to 512 KiB or
-/// more, so `(start >> 16) % 8` is one value for most, and their hashes
-/// fall in one frame of eight. Measured 2026-12-07 (`MIRANDA_SLOW_FRAMES`):
-/// the slowest tenth of frames read 147 MB through the copy at their turn,
-/// the middle fifth 12.
+/// Measured 2026-12-07 (`MIRANDA_SLOW_FRAMES`): by 64 KiB blocks, one frame
+/// of eight read about 60 % of the guarded textures' bytes at their turn
+/// (guess: big textures on addresses aligned alike), and the slowest tenth of
+/// frames read 147 MB through the copy at their turn, the middle fifth 12.
+/// Two A/Bs of 3 v 3 (2026-12-07 and 2026-12-08), the mix against the
+/// blocks: p95 frame time -6.4 and -4.2 ms, frames over 50 ms 4.8 -> 0.2 %
+/// and 5.2 -> 0.8 %, every run with the mix better on both; the median did
+/// not move (-0.7 and +0.8 ms). The bytes read are the same, only spread.
 fn turn_phase(start: usize) -> u64 {
     static SPREAD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *SPREAD.get_or_init(|| std::env::var("MIRANDA_TURN_SPREAD").is_ok_and(|v| v == "1")) {
+    if *SPREAD.get_or_init(turn_spread) {
         ((start as u64) >> 12).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 61
     } else {
         (start >> 16) as u64
     }
+}
+
+/// Whether guarded textures' turns go by a mix of the address (on unless
+/// `MIRANDA_TURN_SPREAD=0`), see [`turn_phase`].
+pub(crate) fn turn_spread() -> bool {
+    !std::env::var("MIRANDA_TURN_SPREAD").is_ok_and(|v| v == "0")
 }
 
 fn hot_textures() -> bool {
