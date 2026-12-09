@@ -62,6 +62,20 @@ mod host;
 /// The F1 settings menu is shown (`host/menu.rs`): the title gets no keyboard meanwhile
 /// (read by the input module).
 pub static SETTINGS_MENU_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The first pad as the input module last read it, for the F1 menu to be driven by: its buttons
+/// (GameInput's bits) in the low 32 bits, the left stick's x and y as signed bytes above them. The
+/// input module gives the title an idle pad while the menu is shown.
+pub static MENU_PAD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The mouse wheel's turns while the F1 menu is open (120 a notch, forward positive), added by
+/// the window's procedure and taken by the menu.
+pub static MENU_WHEEL: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+/// Stores the first pad for the F1 menu ([`MENU_PAD`]); sticks from -1 to 1.
+pub fn set_menu_pad(buttons: u32, x: f32, y: f32) {
+    let byte = |v: f32| u64::from((v.clamp(-1.0, 1.0) * 127.0) as i8 as u8);
+    let packed = u64::from(buttons) | byte(x) << 32 | byte(y) << 40;
+    MENU_PAD.store(packed, std::sync::atomic::Ordering::Relaxed);
+}
 /// Set when the world is drawn (`bench.rs`, `MIRANDA_WORLD_MOMENT` and the switches that need the
 /// moment): the input module stops the keys of `MIRANDA_KEYS_UNTIL_WORLD` then.
 pub static WORLD_DRAWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

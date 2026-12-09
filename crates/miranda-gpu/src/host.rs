@@ -1280,6 +1280,15 @@ impl Host {
         // SAFETY: a plain query.
         adapter.map_or(0, |a| unsafe { a.CheckInterfaceSupport(&IDXGIDevice::IID) }.unwrap_or(0))
     }
+
+    /// The card's name and its own memory in bytes, as DXGI gives them.
+    pub(crate) fn adapter_name(&self) -> Option<(String, u64)> {
+        let adapter = self.adapter.as_ref()?;
+        // SAFETY: a plain query that fills our structure.
+        let desc = unsafe { adapter.GetDesc1() }.ok()?;
+        let len = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
+        Some((String::from_utf16_lossy(&desc.Description[..len]), desc.DedicatedVideoMemory as u64))
+    }
 }
 
 /// DXGI may return hardware for `EnumWarpAdapter` (notably under Proton).
@@ -4663,9 +4672,11 @@ mod gpusplit;
 pub(crate) mod shadertime;
 #[cfg(feature = "diagnostics")]
 pub(crate) mod indirects;
-mod font;
+mod hud;
 mod menu;
+mod overlay;
 mod panel;
+pub(crate) mod ui;
 pub(crate) mod place;
 mod send;
 pub(crate) use send::{goes_as_words, words_under};
@@ -10562,7 +10573,8 @@ struct Presenter {
     meter: Meter,
     composer: Option<crate::compose::Composer>,
     /// The numbers panel (F3), in every build.
-    panel: panel::Panel,
+    hud: hud::Hud,
+    overlay: overlay::Overlay,
     /// What the card does for frame generation, for the first seconds.
     notice: panel::Notice,
     advisor: panel::Advisor,
@@ -11453,10 +11465,8 @@ impl Host {
             } else {
                 crate::popwatch::take(&self.device, list, texture)
             };
-            p.panel.draw(self, copy, &back, (width, height), format);
-            p.notice.draw(self, copy, &back, (width, height), format);
-            p.advisor.draw(self, copy, &back, (width, height), format, p.notice.showing());
-            p.menu.draw(self, copy, &back, (width, height), format);
+            let parts = overlay::Parts { hud: &mut p.hud, menu: &mut p.menu, notice: &mut p.notice, advisor: &mut p.advisor };
+            p.overlay.draw(self, copy, &back, (width, height), format, slot.map_or(0, |i| i + 1), parts);
             #[cfg(not(feature = "diagnostics"))]
             let _ = frame;
             if composed {
@@ -11540,7 +11550,7 @@ impl Host {
             crate::streamline::present_returned(called);
             crate::streamline::present_ends(presenting);
             showing.next("the frame meter");
-            p.panel.frame(p.meter.line_due());
+            p.hud.frame(p.meter.line_due());
             p.advisor.frame();
             p.menu.frame();
             p.meter.frame(p.hwnd);
@@ -11635,7 +11645,8 @@ impl Host {
                 hwnd,
                 meter: Meter::new(),
                 composer: None,
-                panel: panel::Panel::new(),
+                hud: hud::Hud::new(),
+                overlay: overlay::Overlay::new(),
                 notice: panel::Notice::new(),
                 advisor: panel::Advisor::new(),
                 menu: menu::Menu::new(),

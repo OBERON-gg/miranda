@@ -353,6 +353,11 @@ impl Account {
 /// The layer's memory.
 static ACCOUNT: Account = Account::new();
 
+/// What the layer's memory account says now (counted only with [`on`]).
+pub(crate) fn snapshot() -> Snapshot {
+    ACCOUNT.snapshot()
+}
+
 /// What a tag counts.
 #[derive(Clone, Copy)]
 enum What {
