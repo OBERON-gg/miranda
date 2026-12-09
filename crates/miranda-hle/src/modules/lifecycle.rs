@@ -294,8 +294,8 @@ pub(crate) const WM_MOUSE_FREE: u32 = wm::WM_APP + 0x31;
 
 fn capture_mouse(hwnd: HWND, active: bool) {
     if !enabled("MIRANDA_MOUSE_CAPTURE") { return; }
-    // Esc let the mouse go: not held, whatever the focus.
-    let active = active && !super::gameinput::mnk::mouse_free();
+    // Esc let the mouse go, or the F1 menu is shown (the mouse drives it): not held, whatever the focus.
+    let active = active && !super::gameinput::mnk::mouse_free() && !miranda_gpu::SETTINGS_MENU_OPEN.load(Ordering::Relaxed);
     let mut state = MOUSE_CAPTURE.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: runs on the window thread; local geometry, balanced cursor count.
     unsafe {
@@ -327,8 +327,28 @@ fn capture_mouse(hwnd: HWND, active: bool) {
     }
 }
 
+/// The F1 menu was opened or closed since the last look: the window's thread is asked to let the
+/// mouse go, or hold it again ([`capture_mouse`] reads the menu's state).
+fn follow_menu() {
+    static WAS: AtomicBool = AtomicBool::new(false);
+    let open = miranda_gpu::SETTINGS_MENU_OPEN.load(Ordering::Relaxed);
+    if WAS.swap(open, Ordering::Relaxed) == open {
+        return;
+    }
+    // SAFETY: plain queries and a posted message to our own window.
+    unsafe {
+        let window = wm::GetForegroundWindow();
+        let mut pid = 0;
+        wm::GetWindowThreadProcessId(window, &mut pid);
+        if !window.is_null() && pid == std::process::id() {
+            wm::PostMessageW(window, WM_MOUSE_FREE, 0, 0);
+        }
+    }
+}
+
 pub(super) fn captured_mouse_delta() -> Option<(i64, i64)> {
     if !enabled("MIRANDA_MOUSE_CAPTURE") { return None; }
+    follow_menu();
     let mut state = MOUSE_CAPTURE.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: sampling and warping serialize with capture/focus messages.
     unsafe {
@@ -533,6 +553,11 @@ extern "system" fn window_proc(
     }
     if message == WM_MOUSE_FREE {
         capture_mouse(hwnd, true);
+        return 0;
+    }
+    if message == wm::WM_MOUSEWHEEL && miranda_gpu::SETTINGS_MENU_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
+        // The F1 menu scrolls with it (its high word: the turn, 120 a notch).
+        miranda_gpu::MENU_WHEEL.fetch_add(i32::from((wparam >> 16) as u16 as i16), std::sync::atomic::Ordering::Relaxed);
         return 0;
     }
     if message == wm::WM_SETFOCUS {

@@ -287,7 +287,7 @@ type Asked<T> = Option<(i32, Option<Result<T, String>>)>;
 pub(crate) struct Aside<T>(std::sync::Mutex<Asked<T>>);
 
 impl<T: Send> Aside<T> {
-    const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Aside(std::sync::Mutex::new(None))
     }
 
@@ -298,7 +298,7 @@ impl<T: Send> Aside<T> {
     /// What `make` made for `key`, given once; `None` while a thread makes
     /// it, which the first to ask begins. If no thread can be started it is
     /// made here. However it fails, the next to ask begins again.
-    fn ask<F>(&'static self, key: i32, make: F) -> Option<Result<T, String>>
+    pub(crate) fn ask<F>(&'static self, key: i32, make: F) -> Option<Result<T, String>>
     where
         F: Fn() -> Result<T, String> + Copy + Send + 'static,
     {

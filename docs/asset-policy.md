@@ -30,6 +30,18 @@ In any form (files, string literals, fixtures, snapshots, docs):
 in dark and light mode. They are by the project owner's decision (2026-12-05),
 entered as exceptions in `xtask/src/policy.rs`.
 
+The files in `crates/miranda-gpu/assets/overlay/` (about 73 KB together),
+built into the layer for the F1 menu and the F3 HUD, by the project owner's
+decision (2026-12-07), each entered as an exception in `xtask/src/policy.rs`:
+
+* `miranda-wordmark-on-dark.png` and `miranda-symbol-cyan.png`: the
+  project's own logo and symbol, made smaller from the logo kit;
+* `Inter-Medium.ttf`, `Inter-SemiBold.ttf`, `JetBrainsMono-Medium.ttf` and
+  `JetBrainsMono-Bold.ttf`: the Inter and JetBrains Mono fonts, cut down to
+  the Latin letters. They are under the SIL Open Font License 1.1, not the
+  repository's licence; the licence texts are beside them
+  (`Inter-OFL.txt`, `JetBrainsMono-OFL.txt`).
+
 `crates/miranda-formats/src/bcpack-tables.bin` (about 78 KB): the constant
 tables of the BCPack format (entropy models, index rank tables, control
 codes, per-format dictionaries). A BCPack stream cannot be decoded without

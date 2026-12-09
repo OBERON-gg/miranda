@@ -50,6 +50,30 @@ const EXCEPTIONS: &[(&str, &str)] = &[
         "docs/images/miranda-banner-light.png",
         "the project's own logo, for the README in light mode (owner's decision, 2026-12-05; docs/asset-policy.md)",
     ),
+    (
+        "crates/miranda-gpu/assets/overlay/miranda-wordmark-on-dark.png",
+        "the project's own logo, in the header of the F1 menu and the F3 HUD (owner's decision, 2026-12-07; docs/asset-policy.md)",
+    ),
+    (
+        "crates/miranda-gpu/assets/overlay/miranda-symbol-cyan.png",
+        "the project's own symbol, in the small FPS pill (owner's decision, 2026-12-07; docs/asset-policy.md)",
+    ),
+    (
+        "crates/miranda-gpu/assets/overlay/Inter-Medium.ttf",
+        "Inter (SIL OFL 1.1, Inter-OFL.txt beside it) cut to Latin letters, the overlay's text (owner's decision, 2026-12-07; docs/asset-policy.md)",
+    ),
+    (
+        "crates/miranda-gpu/assets/overlay/Inter-SemiBold.ttf",
+        "Inter (SIL OFL 1.1, Inter-OFL.txt beside it) cut to Latin letters, the overlay's text (owner's decision, 2026-12-07; docs/asset-policy.md)",
+    ),
+    (
+        "crates/miranda-gpu/assets/overlay/JetBrainsMono-Medium.ttf",
+        "JetBrains Mono (SIL OFL 1.1, JetBrainsMono-OFL.txt beside it) cut to Latin letters, the overlay's numbers (owner's decision, 2026-12-07; docs/asset-policy.md)",
+    ),
+    (
+        "crates/miranda-gpu/assets/overlay/JetBrainsMono-Bold.ttf",
+        "JetBrains Mono (SIL OFL 1.1, JetBrainsMono-OFL.txt beside it) cut to Latin letters, the overlay's numbers (owner's decision, 2026-12-07; docs/asset-policy.md)",
+    ),
 ];
 
 /// Signatures of formats that must never be committed.

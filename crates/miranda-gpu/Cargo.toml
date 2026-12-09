@@ -16,6 +16,7 @@ miranda-core.workspace = true
 miranda-formats.workspace = true
 miranda-pipeline.workspace = true
 miranda-shader = { workspace = true, features = ["host"] }
+fontdue.workspace = true
 
 [build-dependencies]
 blake3.workspace = true

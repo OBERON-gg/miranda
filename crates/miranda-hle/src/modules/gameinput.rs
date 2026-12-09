@@ -561,7 +561,30 @@ impl Hub {
         super::seat::poll();
         let (pads, keys, mouse) = {
             let mut source = lock(&self.source);
-            let pads: [_; PADS] = std::array::from_fn(|slot| source.pad(slot));
+            let mut pads: [_; PADS] = std::array::from_fn(|slot| source.pad(slot));
+            // The F1 menu is driven by the first pad, and the title gets an idle one meanwhile.
+            let first = pads[0].unwrap_or_default();
+            miranda_gpu::set_menu_pad(first.buttons, first.left_x, first.left_y);
+            // Until the first pad lets go of everything after the menu closes: the B that closed it
+            // must not reach the title as a press of its own.
+            static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            let open = miranda_gpu::SETTINGS_MENU_OPEN.load(std::sync::atomic::Ordering::Relaxed);
+            if open {
+                HELD.store(true, std::sync::atomic::Ordering::Relaxed);
+            } else if first.buttons == 0 {
+                HELD.store(false, std::sync::atomic::Ordering::Relaxed);
+            }
+            if open || HELD.load(std::sync::atomic::Ordering::Relaxed) {
+                for pad in pads.iter_mut().flatten() {
+                    *pad = PadState::default();
+                }
+            } else if let Some(pad) = pads[0].as_mut()
+                && pad.buttons & 0x3 == 0x3
+            {
+                // View and Menu held together open the F1 menu (`miranda_gpu::host::menu`): the
+                // title does not see them pressed together.
+                pad.buttons &= !0x3;
+            }
             (pads, source.keys(), source.mouse())
         };
         let events = self.state().poll(&self.devices, self.one_pad, pads, keys, mouse);

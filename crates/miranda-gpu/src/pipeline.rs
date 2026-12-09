@@ -566,6 +566,12 @@ pub(crate) fn making() -> u64 {
     make::waiting()
 }
 
+/// Host pipelines made or loaded from the cache since the start (the F3 HUD).
+#[cfg(windows)]
+pub(crate) fn host_pipelines() -> u64 {
+    library::MADE.load(std::sync::atomic::Ordering::Relaxed) + library::LOADED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Draws and dispatches asked of pipelines left out on purpose since the last
 /// call (ray-tracing passes without the structure builder).
 #[cfg(windows)]
