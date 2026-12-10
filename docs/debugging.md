@@ -31,6 +31,8 @@ The on/off switches below (`...=1`) are off when unset or set to `0`.
 | `MIRANDA_AUDIO_CAPTURE=<file.wav>` | records what the title plays (our process only) |
 | `MIRANDA_XMA_DUMP=<dir>` | saves the first 32 XMA voices' context and input |
 | `MIRANDA_PIX=1` | lets PIX take GPU captures |
+| `MIRANDA_FG_CAMERA_LOG=1` | logs the title's camera (matrix, perspective, sanity verdicts) as read from its memory, the first five frames and then once a second; nothing sent changes. The offsets are for one build; every read is guarded |
+| `MIRANDA_FG_CAMERA=1` | gives Streamline's DLSS and frame generation the title's camera (position, axes, clip-to-previous-clip matrices, a reset on a camera cut) in place of the identity one; falls back to the identity on any odd read and logs counts once a second. `MIRANDA_FG_CAMERA_FLIP=1` turns the forward axis round (for a comparison). The offsets are for one build; every read is guarded and checked |
 | `MIRANDA_KEYBOARD_DRIVING=1` | logs where the player sits (`seat: on foot`, `seat: driver (car)`, `seat: passenger (boat)`, `seat: pilot (aircraft)`, ...) on each change, with the count of reads that failed; known build only; also changes the keys in a driver's seat of a car, bike or boat (the driving layout: W/S the triggers, E horn, Space handbrake, Shift no run; F5 turns it off or on, see README "Mouse and keyboard"); on by itself with `MIRANDA_MNK=1`, `=0` turns it off (then no key changes and no seat is logged) |
 
 Every build appends crashes and host GPU failures to `crashes.log` in the

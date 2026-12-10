@@ -8,6 +8,7 @@
 //! code does read, and adds to the array pointer) is set to 0.
 
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use anyhow::{Result, bail};
 use miranda_pe::ImageInfo;
@@ -24,6 +25,17 @@ const TLS64_ADDRESS_OF_INDEX: usize = 16;
 const LOAD_LEN: usize = 9;
 const THUNK_SIZE: usize = 32;
 
+/// The TLS index the OS gave the main image (`NO_INDEX` before it is mapped).
+static MAIN_INDEX: AtomicU32 = AtomicU32::new(NO_INDEX);
+const NO_INDEX: u32 = u32::MAX;
+
+/// The TLS index the OS gave the main image: its block of a thread is
+/// `array[index]`, `array` being `gs:[0x58]`. (The image's own `_tls_index`
+/// is set to 0 once its loads are redirected.)
+pub fn main_index() -> Option<u32> {
+    Some(MAIN_INDEX.load(Ordering::Relaxed)).filter(|&i| i != NO_INDEX)
+}
+
 /// Redirects the image's TLS-array loads if the OS gave it an index other
 /// than 0. Returns the number of loads patched.
 ///
@@ -38,6 +50,7 @@ pub(crate) unsafe fn redirect(base: usize, info: &ImageInfo) -> Result<usize> {
     } as *mut u32;
     // SAFETY: as above.
     let index = unsafe { index_at.read() };
+    MAIN_INDEX.store(index, Ordering::Relaxed);
     if index == 0 {
         return Ok(0);
     }

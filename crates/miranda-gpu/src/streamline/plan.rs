@@ -280,6 +280,26 @@ impl Camera {
     }
 }
 
+impl Camera {
+    /// [`Camera::constants`] with the title's own camera (`realcam`) in place
+    /// of the identity one, if there is one: its position and axes, and the
+    /// clip-to-previous-clip matrices of this frame's and the last frame's
+    /// camera (identities after a reset). The projection is the one of the
+    /// dispatch's planes in order, as frame generation already gets it.
+    /// `camera_motion_included` stays true: the title's motion vectors are
+    /// the ones its temporal anti-aliasing uses, which hold the camera's
+    /// motion, and Streamline's matrices then only reproject depth.
+    pub fn constants_with(&self, jitter_multiplier: [f32; 2], mvec_multiplier: [f32; 2], real: Option<&super::realcam::Real>) -> abi::Constants {
+        let Some(real) = real else { return self.constants(jitter_multiplier, mvec_multiplier) };
+        let mut c = self.planes_in_order().constants(jitter_multiplier, mvec_multiplier);
+        let (up, right, fwd) = real.axes();
+        (c.camera_pos, c.camera_up, c.camera_right, c.camera_fwd) = (real.position(), up, right, fwd);
+        (c.clip_to_prev_clip, c.prev_clip_to_clip) = real.clip_matrices();
+        c.reset = abi::boolean(self.reset || real.reset);
+        c
+    }
+}
+
 pub const IDENTITY: abi::Float4x4 = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
 
 /// A left-handed perspective projection in Streamline's layout (row vectors,

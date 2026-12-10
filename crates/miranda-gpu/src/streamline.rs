@@ -31,7 +31,9 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 pub(crate) mod abi;
+pub mod camprobe;
 pub mod plan;
+mod realcam;
 
 pub use plan::Mode;
 
@@ -1134,14 +1136,17 @@ pub fn upscale(up: &Upscale) -> Taken {
         return Taken::No(why);
     }
     let id = NEXT_ID.fetch_add(1, Relaxed) + 1;
+    // (The title's camera is read here, on the title's thread, where the title
+    // is not writing it.)
+    let real = realcam::capture(&up.camera);
     let up = *up;
     let asked = crate::list::external(
         up.list,
         Box::new(move |host| {
             if framegen {
-                note(host, &up, id);
+                note(host, &up, id, real);
             }
-            dlss && evaluate(host, &up, id)
+            dlss && evaluate(host, &up, id, real)
         }),
     );
     if !asked {
@@ -1183,7 +1188,7 @@ fn validate(up: &Upscale) -> Result<(), &'static str> {
 
 /// Frame generation: what the present after this list's submission tags,
 /// noted on the host list ([`submitted`] then makes it the latest).
-fn note(host: &crate::host::HostList, up: &Upscale, id: u64) {
+fn note(host: &crate::host::HostList, up: &Upscale, id: u64, real: Option<realcam::Real>) {
     let (Some(depth), Some(motion)) =
         (crate::resource::host_copy(up.resources[DEPTH].0), crate::resource::host_copy(up.resources[MOTION].0))
     else {
@@ -1191,7 +1196,7 @@ fn note(host: &crate::host::HostList, up: &Upscale, id: u64) {
     };
     let mut pending = pending();
     pending.retain(|n| id.saturating_sub(n.id) < 16);
-    pending.push(Noted { id, depth: Source::Host(depth), motion: Source::Host(motion), camera: up.camera, frame_ms: up.frame_ms });
+    pending.push(Noted { id, depth: Source::Host(depth), motion: Source::Host(motion), camera: up.camera, real, frame_ms: up.frame_ms });
     drop(pending);
     host.mark_upscale(id);
 }
@@ -1202,6 +1207,8 @@ struct Noted {
     depth: Source,
     motion: Source,
     camera: plan::Camera,
+    /// The title's own camera of the frame, if `MIRANDA_FG_CAMERA=1` read one.
+    real: Option<realcam::Real>,
     frame_ms: f32,
 }
 
@@ -1442,7 +1449,7 @@ pub(crate) fn submitted(id: u64) {
 
 /// DLSS in place of the title's upscaling, recorded into `host` (where the
 /// title's list is now). Whether it recorded anything.
-fn evaluate(host: &crate::host::HostList, up: &Upscale, id: u64) -> bool {
+fn evaluate(host: &crate::host::HostList, up: &Upscale, id: u64, real: Option<realcam::Real>) -> bool {
     let Some(plan) = PLAN.get() else { return false };
     let camera = up.camera;
     let fail = |why: &str| {
@@ -1475,7 +1482,7 @@ fn evaluate(host: &crate::host::HostList, up: &Upscale, id: u64) -> bool {
         }
         textures[i] = Some((texture, legal));
     }
-    let recorded = match record(host.list.as_raw(), &textures, &camera, up.pre_exposure, id) {
+    let recorded = match record(host.list.as_raw(), &textures, &camera, real.as_ref(), up.pre_exposure, id) {
         Ok(recorded) => recorded,
         Err(why) => return fail(&why),
     };
@@ -1570,7 +1577,7 @@ fn evaluated(code: i32) -> Option<bool> {
 /// `list`: the mode whose render size holds the title's, the options, the
 /// frame's constants (frame `id` of the upscaling's viewport), the textures
 /// as local tags. The textures are left in the states given.
-fn record(list: *mut c_void, textures: &Textures, camera: &plan::Camera, pre_exposure: f32, id: u64) -> Result<Recorded, String> {
+fn record(list: *mut c_void, textures: &Textures, camera: &plan::Camera, real: Option<&realcam::Real>, pre_exposure: f32, id: u64) -> Result<Recorded, String> {
     let (Some(plan), Some(sl), Some(functions)) = (PLAN.get(), SL.get(), FUNCTIONS.get()) else {
         return Err("Streamline is not ready".into());
     };
@@ -1670,7 +1677,8 @@ fn record(list: *mut c_void, textures: &Textures, camera: &plan::Camera, pre_exp
     calls.last = Some((mode, camera.render, output));
     *LAST_UPSCALE.lock().unwrap_or_else(|e| e.into_inner()) = Some((mode, camera.render, output, plan.asked.preset, std::time::Instant::now()));
     let token = frame_token(sl, id as u32).ok_or("no frame token")?;
-    let constants = camera.constants(plan.asked.jitter, plan.asked.mvec);
+    camprobe::probe(camera, camprobe::Slot::Upscale);
+    let constants = camera.constants_with(plan.asked.jitter, plan.asked.mvec, real);
     // SAFETY: constants for this frame and viewport.
     let code = unsafe { (sl.set_constants)(&constants, token, &viewport) };
     if code != 0 {
@@ -2012,16 +2020,17 @@ pub(crate) fn present_begins(frame: u64, planes: Planes<'_>, video: bool) -> Opt
         latest
             .as_ref()
             .filter(|n| n.id > PRESENTED_ID.load(Relaxed))
-            .map(|n| (n.id, n.depth.clone(), n.motion.clone(), n.camera))
+            .map(|n| (n.id, n.depth.clone(), n.motion.clone(), n.camera, n.real))
     };
     let viewport = abi::ViewportHandle::new(VIEWPORT_FG);
-    let on = if let Some((id, depth, motion, camera)) = fresh {
+    let on = if let Some((id, depth, motion, camera, real)) = fresh {
         PRESENTED_ID.store(id, Relaxed);
         let plan = PLAN.get()?;
         // (Frame generation reads the camera's planes and matrices: the
         // nearer plane is the near one, whichever way the title names them.)
         let camera = camera.planes_in_order();
-        let constants = camera.constants(plan.asked.jitter, plan.asked.mvec);
+        camprobe::probe(&camera, camprobe::Slot::FrameGen);
+        let constants = camera.constants_with(plan.asked.jitter, plan.asked.mvec, real.as_ref());
         // SAFETY: constants for this frame and viewport.
         let code = unsafe { (sl.set_constants)(&constants, token, &viewport) };
         if code != 0 {
@@ -2482,7 +2491,7 @@ fn check_run(output: [u32; 2], device: bool, present: bool) -> Vec<String> {
                     return lines;
                 }
             };
-            let recorded = record(list.list.as_raw(), &textures, &camera, 1.0, id);
+            let recorded = record(list.list.as_raw(), &textures, &camera, None, 1.0, id);
             list.close();
             host.execute_sync_internal(&list);
             // SAFETY: a plain query.
@@ -2532,6 +2541,7 @@ fn check_run(output: [u32; 2], device: bool, present: bool) -> Vec<String> {
                 depth: Source::Fixed(depth.clone(), SHADER_READ),
                 motion: Source::Fixed(motion.clone(), SHADER_READ),
                 camera,
+                real: None,
                 frame_ms: 16.7,
             });
             if let Some(copy) = &copy {
