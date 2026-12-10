@@ -238,6 +238,11 @@ pub fn run(
     drop(prepared);
     drop(original);
     miranda_hle::runtime::set_main_image(image.base());
+    miranda_hle::streamline::camprobe::set_title(
+        image.base(),
+        image.info().size_of_image as usize,
+        miranda_loader::main_tls_index(),
+    );
     if let Some(pool) = build.and_then(|b| b.stream_pool) {
         miranda_hle::modules::xmem::watch_title_pool(image.base(), pool.used, pool.budget, pool.peak);
     }
