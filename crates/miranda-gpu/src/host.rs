@@ -10657,7 +10657,20 @@ pub(crate) fn swap_format(format: DXGI_FORMAT) -> Option<DXGI_FORMAT> {
     })
 }
 
-const BUFFERS: u32 = 2;
+/// How many buffers the window's swap chain has (Streamline's and FSR's
+/// proxies of it too): 2, or with `MIRANDA_SL_BUFFERS=3` or `=4` that many
+/// (more may smooth the frame generation's pacing, and add a frame of
+/// delay each; a guess to measure). Anything else is brought into 2 to 4.
+fn buffers() -> u32 {
+    static BUFFERS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *BUFFERS.get_or_init(|| {
+        let asked = std::env::var("MIRANDA_SL_BUFFERS").ok();
+        let Some(asked) = asked else { return 2 };
+        let used = asked.trim().parse::<u32>().map_or(2, |n| n.clamp(2, 4));
+        tracing::info!(asked = %asked.trim(), used, "swap chain buffers (MIRANDA_SL_BUFFERS, 2 to 4)");
+        used
+    })
+}
 
 /// The swap chain and whether making or resizing it may be tried now: a
 /// desktop can become presentable again, and DXGI calls during an outage
@@ -11425,7 +11438,7 @@ impl Host {
                 // SAFETY: no back buffer is held; every submission was waited for.
                 unsafe {
                     p.swap_chain
-                        .ResizeBuffers(BUFFERS, width, height, format, chain_flags(p.tearing))
+                        .ResizeBuffers(buffers(), width, height, format, chain_flags(p.tearing))
                 }
             })?;
             match resized {
@@ -11732,7 +11745,7 @@ impl Host {
                     Quality: 0,
                 },
                 BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
-                BufferCount: BUFFERS,
+                BufferCount: buffers(),
                 SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
                 Flags: chain_flags(tearing).0 as u32,
                 ..Default::default()

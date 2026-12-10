@@ -107,6 +107,50 @@ pub(super) fn enabled(name: &str) -> bool {
     std::env::var_os(name).is_some_and(|v| v == "1" || (name == "MIRANDA_FULLSCREEN" && v == "stretch"))
 }
 
+/// While the title runs, the screen and the PC stay awake: no screen saver,
+/// display sleep or system sleep from idle time (a pad alone is probably not
+/// counted as input by the system; a guess) (`MIRANDA_KEEP_AWAKE=0` leaves
+/// them to the system's own timers). The request belongs to the thread that makes it, so
+/// a thread of its own makes it and gives it back in [`keep_awake_stop`];
+/// the system drops it at the thread's or the process's end in any case.
+fn keep_awake_start() {
+    use windows_sys::Win32::System::Power::{ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        if std::env::var_os("MIRANDA_KEEP_AWAKE").is_some_and(|v| v == "0") {
+            tracing::info!("display and system left to sleep as the system decides (MIRANDA_KEEP_AWAKE=0)");
+            return;
+        }
+        let spawned = std::thread::Builder::new().name("miranda-keep-awake".into()).spawn(|| {
+            // SAFETY: a plain call; the request is this thread's own.
+            let before = unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED) };
+            tracing::info!(ok = before != 0, "display and system kept awake while the title runs (MIRANDA_KEEP_AWAKE=0: not)");
+            while !KEEP_AWAKE_STOP.load(Ordering::Acquire) {
+                std::thread::park();
+            }
+            // SAFETY: clears this thread's own request.
+            unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+        });
+        match spawned {
+            Ok(handle) => *KEEP_AWAKE.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle),
+            Err(e) => tracing::warn!(%e, "no thread to keep the display awake"),
+        }
+    });
+}
+
+static KEEP_AWAKE: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
+static KEEP_AWAKE_STOP: AtomicBool = AtomicBool::new(false);
+
+/// Gives the request of [`keep_awake_start`] back (the system would drop it
+/// when the process ends).
+fn keep_awake_stop() {
+    KEEP_AWAKE_STOP.store(true, Ordering::Release);
+    if let Some(handle) = KEEP_AWAKE.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        handle.thread().unpark();
+        let _ = handle.join();
+    }
+}
+
 /// Opts the process into Per-Monitor V2 DPI awareness (`MIRANDA_DPI_AWARE=0`
 /// leaves Windows virtualization on) so high-DPI 4K and ultrawide displays
 /// report physical pixels instead of DWM-scaled coordinates.
@@ -432,6 +476,7 @@ pub extern "system" fn CreateWindowExA(
 fn fit(parent: HWND, x: i32, y: i32, width: i32, height: i32) -> (i32, i32, i32, i32) {
     if parent.is_null() && width >= 320 && height >= 200 {
         ensure_dpi_aware();
+        keep_awake_start();
     }
     let mut area = RECT::default();
     // SAFETY: `area` receives the primary monitor's work area.
@@ -728,6 +773,7 @@ fn end() {
     // The summary of a timed run's window (`MIRANDA_BENCH_WINDOW`), if it is not yet written.
     #[cfg(windows)]
     miranda_gpu::bench_finish();
+    keep_awake_stop();
     // A pad left rumbling would run on until it is switched off.
     crate::modules::gameinput::stop_rumble();
     // Windows' Sticky Keys shortcut and its kin, as they were before the game.

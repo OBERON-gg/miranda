@@ -682,6 +682,45 @@ fn dump_input(index: u32, context: Context) {
     let _ = std::fs::write(dir.join(format!("{n:02}-{index}.xma")), input.unwrap_or_default());
 }
 
+/// With `MIRANDA_AUDIO_PRIORITY=1`, the calling thread joins the system's
+/// "Pro Audio" scheduling class (MMCSS; "Audio" where that is missing) so it
+/// is run on time when the cores are busy. The class is left when the guard
+/// drops. Off by default.
+#[cfg(windows)]
+fn audio_priority() -> Option<MmClass> {
+    use windows_sys::Win32::System::Threading::AvSetMmThreadCharacteristicsW;
+    use windows_sys::core::w;
+    if !std::env::var_os("MIRANDA_AUDIO_PRIORITY").is_some_and(|v| v == "1") {
+        return None;
+    }
+    for (name, task) in [("Pro Audio", w!("Pro Audio")), ("Audio", w!("Audio"))] {
+        let mut index = 0u32;
+        // SAFETY: a NUL-terminated class name and a place for the task index.
+        let handle = unsafe { AvSetMmThreadCharacteristicsW(task, &mut index) };
+        if !handle.is_null() {
+            tracing::info!(class = name, "XMA decoder thread: MMCSS class set (MIRANDA_AUDIO_PRIORITY=1)");
+            return Some(MmClass(handle));
+        }
+        // SAFETY: reads this thread's last error.
+        let error = unsafe { windows_sys::Win32::Foundation::GetLastError() };
+        tracing::warn!(class = name, error, "XMA decoder thread: MMCSS class not set (MIRANDA_AUDIO_PRIORITY=1)");
+    }
+    None
+}
+
+/// A thread's MMCSS class, given back on drop.
+#[cfg(windows)]
+struct MmClass(windows_sys::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl Drop for MmClass {
+    fn drop(&mut self) {
+        // SAFETY: the handle `AvSetMmThreadCharacteristicsW` gave this thread.
+        let reverted = unsafe { windows_sys::Win32::System::Threading::AvRevertMmThreadCharacteristics(self.0) };
+        tracing::info!(reverted = reverted != 0, "XMA decoder thread: MMCSS class left");
+    }
+}
+
 /// Starts the decoding thread on the first enabled voice, and has it fill
 /// rings now: a voice just enabled or read from.
 fn wake_decoder() {
@@ -691,6 +730,10 @@ fn wake_decoder() {
             std::thread::Builder::new()
                 .name("miranda XMA decoder".into())
                 .spawn(|| {
+                    // (Never left: the process ends with this thread, which
+                    // gives the class back then.)
+                    #[cfg(windows)]
+                    let _class = audio_priority();
                     loop {
                         xma().pump();
                         // A 256-byte output block lasts 2.7 ms at 48 kHz mono.
