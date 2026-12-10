@@ -560,6 +560,10 @@ extern "system" fn window_proc(
         miranda_gpu::MENU_WHEEL.fetch_add(i32::from((wparam >> 16) as u16 as i16), std::sync::atomic::Ordering::Relaxed);
         return 0;
     }
+    if message == wm::WM_MOUSEWHEEL {
+        // The menu mouse turns the wheel into the D-pad (`MIRANDA_UI_MOUSE=1`); the title still gets it.
+        super::uimouse::note_wheel(i32::from((wparam >> 16) as u16 as i16));
+    }
     if message == wm::WM_SETFOCUS {
         english_input();
     }

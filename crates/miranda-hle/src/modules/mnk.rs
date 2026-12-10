@@ -3,6 +3,7 @@ use super::{
     RIGHT_STICK, UP, VIEW, X, Y,
 };
 use crate::modules::seat::{self, Seat, VehicleKind};
+use crate::modules::uimouse;
 use miranda_core::pad::PadControl;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering::Relaxed;
@@ -99,19 +100,25 @@ impl DriveKeys {
 
 /// How long a [`Bindings::taps`] key holds its buttons down per press: long enough for a
 /// title running at 30 frames a second to see it.
-const TAP_PRESS: Duration = Duration::from_millis(60);
+pub(in crate::modules) const TAP_PRESS: Duration = Duration::from_millis(60);
 
 /// One tap key's press: whether it was down at the last poll, and when it went down.
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
-struct Tap {
+pub(in crate::modules) struct Tap {
     down: bool,
     since: Option<Instant>,
 }
 
 impl Tap {
+    /// A key that is `down` already and has not been pressed: no press until it is let go
+    /// and put down again.
+    pub(in crate::modules) fn held(down: bool) -> Self {
+        Self { down, since: None }
+    }
+
     /// The next state from whether the key is down `now`; and whether its buttons are
     /// pressed: from a press until [`TAP_PRESS`] later, even if let go sooner.
-    fn next(self, down: bool, now: Instant) -> (Self, bool) {
+    pub(in crate::modules) fn next(self, down: bool, now: Instant) -> (Self, bool) {
         let since = if down && !self.down {
             Some(now)
         } else {
@@ -726,6 +733,8 @@ pub(super) fn sample() -> Option<PadState> {
     let held = |vk: u8| scripted.contains(&vk) || (unsafe { GetAsyncKeyState(vk.into()) }) < 0;
     let menu_open = miranda_gpu::SETTINGS_MENU_OPEN.load(Relaxed);
     let game = crate::modules::pause::log_changes();
+    // MIRANDA_UI_MOUSE=1: a menu that does not pause lets the mouse go too.
+    let ui_menu = game.is_some() && uimouse::menu_open();
     let release = {
         let foreground = unsafe { wm::GetForegroundWindow() };
         let mut pid = 0;
@@ -735,7 +744,7 @@ pub(super) fn sample() -> Option<PadState> {
         let next = match game {
             // F1 open: as it was (the menu lets the mouse go by itself).
             Some(flags) if !menu_open => {
-                r.follow(!flags.player || flags.paused(), held(VK_ESCAPE), held(0x01))
+                r.follow(!flags.player || flags.paused() || ui_menu, held(VK_ESCAPE), held(0x01))
             }
             Some(_) => Release {
                 esc: held(VK_ESCAPE),
@@ -872,10 +881,12 @@ pub(super) fn sample() -> Option<PadState> {
         on
     };
     let pad = map(&b, driving, tapped, raw);
+    // In a menu (the mouse let go by the title's own flags) the mouse is a pad too.
+    let ui = uimouse::poll(game.is_some() && release.free, hwnd, held);
     Some(PadState {
-        buttons: pad.buttons,
-        left_trigger: pad.left_trigger,
-        right_trigger: pad.right_trigger,
+        buttons: pad.buttons | ui.buttons,
+        left_trigger: pad.left_trigger.max(ui.left_trigger),
+        right_trigger: pad.right_trigger.max(ui.right_trigger),
         left_x: pad.left_x,
         left_y: pad.left_y,
         right_x: m.stick[0],

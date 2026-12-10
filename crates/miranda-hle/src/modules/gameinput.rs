@@ -56,16 +56,16 @@ const ASYNC_ENUMERATION: u32 = 1;
 /// Gamepad buttons; the title maps each bit to one of its pad buttons.
 const MENU: u32 = 0x1;
 const VIEW: u32 = 0x2;
-const A: u32 = 0x4;
-const B: u32 = 0x8;
+pub(in crate::modules) const A: u32 = 0x4;
+pub(in crate::modules) const B: u32 = 0x8;
 const X: u32 = 0x10;
 const Y: u32 = 0x20;
-const UP: u32 = 0x40;
-const DOWN: u32 = 0x80;
+pub(in crate::modules) const UP: u32 = 0x40;
+pub(in crate::modules) const DOWN: u32 = 0x80;
 const LEFT: u32 = 0x100;
 const RIGHT: u32 = 0x200;
-const LEFT_SHOULDER: u32 = 0x400;
-const RIGHT_SHOULDER: u32 = 0x800;
+pub(in crate::modules) const LEFT_SHOULDER: u32 = 0x400;
+pub(in crate::modules) const RIGHT_SHOULDER: u32 = 0x800;
 const LEFT_STICK: u32 = 0x1000;
 const RIGHT_STICK: u32 = 0x2000;
 
