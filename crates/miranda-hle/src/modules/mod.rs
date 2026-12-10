@@ -29,11 +29,15 @@ pub mod pause;
 #[cfg(windows)]
 pub mod media;
 #[cfg(windows)]
+pub mod mouselook;
+#[cfg(windows)]
 pub mod net;
 pub mod rpcrt4;
 pub mod seat;
 pub mod speech;
 pub mod storage;
+#[cfg(windows)]
+pub mod uimouse;
 pub mod xasync;
 pub mod xg;
 pub mod xgame;

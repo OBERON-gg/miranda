@@ -391,6 +391,14 @@ pub fn run(
     if execute && miranda_hle::modules::seat::wanted() {
         read_seat(&image, build);
     }
+    #[cfg(windows)]
+    if execute && miranda_hle::modules::uimouse::on() {
+        place_menu_mouse(&image, build);
+    }
+    #[cfg(windows)]
+    if execute && std::env::var_os("MIRANDA_MOUSE_LOOK_LOG").is_some_and(|v| v == "1") {
+        probe_mouse_look(&image, build);
+    }
     if execute {
         let size = image.info().size_of_image as usize;
         // SAFETY: the image stays mapped, and nothing of it has run yet.
@@ -502,6 +510,83 @@ fn read_pause_flags(image: &miranda_loader::LoadedImage, at: miranda_game::Pause
     // to lie in one of the mapped image's data sections.
     unsafe { miranda_hle::modules::pause::install(image.base(), offsets) };
     println!("pause flags    read: the mouse is let go while the title is paused");
+}
+
+/// Gives the menu mouse (`MIRANDA_UI_MOUSE=1`) the title's menu flags and the hook that puts
+/// the focus under the cursor, after checking each flag lies in a data section of the image.
+/// Another build, or a check that fails, leaves it off, and says so.
+#[cfg(windows)]
+fn place_menu_mouse(image: &miranda_loader::LoadedImage, build: Option<&miranda_game::KnownBuild>) {
+    use miranda_hle::modules::uimouse::{Code, Offsets};
+    let Some(build) = build else {
+        println!("menu mouse     off: this build is not known (MIRANDA_UI_MOUSE=1)");
+        return;
+    };
+    let at = build.ui_mouse;
+    let flags = [(at.frontend_active, 1), (at.modal_manager, 8), (at.hud_manager, 8)];
+    if let Some(&(rva, _)) = flags.iter().find(|&&(rva, len)| !image.is_data(rva, len)) {
+        println!("menu mouse     off: {rva:#x} is not in a data section (MIRANDA_UI_MOUSE=1)");
+        return;
+    }
+    let code = |f: miranda_game::TitleFunction| Code { rva: f.rva, expect: f.expect };
+    let offsets = Offsets {
+        frontend_active: at.frontend_active,
+        modal_manager: at.modal_manager,
+        screens_loop: code(at.screens_loop),
+        get_bounds: code(at.get_bounds),
+        controller_focusable: code(at.controller_focusable),
+        manager_focusable: code(at.manager_focusable),
+        leaf_focusable: code(at.leaf_focusable),
+        dyn_list: code(at.dyn_list),
+        list_item_id: code(at.list_item_id),
+        controller_process_focus: code(at.controller_process_focus),
+        controller_set_target: code(at.controller_set_target),
+        manager_process_focus: code(at.manager_process_focus),
+        manager_set_target: code(at.manager_set_target),
+        screens_deactivate: code(at.screens_deactivate),
+        controller_process: code(at.controller_process),
+        controller_event: code(at.controller_event),
+        map_update: code(at.map_update),
+        map_vtable: at.map_vtable,
+        controller_vtable: at.controller_vtable,
+        manager_vtable: at.manager_vtable,
+        manager_event: at.manager_event,
+        nop_stub: at.nop_stub,
+        hud_manager: at.hud_manager,
+        hud_state_function: at.hud_state_function,
+    };
+    // SAFETY: the build's hash matched, the flags were just checked to lie in the mapped
+    // image's data sections, and no title thread runs yet.
+    match unsafe { miranda_hle::modules::uimouse::install(image.base(), &offsets) } {
+        Ok(done) => println!("menu mouse     on for {}: {done} (MIRANDA_UI_MOUSE=1)", build.label),
+        Err(e) => println!("menu mouse     {e} (MIRANDA_UI_MOUSE=1)"),
+    }
+}
+
+/// `MIRANDA_MOUSE_LOOK_LOG=1`: looks for the title's look function in the image by its first
+/// bytes and logs whether they begin in none, one or many places and where. Nothing is
+/// changed. Any build is searched; the offset to compare with is the known build's.
+#[cfg(windows)]
+fn probe_mouse_look(image: &miranda_loader::LoadedImage, build: Option<&miranda_game::KnownBuild>) {
+    const SCN_MEM_EXECUTE: u32 = 0x2000_0000;
+    let code: Vec<(u32, u32)> = image
+        .info()
+        .sections
+        .iter()
+        .filter(|s| s.characteristics & SCN_MEM_EXECUTE != 0)
+        .map(|s| (s.rva, s.virtual_size))
+        .collect();
+    // SAFETY: the code sections of the mapped image, which stays mapped; the title's threads
+    // do not write code.
+    let line = unsafe {
+        miranda_hle::modules::mouselook::probe_image(
+            image.base(),
+            &code,
+            miranda_game::mouse::LOOK_SIGNATURE,
+            build.map(|_| miranda_game::mouse::LOOK_RVA),
+        )
+    };
+    println!("{line}");
 }
 
 /// Starts the log-only seat check (`MIRANDA_KEYBOARD_DRIVING=1`) for a known build, after

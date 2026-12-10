@@ -3,6 +3,7 @@
 //! offsets or byte-pattern signatures). What may and may not be stored here
 //! is defined in docs/asset-policy.md.
 
+pub mod mouse;
 pub mod prompts;
 pub mod sgd5;
 
@@ -32,6 +33,8 @@ pub struct KnownBuild {
     /// The two functions of the title's pager that hand pool memory out and take it back
     /// (`MIRANDA_POOL_HOOK_COUNT=1` counts their calls).
     pub pool_map_calls: Option<PoolMapCalls>,
+    /// What the mouse reads and calls in the title's menus (`MIRANDA_UI_MOUSE=1`).
+    pub ui_mouse: mouse::UiMouseOffsets,
 }
 
 /// A function of the title: where it starts, from the image's base, and its first
@@ -170,6 +173,7 @@ pub const KNOWN_BUILDS: &[KnownBuild] = &[KnownBuild {
         // Entries 0 to 2: the seat read takes the vehicles' (type 2), at 2 * 0x238.
         comp_registry_len: 3 * 0x238,
     },
+    ui_mouse: mouse::UI_MOUSE,
 }];
 
 /// Looks up a build by the BLAKE3 hash of its executable.
