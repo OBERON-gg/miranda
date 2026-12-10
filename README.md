@@ -31,7 +31,21 @@ Ask questions and report problems on [Discord](https://discord.gg/PAx54BuRSd).
 
 ## Current status
 
-**Status as of 2026-12-09, 02:55 UTC.** Fewer stutters: the frames over 50 ms fell from
+**Status as of 2026-12-10, 20:46 UTC.** The game's insertq/extrq instructions,
+which this CPU lacks, now run as native code after their first fault: about 1,750
+exceptions a second fell to 0-1 in three runs, with no crash (`MIRANDA_PATCH_INSERTQ=0`
+emulates them as before). With frame generation made ready the swap chain has 3
+buffers instead of 2; it felt smoother at 2x in two runs, but this was not measured
+(`MIRANDA_SL_BUFFERS=2` sets it back). The display and the PC stay awake while the
+game runs (`MIRANDA_KEEP_AWAKE=0`: not). New, off by default: `MIRANDA_AUDIO_PRIORITY=1`
+(the audio decoder thread in the system's "Pro Audio" class), `MIRANDA_FG_CAMERA=1`
+(frame generation gets the game's own camera instead of a still one; it reads right,
+but a benefit is not shown yet), and `MIRANDA_UI_MOUSE=1` (the mouse is let go in
+the map, pause menu and phone, clicks confirm and go back, the wheel zooms the map;
+the highlight does not follow the cursor yet). Stutters and late textures when
+entering new areas remain.
+
+Status as of 2026-12-09, 02:55 UTC: Fewer stutters: the frames over 50 ms fell from
 about 5 % to under 1 % in two benches of three runs each way (the slowest 5 % of
 frames about 5 ms faster; the middle frame time did not change, about 39 ms). The
 layer checks some of the game's textures for changes every eighth frame, and about

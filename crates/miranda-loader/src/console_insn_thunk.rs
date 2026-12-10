@@ -14,11 +14,12 @@ use super::{ConsoleOnly, STUBS, STUBS_LEN, decode, jump, near, patch};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
-/// Whether those instructions are replaced the first time they fault. Off by default until
-/// it is measured in play: `MIRANDA_PATCH_INSERTQ=1` turns it on.
+/// Whether those instructions are replaced the first time they fault. On by default (three
+/// runs: about 1,750 faults a second down to 0-1, no crash); `MIRANDA_PATCH_INSERTQ=0`
+/// emulates each time, as before.
 pub(super) fn enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("MIRANDA_PATCH_INSERTQ").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("MIRANDA_PATCH_INSERTQ").is_none_or(|v| v != "0"))
 }
 
 /// An immediate-form field instruction: the length and index bytes as the instruction has

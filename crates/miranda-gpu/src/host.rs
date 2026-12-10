@@ -10658,15 +10658,23 @@ pub(crate) fn swap_format(format: DXGI_FORMAT) -> Option<DXGI_FORMAT> {
 }
 
 /// How many buffers the window's swap chain has (Streamline's and FSR's
-/// proxies of it too): 2, or with `MIRANDA_SL_BUFFERS=3` or `=4` that many
-/// (more may smooth the frame generation's pacing, and add a frame of
-/// delay each; a guess to measure). Anything else is brought into 2 to 4.
+/// proxies of it too): 3 where frame generation is made ready (two runs at
+/// 2x felt smoother, not measured), else 2; `MIRANDA_SL_BUFFERS=2` to `=4`
+/// sets it (each more may add a frame of delay; a guess). Anything else is
+/// brought into 2 to 4.
 fn buffers() -> u32 {
     static BUFFERS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *BUFFERS.get_or_init(|| {
+        let framegen = ["MIRANDA_FRAMEGEN", "MIRANDA_FSR_FRAMEGEN"]
+            .iter()
+            .any(|name| std::env::var_os(name).is_some_and(|v| v == "1"));
+        let fallback = if framegen { 3 } else { 2 };
         let asked = std::env::var("MIRANDA_SL_BUFFERS").ok();
-        let Some(asked) = asked else { return 2 };
-        let used = asked.trim().parse::<u32>().map_or(2, |n| n.clamp(2, 4));
+        let Some(asked) = asked else {
+            tracing::info!(used = fallback, framegen, "swap chain buffers (MIRANDA_SL_BUFFERS, 2 to 4)");
+            return fallback;
+        };
+        let used = asked.trim().parse::<u32>().map_or(fallback, |n| n.clamp(2, 4));
         tracing::info!(asked = %asked.trim(), used, "swap chain buffers (MIRANDA_SL_BUFFERS, 2 to 4)");
         used
     })
