@@ -30,6 +30,8 @@ The on/off switches below (`...=1`) are off when unset or set to `0`.
 | `MIRANDA_SHADER_LOOP_LIMIT=<n>` | translated shader loops stop after `n` iterations per lane instead of 2^20 (own shader cache entries); if a lower `n` makes world frames much faster, loops hitting the limit are what makes them slow |
 | `MIRANDA_AUDIO_CAPTURE=<file.wav>` | records what the title plays (our process only) |
 | `MIRANDA_XMA_DUMP=<dir>` | saves the first 32 XMA voices' context and input |
+| `MIRANDA_AUDIO_PRIORITY=1` | the XMA decoder thread joins the system's "Pro Audio" scheduling class (MMCSS; "Audio" if that fails) so it runs on time on a busy PC; the outcome is logged; off by default |
+| `MIRANDA_KEEP_AWAKE=0` | on by default: the display and system are kept from sleeping while the title runs (`SetThreadExecutionState`); `0` leaves that to the system's timers |
 | `MIRANDA_PIX=1` | lets PIX take GPU captures |
 | `MIRANDA_KEYBOARD_DRIVING=1` | logs where the player sits (`seat: on foot`, `seat: driver (car)`, `seat: passenger (boat)`, `seat: pilot (aircraft)`, ...) on each change, with the count of reads that failed; known build only; also changes the keys in a driver's seat of a car, bike or boat (the driving layout: W/S the triggers, E horn, Space handbrake, Shift no run; F5 turns it off or on, see README "Mouse and keyboard"); on by itself with `MIRANDA_MNK=1`, `=0` turns it off (then no key changes and no seat is logged) |
 

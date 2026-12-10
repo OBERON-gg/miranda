@@ -84,6 +84,7 @@ the logs and what to include.
 | `MIRANDA_DLSS_REACTIVE` | `0` | on | `0`: the title's reactive mask is not given to DLSS |
 | `MIRANDA_FSR_PATH` | `1` | off | the title's FidelityFX path at `MIRANDA_DLSS_MODE`'s scale with its own FidelityFX (no Streamline): the comparison for DLSS |
 | `MIRANDA_FRAMEGEN_HUDLESS` | `0` | on (with `MIRANDA_FRAMEGEN=1`) | `0`: no colour without the interface is copied or tagged on Series X (generated frames then warp the interface) |
+| `MIRANDA_SL_BUFFERS` | `2` to `4` | `2` | buffers of the window's swap chain (also Streamline's and FSR's proxies of it); more may smooth frame generation's pacing but each adds a frame of delay (a guess; measure); out of range is brought into range and the value used is logged |
 | `MIRANDA_STREAMLINE_PRESENT` | `1` | off | DLSS without frame generation: our swap chain is Streamline's proxy of it, so Streamline sees the presents (no "presentCommon() was not observed") |
 
 ## How it works
