@@ -7,6 +7,8 @@
 
 #[path = "console_insn_decode.rs"]
 mod decode;
+#[path = "console_insn_thunk.rs"]
+mod thunk;
 
 use decode::ConsoleOnly;
 use std::cell::Cell;
@@ -405,7 +407,14 @@ pub(crate) unsafe fn emulate(ctx: &mut CONTEXT) -> i32 {
     };
     // SAFETY: `n` bytes at `rip` are readable.
     let code = unsafe { std::slice::from_raw_parts(rip as *const u8, n) };
-    let Some((what, len)) = decode::decode(code) else { return 0 };
+    let Some((what, len)) = decode::decode(code) else {
+        // Replaced by another thread since the fault: it runs again, from the jump.
+        return if thunk::is_replaced(rip, code) { CONTINUE_EXECUTION } else { 0 };
+    };
+    // The bytes as decoded, kept: another thread may replace the place meanwhile, which
+    // the replacement must see (`code` is the live memory).
+    let mut decoded = [0u8; 16];
+    decoded[..len].copy_from_slice(&code[..len]);
     static SEEN: std::sync::Mutex<Vec<std::mem::Discriminant<ConsoleOnly>>> = std::sync::Mutex::new(Vec::new());
     if let Ok(mut seen) = SEEN.lock()
         && !seen.contains(&std::mem::discriminant(&what))
@@ -418,6 +427,14 @@ pub(crate) unsafe fn emulate(ctx: &mut CONTEXT) -> i32 {
     #[cfg(feature = "diagnostics")]
     if what != ConsoleOnly::Ud2 {
         sites::count(rip, what);
+    }
+    // (Emulated now all the same: this pass faulted already.)
+    if thunk::enabled()
+        // SAFETY: the title's code, where the instruction just faulted, decoded as `what`.
+        && unsafe { thunk::replace(rip, &decoded[..len], what) }
+    {
+        #[cfg(feature = "diagnostics")]
+        sites::patched();
     }
     match what {
         ConsoleOnly::Ud2 => return 0,
