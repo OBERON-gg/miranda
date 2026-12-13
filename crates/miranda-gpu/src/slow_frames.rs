@@ -12,8 +12,13 @@
 
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
-/// How many parts.
-const N: usize = 22 + BUCKETS;
+/// How many parts: the first 22, the reads by way and reason, then the
+/// stalls [`crate::hitch`] counts, new memory made resident and the
+/// streaming requests waiting (as seen at the present, not a growth).
+const N: usize = 22 + BUCKETS + EXTRA;
+const EXTRA: usize = crate::hitch::PARTS + 2;
+/// The part that is a level, not a running total.
+const LEVEL: usize = N - 1;
 
 /// The parts, as `sample` reads them, and what turns a part's total into
 /// what is logged (microseconds and bytes to ms and MB, counts as they are).
@@ -60,6 +65,16 @@ const PARTS: [(&str, f64); N] = [
     ("MB whole in place, hot", 1e-6),
     ("MB whole in place, its turn", 1e-6),
     ("MB whole in place, exact", 1e-6),
+    ("making title pipelines, any thread", 1e-3),
+    ("pipelines of 200 ms or more (count)", 1.0),
+    ("waiting for pipelines", 1e-3),
+    ("streaming requests (count)", 1.0),
+    ("MB streamed", 1e-6),
+    ("streaming work, all workers", 1e-3),
+    ("of it reading files", 1e-3),
+    ("streaming waits for staging room (count)", 1.0),
+    ("new memory made resident", 1e-3),
+    ("streaming requests waiting (count)", 1.0),
 ];
 
 /// Ways a refresh reads a texture ([`path`]); the last three go by the
@@ -190,9 +205,15 @@ fn sample() -> [u64; N] {
         t(7),
     ];
     all[..22].copy_from_slice(&first);
-    for (to, from) in all[22..].iter_mut().zip(&READ_BY) {
+    for (to, from) in all[22..22 + BUCKETS].iter_mut().zip(&READ_BY) {
         *to = from.load(Relaxed);
     }
+    let extra = &mut all[22 + BUCKETS..];
+    for (i, to) in extra[..crate::hitch::PARTS].iter_mut().enumerate() {
+        *to = crate::hitch::total(i);
+    }
+    extra[crate::hitch::PARTS] = crate::host::resident_us();
+    extra[crate::hitch::PARTS + 1] = crate::hitch::waiting();
     all
 }
 
@@ -210,13 +231,48 @@ pub(crate) fn frame(ms: f32) {
     let now = sample();
     let mut book = BOOK.lock().unwrap_or_else(|e| e.into_inner());
     let book = book.get_or_insert_with(|| Book { before: now, frames: Vec::with_capacity(1024), since: std::time::Instant::now() });
-    let grew: [u64; N] = std::array::from_fn(|i| now[i].saturating_sub(book.before[i]));
+    let grew: [u64; N] = std::array::from_fn(|i| if i == LEVEL { now[i] } else { now[i].saturating_sub(book.before[i]) });
     book.before = now;
+    if ms >= hitch_ms() {
+        hitch(ms, &grew);
+    }
     book.frames.push((ms, grew));
     if book.since.elapsed() >= std::time::Duration::from_secs(10) && book.frames.len() >= 20 {
         line(&mut book.frames);
         book.since = std::time::Instant::now();
     }
+}
+
+/// A frame this long or longer is logged on its own, with every part that
+/// grew in it (`MIRANDA_SLOW_FRAMES_HITCH_MS`, 100).
+fn hitch_ms() -> f32 {
+    static MS: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *MS.get_or_init(|| {
+        std::env::var("MIRANDA_SLOW_FRAMES_HITCH_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(100.0)
+    })
+}
+
+/// Logs one long frame: the parts that grew in it, largest first by their
+/// logged value.
+fn hitch(ms: f32, grew: &[u64; N]) {
+    use std::sync::atomic::AtomicU64;
+    static N_HITCHES: AtomicU64 = AtomicU64::new(0);
+    let n = N_HITCHES.fetch_add(1, Relaxed) + 1;
+    let mut parts: Vec<(f64, &str)> = PARTS
+        .iter()
+        .zip(grew)
+        .filter(|(_, v)| **v > 0)
+        .map(|((name, scale), v)| (*v as f64 * scale, *name))
+        .collect();
+    parts.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let parts: Vec<String> = parts.iter().map(|(v, name)| format!("{name} {v:.2}")).collect();
+    tracing::info!(
+        target: "miranda_gpu::slow_frames",
+        n,
+        frame = crate::queue::presented(),
+        "a long frame of {ms:.0} ms (MIRANDA_SLOW_FRAMES_HITCH_MS): {}",
+        parts.join(", ")
+    );
 }
 
 /// After the frame-rate line, which empties the totals: read them again.

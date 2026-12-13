@@ -62,6 +62,8 @@ mod heapcount;
 #[cfg(windows)]
 mod host;
 #[cfg(windows)]
+pub mod hitch;
+#[cfg(windows)]
 mod slow_frames;
 /// The F1 settings menu is shown (`host/menu.rs`): the title gets no keyboard meanwhile
 /// (read by the input module).

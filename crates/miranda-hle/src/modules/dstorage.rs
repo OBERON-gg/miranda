@@ -902,6 +902,12 @@ fn work(scheduler: &'static Scheduler) {
         let reading = miranda_gpu::timeline::span("streaming: a request");
         let result = execute(&job.request);
         reading.end();
+        {
+            use miranda_gpu::hitch::{Part, add};
+            add(Part::StreamRequests, 1);
+            add(Part::StreamBytes, u64::from(job.request.destination_size));
+            add(Part::StreamWorkUs, started.elapsed().as_micros() as u64);
+        }
         walls_request(&job.request, &result, started);
         stream_log::request(&job, started, &result);
         if let Some(traced) = traced {
@@ -924,6 +930,9 @@ impl Lanes {
         *requests += 1;
         *bytes += u64::from(job.request.destination_size);
         *busy += started.elapsed();
+        if miranda_gpu::hitch::on() {
+            miranda_gpu::hitch::stream_waiting(self.lanes.values().map(|l| l.reads.len() as u64).sum());
+        }
         if job.request.options & BCPACK != 0 {
             self.bcpack.0 += u64::from(job.request.destination_size);
             self.bcpack.1 += started.elapsed();
@@ -967,6 +976,7 @@ impl Lanes {
         if self.staged > 0 && self.staged + staging > self.staging {
             self.starved = true;
             self.refused += 1;
+            miranda_gpu::hitch::add(miranda_gpu::hitch::Part::StreamStagingWaits, 1);
             return None;
         }
         lane.reads.pop_front();
@@ -1883,6 +1893,7 @@ fn read_into(request: &Request, out: &mut [u8]) -> Result<(), HRESULT> {
         miranda_gpu::kernel_will_write(out.as_ptr() as usize + done, out.len() - done);
     };
     READING.fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    miranda_gpu::hitch::add(miranda_gpu::hitch::Part::StreamReadUs, started.elapsed().as_micros() as u64);
     result
 }
 

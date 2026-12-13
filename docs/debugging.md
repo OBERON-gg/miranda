@@ -14,6 +14,8 @@ The on/off switches below (`...=1`) are off when unset or set to `0`.
 |----------|--------|
 | `MIRANDA_LOG=<target>=debug,...` | debug and trace output |
 | `MIRANDA_STACKS=20,60` | every thread's stack at those seconds |
+| `MIRANDA_STACKS_ON_GAP=1000` | (diagnostics builds) every thread's stack when no frame has been presented for that many ms; at most three times a run |
+| `MIRANDA_SLOW_FRAMES=1` | every ten seconds, what the slowest frames spent their time on against the usual ones (submissions, texture refreshes, pipelines made and waited for, file streaming, new memory made resident); and each frame of `MIRANDA_SLOW_FRAMES_HITCH_MS` (100) or more on its own line, with every part that grew in it |
 | `MIRANDA_WATCH=<rva>,...` | logs a title u32 when it changes |
 | `MIRANDA_POKE=<rva>:<byte>,...` | writes a title byte twice a second (a hang watchdog's tick, say) |
 | `MIRANDA_KEYS=30:Enter,35:X` | presses keys at those seconds, focus or not |

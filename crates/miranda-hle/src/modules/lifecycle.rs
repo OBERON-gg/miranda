@@ -138,6 +138,51 @@ fn keep_awake_start() {
     });
 }
 
+/// `MIRANDA_STACKS_ON_GAP=<ms>`: when no frame has been presented for that
+/// long (after the first), every thread's stack is logged, to see what the
+/// title and our threads wait on in a long stall; at most three times a run,
+/// once a gap. Off by default; diagnostics builds only (the stack walker).
+#[cfg(feature = "diagnostics")]
+fn stacks_on_gap_start() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        let Some(gap) = std::env::var("MIRANDA_STACKS_ON_GAP").ok().and_then(|v| v.trim().parse::<u64>().ok()) else {
+            return;
+        };
+        let gap = std::time::Duration::from_millis(gap.max(50));
+        let spawned = std::thread::Builder::new().name("miranda-gap-watch".into()).spawn(move || {
+            const MOST: u32 = 3;
+            let (mut seen, mut since, mut dumped, mut done) = (0, std::time::Instant::now(), false, 0);
+            while done < MOST {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                let now = miranda_gpu::hitch::presented();
+                if now != seen {
+                    (seen, since, dumped) = (now, std::time::Instant::now(), false);
+                    continue;
+                }
+                if seen == 0 || dumped || since.elapsed() < gap {
+                    continue;
+                }
+                dumped = true;
+                done += 1;
+                tracing::info!(
+                    frame = seen,
+                    ms = since.elapsed().as_millis() as u64,
+                    times = done,
+                    "no frame presented for a while (MIRANDA_STACKS_ON_GAP): every thread's stack follows"
+                );
+                miranda_loader::dump_stacks();
+            }
+        });
+        if let Err(e) = spawned {
+            tracing::warn!(%e, "no thread to watch for gaps between frames");
+        }
+    });
+}
+
+#[cfg(not(feature = "diagnostics"))]
+fn stacks_on_gap_start() {}
+
 static KEEP_AWAKE: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
 static KEEP_AWAKE_STOP: AtomicBool = AtomicBool::new(false);
 
@@ -477,6 +522,7 @@ fn fit(parent: HWND, x: i32, y: i32, width: i32, height: i32) -> (i32, i32, i32,
     if parent.is_null() && width >= 320 && height >= 200 {
         ensure_dpi_aware();
         keep_awake_start();
+        stacks_on_gap_start();
     }
     let mut area = RECT::default();
     // SAFETY: `area` receives the primary monitor's work area.

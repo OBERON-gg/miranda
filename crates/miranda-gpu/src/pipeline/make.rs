@@ -393,7 +393,12 @@ impl Pending {
         self.make_with(|| {
             let began = Instant::now();
             let made = HostPipeline::new(&self.shaders, self.graphics.as_deref());
-            super::library::note_time(&self.key, began.elapsed().as_millis() as u64);
+            let took = began.elapsed();
+            super::library::note_time(&self.key, took.as_millis() as u64);
+            crate::hitch::add(crate::hitch::Part::PipelinesMadeUs, took.as_micros() as u64);
+            if took.as_millis() >= 200 {
+                crate::hitch::add(crate::hitch::Part::PipelinesSlow, 1);
+            }
             made
         });
     }
@@ -523,6 +528,7 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
             let began = Instant::now();
             p.make();
             compute_spent(frame, began.elapsed());
+            crate::hitch::add(crate::hitch::Part::PipelineWaitUs, began.elapsed().as_micros() as u64);
         } else {
             wait(p, crate::frame::current());
         }
@@ -809,6 +815,7 @@ fn wait(p: &Pending, frame: u64) {
             }
         }
     }
+    crate::hitch::add(crate::hitch::Part::PipelineWaitUs, started.elapsed().as_micros() as u64);
     #[cfg(feature = "diagnostics")]
     crate::copystat::add(
         crate::copystat::C::PipelineWaitUs,

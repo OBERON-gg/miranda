@@ -453,6 +453,11 @@ pub(crate) fn resident(device: &ID3D12Device, object: &impl Interface) -> window
     made
 }
 
+/// Microseconds [`resident`] waited so far.
+pub(crate) fn resident_us() -> u64 {
+    RESIDENT[1].load(Ordering::Relaxed)
+}
+
 /// Times, microseconds and the longest of [`resident`].
 static RESIDENT: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
 
