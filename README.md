@@ -31,7 +31,18 @@ Ask questions and report problems on [Discord](https://discord.gg/PAx54BuRSd).
 
 ## Current status
 
-**Status as of 2026-12-13, 02:52 UTC.** The white 8x8 blocks on car windscreens (NVIDIA) are
+**Status as of 2026-12-13, 04:02 UTC.** Fewer stutters when driving into new places: about
+1,800 pipelines that use static samplers were made again in every run, and frames
+waiting for them were three quarters of the stalled time (103 of 128 frames over
+100 ms). Those whose samplers are made first in a fixed order are now kept in the
+pipeline library (`MIRANDA_LIBRARY_STATIC_SAMPLERS=0`: not). In one measured run
+after the library was filled, 74 were made instead of about 1,800, frames over
+100 ms fell from 40 to 6 a minute (stalled time from 15 to 2.5 s a minute), and
+the game rendered about 21 frames a second with frame generation instead of 16;
+the route was not the same, so the numbers are rough. The picture looked right in
+both runs. Some stalls remain (a few of about 900 ms on our submitting thread).
+
+Status as of 2026-12-13, 02:52 UTC. The white 8x8 blocks on car windscreens (NVIDIA) are
 gone: the game marks some textures "contents don't matter" (a discard) and then writes
 only part of them, and the console's reads of the rest see zero while ours kept old
 texels. Those textures are now set to zero at the discard (`MIRANDA_DISCARD_ZERO=0`:

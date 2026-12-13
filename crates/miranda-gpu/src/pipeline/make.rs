@@ -543,7 +543,7 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
 /// the draw waits for it or is dropped as before. A load is a few
 /// milliseconds; behind a queue of compiles, the same pipeline waited for a
 /// worker for 150 ms on average in the long runs of 2026-12-05 (43 such
-/// waits). With `MIRANDA_LIBRARY_STATIC_SAMPLERS=primed` that is also the
+/// waits). With static samplers primed (the default) that is also the
 /// way most pipelines with static samplers come.
 fn load_here() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();

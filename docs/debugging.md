@@ -16,6 +16,7 @@ The on/off switches below (`...=1`) are off when unset or set to `0`.
 | `MIRANDA_STACKS=20,60` | every thread's stack at those seconds |
 | `MIRANDA_STACKS_ON_GAP=1000` | (diagnostics builds) every thread's stack when no frame has been presented for that many ms; at most three times a run |
 | `MIRANDA_SLOW_FRAMES=1` | every ten seconds, what the slowest frames spent their time on against the usual ones (submissions, texture refreshes, pipelines made and waited for, file streaming, new memory made resident); and each frame of `MIRANDA_SLOW_FRAMES_HITCH_MS` (100) or more on its own line, with every part that grew in it |
+| `MIRANDA_LIBRARY_STATIC_SAMPLERS=0` | pipelines with static samplers are made in every run instead of kept in the pipeline library. Default `primed`: those whose samplers are made first in a fixed order are kept (about 1,800 pipelines less to make a run; most stalls entering new places were waits for them). `1` keeps all of them (solid green vehicles were seen that way) |
 | `MIRANDA_WATCH=<rva>,...` | logs a title u32 when it changes |
 | `MIRANDA_POKE=<rva>:<byte>,...` | writes a title byte twice a second (a hang watchdog's tick, say) |
 | `MIRANDA_KEYS=30:Enter,35:X` | presses keys at those seconds, focus or not |

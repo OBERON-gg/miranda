@@ -292,11 +292,11 @@ pub(crate) static SAMPLERS_LOADED: AtomicU64 = AtomicU64::new(0);
 pub(crate) static SAMPLERS_STORED: AtomicU64 = AtomicU64::new(0);
 
 /// The pipelines this thread makes while the guard lives have static
-/// samplers (`samplers`): they are made, never loaded from or stored in the
-/// library, unless `MIRANDA_LIBRARY_STATIC_SAMPLERS` says otherwise: `1`, all
-/// of them go there (as before 2026-11-26); `primed`, those whose samplers
-/// all hold the same places in every process (`places`, from
-/// `samplers::primed_places`) go there with those places in their names.
+/// samplers (`samplers`): those whose samplers all hold the same places in
+/// every process (`places`, from `samplers::primed_places`) go to the library
+/// with those places in their names, the others are made and never loaded
+/// from or stored in it (`MIRANDA_LIBRARY_STATIC_SAMPLERS`: `0`, none of them
+/// go there; `1`, all of them, as before 2026-11-26).
 ///
 /// Why: the card's driver (NVIDIA, 4070 SUPER) keeps static samplers in a
 /// table of its own and puts their places in that table into the compiled
@@ -354,9 +354,15 @@ impl Drop for StaticSamplers {
 /// Which pipelines with static samplers go to the library.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum KeptSamplers {
-    /// None (unset): they are made in every run.
+    /// `0`: none; they are made in every run (the default until 2026-12-13).
     None,
-    /// `primed`: those whose samplers were all made first, in the list's order.
+    /// `primed` (unset): those whose samplers were all made first, in the
+    /// list's order. Default since 2026-12-13: with them kept from the
+    /// library, about 1,800 pipelines were made again in every run, and
+    /// frames waiting for them were three quarters of the stalled time while
+    /// driving into new places (103 of 128 frames over 100 ms); with them
+    /// there, 74 were made and 10 of 32 such frames waited, with no picture
+    /// fault seen in two runs (colour grading and vehicles looked at).
     Primed,
     /// `1`: all of them, as before 2026-11-26.
     All,
@@ -371,8 +377,8 @@ fn static_samplers_kept() -> KeptSamplers {
 fn kept_samplers(value: Option<&str>) -> KeptSamplers {
     match value.map(str::trim) {
         Some("1") => KeptSamplers::All,
-        Some("primed") => KeptSamplers::Primed,
-        _ => KeptSamplers::None,
+        Some("0" | "none") => KeptSamplers::None,
+        _ => KeptSamplers::Primed,
     }
 }
 
@@ -1338,9 +1344,10 @@ mod tests {
 
     #[test]
     fn the_switch_reads_its_three_settings() {
-        assert_eq!(kept_samplers(None), KeptSamplers::None);
+        assert_eq!(kept_samplers(None), KeptSamplers::Primed);
         assert_eq!(kept_samplers(Some("0")), KeptSamplers::None);
-        assert_eq!(kept_samplers(Some("")), KeptSamplers::None);
+        assert_eq!(kept_samplers(Some("none")), KeptSamplers::None);
+        assert_eq!(kept_samplers(Some("")), KeptSamplers::Primed);
         assert_eq!(kept_samplers(Some("1")), KeptSamplers::All);
         assert_eq!(kept_samplers(Some("primed")), KeptSamplers::Primed);
         assert_eq!(kept_samplers(Some(" primed ")), KeptSamplers::Primed);
