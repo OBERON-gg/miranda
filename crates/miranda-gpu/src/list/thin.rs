@@ -730,7 +730,21 @@ extern "system" fn barrier(this: This, count: u32, barriers: *const Barrier) -> 
     }
     0
 }
-extern "system" fn barrier_groups(this: This, count: u32, _groups: *const u8) {
+extern "system" fn barrier_groups(this: This, count: u32, groups: *const u8) {
+    // `MIRANDA_DISCARD_LOG` / `MIRANDA_DISCARD_ZERO`: the discarding texture barriers are
+    // read at the call and kept, for the translation to act on in order.
+    if crate::discard::on() {
+        // SAFETY: the title's groups, for this call.
+        let kept = unsafe { crate::discard::collect(groups, count) };
+        if !kept.is_empty() {
+            front(this).put_with(
+                BARRIER_GROUPS,
+                &[u64::from(count), kept.len() as u64],
+                &[crate::discard::bytes(&kept)],
+            );
+            return;
+        }
+    }
     front(this).put(BARRIER_GROUPS, &[u64::from(count)]);
 }
 extern "system" fn viewports(this: This, count: u32, items: *const D3D12_VIEWPORT) {
@@ -911,7 +925,15 @@ fn translate(list: This, stream: &[u64], left: impl Fn() -> bool) -> (u64, bool)
             BARRIER => {
                 super::barrier(list, n as u32, at_or(w, 1));
             }
-            BARRIER_GROUPS => super::barrier_groups(list, n as u32, std::ptr::null()),
+            BARRIER_GROUPS => {
+                // The discarding texture barriers kept at the call, if any.
+                if let Some(&kept) = w.get(1).filter(|&&k| k > 0) {
+                    // SAFETY: `put_with` of `kept` barriers `collect` gave; their resources
+                    // live until the list has run.
+                    unsafe { crate::discard::replay(list, w[2..].as_ptr().cast(), kept as usize) };
+                }
+                super::barrier_groups(list, n as u32, std::ptr::null());
+            }
             VIEWPORTS => state::viewports(list, n as u32, at(w, 1, n)),
             SCISSORS => state::scissors(list, n as u32, at(w, 1, n)),
             BLEND_FACTOR => state::blend_factor(list, at(w, 1, n)),

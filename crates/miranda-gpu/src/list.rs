@@ -2448,6 +2448,12 @@ fn group_waits_set() -> u8 {
 /// first, so only their ordering matters: one barrier on every shader
 /// write (the title's buffer barriers order compute passes).
 extern "system" fn barrier_groups(this: This, count: u32, groups: *const u8) {
+    // `MIRANDA_DISCARD_LOG` / `MIRANDA_DISCARD_ZERO`: textures the title discards.
+    #[cfg(windows)]
+    if crate::discard::on() {
+        // SAFETY: the title's groups, for this call.
+        unsafe { crate::discard::scan(this, groups, count) };
+    }
     // The groups are read only where what they say is used: in diagnostics
     // builds, or with `MIRANDA_GROUP_WAITS` set. Else every call waits, as
     // before, and nothing of them is looked at.

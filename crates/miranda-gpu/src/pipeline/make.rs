@@ -651,18 +651,14 @@ static COMPUTE_SPENT: Mutex<(u64, Duration)> = Mutex::new((u64::MAX, Duration::Z
 /// `+0x23cf683`, #1031, #1428).
 fn compute_room(frame: u64) -> bool {
     let mut spent = COMPUTE_SPENT.lock().unwrap_or_else(|e| e.into_inner());
-    if spent.0 != frame {
-        *spent = (frame, Duration::ZERO);
-    }
+    claim(&mut spent, frame, "compute");
     spent.1 < compute_waits_most()
 }
 
 /// `took` was waited by a dispatch of `frame` for its compute pipeline.
 fn compute_spent(frame: u64, took: Duration) {
     let mut spent = COMPUTE_SPENT.lock().unwrap_or_else(|e| e.into_inner());
-    if spent.0 != frame {
-        *spent = (frame, Duration::ZERO);
-    }
+    claim(&mut spent, frame, "compute");
     spent.1 += took;
     if spent.1 >= compute_waits_most() && spent.1 - took < compute_waits_most() {
         tracing::info!(frame, waited_ms = spent.1.as_millis() as u64, "compute pipelines: this frame waited its most for them; the rest are made by the workers");
@@ -710,6 +706,54 @@ fn shared_budget() -> bool {
     *ON.get_or_init(|| std::env::var_os("MIRANDA_PIPELINE_WAIT_SHARED").is_none_or(|v| v != "0"))
 }
 
+/// Whether a frame's wait budget stays with the newest frame
+/// (`MIRANDA_PIPELINE_WAIT_NEWEST=1`): a recording thread still on an older
+/// frame waits out of what the newest frame has left. Unset, a thread of an
+/// older frame takes the budget back for its frame with nothing counted, and
+/// the newer frame's next thread takes it back again: while the title's
+/// threads are on two frames each switch is a fresh budget, so waits can pass
+/// the cap exactly while pipelines are being made (entering new areas).
+fn newest_keeps() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("MIRANDA_PIPELINE_WAIT_NEWEST").is_ok_and(|v| v.trim() == "1"))
+}
+
+/// Times a thread of an older frame met a newer frame's budget, by budget
+/// (draw, screen, compute).
+static OLDER: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
+
+/// Brings the budget `spent` (frame, waited) to `frame`: a newer frame (or a
+/// budget never used) starts it again; an older frame does too, unless
+/// [`newest_keeps`]. The frame the budget now belongs to.
+fn claim(spent: &mut (u64, Duration), frame: u64, which: &'static str) -> u64 {
+    if spent.0 == frame {
+        return frame;
+    }
+    if spent.0 != u64::MAX && frame < spent.0 {
+        let i = match which {
+            "draw" => 0,
+            "screen" => 1,
+            _ => 2,
+        };
+        let n = OLDER[i].fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        if n.is_power_of_two() {
+            tracing::info!(
+                budget = which,
+                times = n,
+                older = frame,
+                newer = spent.0,
+                kept_by_newest = newest_keeps(),
+                "pipeline wait: a thread of an older frame met a newer frame's budget"
+            );
+        }
+        if newest_keeps() {
+            return spent.0;
+        }
+    }
+    *spent = (frame, Duration::ZERO);
+    frame
+}
+
 /// Waits for `p` while frame `frame` has budget left.
 fn wait(p: &Pending, frame: u64) {
     let screen = p.screen && screens_first();
@@ -722,16 +766,14 @@ fn wait(p: &Pending, frame: u64) {
     static SPENT: [Mutex<(u64, Duration)>; 2] = [const { Mutex::new((u64::MAX, Duration::ZERO)) }; 2];
     let spent_of = &SPENT[usize::from(screen)];
     let shared = shared_budget();
-    let left = {
+    let (left, owner) = {
         let mut spent = spent_of.lock().unwrap_or_else(|e| e.into_inner());
-        if spent.0 != frame {
-            *spent = (frame, Duration::ZERO);
-        }
+        let owner = claim(&mut spent, frame, if screen { "screen" } else { "draw" });
         let left = budget.saturating_sub(spent.1);
         if shared {
             spent.1 += left;
         }
-        left
+        (left, owner)
     };
     if left.is_zero() {
         return;
@@ -759,7 +801,7 @@ fn wait(p: &Pending, frame: u64) {
     {
         let mut spent = spent_of.lock().unwrap_or_else(|e| e.into_inner());
         // A frame that began meanwhile has its own budget.
-        if spent.0 == frame {
+        if spent.0 == owner {
             if shared {
                 spent.1 = spent.1.saturating_sub(left - waited);
             } else {
@@ -1039,6 +1081,23 @@ fn drained() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_newer_frame_starts_the_budget_again() {
+        let mut spent = (u64::MAX, Duration::ZERO);
+        assert_eq!(claim(&mut spent, 5, "test"), 5);
+        spent.1 = Duration::from_millis(400);
+        assert_eq!(claim(&mut spent, 5, "test"), 5);
+        assert_eq!(spent.1, Duration::from_millis(400));
+        assert_eq!(claim(&mut spent, 6, "test"), 6);
+        assert_eq!(spent, (6, Duration::ZERO));
+        // An older frame: unset switch, its own fresh budget (as before).
+        spent.1 = Duration::from_millis(300);
+        if !newest_keeps() {
+            assert_eq!(claim(&mut spent, 5, "test"), 5);
+            assert_eq!(spent, (5, Duration::ZERO));
+        }
+    }
 
     #[test]
     fn worker_count_follows_the_processors_and_the_switch() {

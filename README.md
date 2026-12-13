@@ -31,7 +31,15 @@ Ask questions and report problems on [Discord](https://discord.gg/PAx54BuRSd).
 
 ## Current status
 
-**Status as of 2026-12-10, 20:46 UTC.** The game's insertq/extrq instructions,
+**Status as of 2026-12-13, 02:52 UTC.** The white 8x8 blocks on car windscreens (NVIDIA) are
+gone: the game marks some textures "contents don't matter" (a discard) and then writes
+only part of them, and the console's reads of the rest see zero while ours kept old
+texels. Those textures are now set to zero at the discard (`MIRANDA_DISCARD_ZERO=0`:
+not). In two runs the blocks were gone and nothing else looked different; the frame
+rate was the same or higher (not a controlled A/B). Stutters and late textures when
+entering new areas remain.
+
+Status as of 2026-12-10, 20:46 UTC. The game's insertq/extrq instructions,
 which this CPU lacks, now run as native code after their first fault: about 1,750
 exceptions a second fell to 0-1 in three runs, with no crash (`MIRANDA_PATCH_INSERTQ=0`
 emulates them as before). With frame generation made ready the swap chain has 3

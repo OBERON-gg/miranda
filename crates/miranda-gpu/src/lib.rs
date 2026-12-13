@@ -26,6 +26,8 @@ mod ambient;
 mod bench;
 #[cfg(windows)]
 mod bury;
+#[cfg(windows)]
+mod discard;
 // In release builds too: F9 captures with MIRANDA_CAPTURE (queue.rs).
 #[cfg(windows)]
 mod capture;
